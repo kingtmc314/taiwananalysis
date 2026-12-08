@@ -1,28 +1,37 @@
 import { useMemo } from 'react';
 import { Navigation, TrainFront, X } from 'lucide-react';
 import { COUNTY_BY_ID } from '../data/twData';
+import { TW_HOSPITALS, TW_NIGHT_MARKETS } from '../data/twPoisData';
 import {
   RAIL_LINE_BY_CODE,
   RAIL_STATIONS,
   RAIL_WALK_INTERCHANGES,
   estimateLiveRailDepartures,
+  findStationByCode,
 } from '../data/twRailData';
 import { haversineKm } from '../utils/metrics';
 
 export default function RailLiveDrawer({
   lang,
+  station,
   stationCode,
+  railTracks,
   liveData,
+  poiPacks,
   onSelectStation,
+  onFocusPoi,
   onPlanJourneyTo,
   onClose,
 }) {
   const isZh = lang === 'zh';
-  const stn = RAIL_STATIONS[stationCode];
+  const stn = useMemo(
+    () => findStationByCode(station || stationCode, railTracks),
+    [station, stationCode, railTracks]
+  );
 
   const departures = useMemo(
-    () => (stn ? estimateLiveRailDepartures(stn.code, new Date()) : []),
-    [stn]
+    () => (stn ? estimateLiveRailDepartures(stn, new Date(), railTracks) : []),
+    [stn, railTracks]
   );
 
   const nearbyYouBike = useMemo(() => {
@@ -33,6 +42,32 @@ export default function RailLiveDrawer({
       .sort((a, b) => a.distKm - b.distKm)
       .slice(0, 4);
   }, [stn, liveData]);
+
+  const nearbyFacilities = useMemo(() => {
+    if (!stn) return [];
+    const pools = [
+      ...(TW_HOSPITALS || []).map((x) => ({ ...x, _layer: 'hospitals', _tag: '急救醫院' })),
+      ...(TW_NIGHT_MARKETS || []).map((x) => ({ ...x, _layer: 'night_markets', _tag: '商圈夜市' })),
+      ...(poiPacks?.fitness?.supply_stations || []).map((x) => ({ ...x, _layer: 'supply_stations', _tag: '24h超商' })),
+      ...(poiPacks?.medical?.hospitals || []).map((x) => ({ ...x, _layer: 'hospitals', _tag: '醫療院所' })),
+      ...(poiPacks?.schools?.schools || []).map((x) => ({ ...x, _layer: 'schools', _tag: '校區' })),
+    ];
+    const seen = new Set();
+    return pools
+      .map((p) => ({
+        ...p,
+        distKm: Number.isFinite(p.lat) && Number.isFinite(p.lng) ? haversineKm([stn.lat, stn.lng], [p.lat, p.lng]) : 99,
+      }))
+      .filter((p) => {
+        if (p.distKm > 1.2) return false;
+        const k = `${p.zh}-${Math.round(p.lat * 1000)}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .sort((a, b) => a.distKm - b.distKm)
+      .slice(0, 6);
+  }, [stn, poiPacks]);
 
   const interchanges = useMemo(() => {
     if (!stn) return [];
@@ -50,7 +85,7 @@ export default function RailLiveDrawer({
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 800 }}>
             <TrainFront size={13} />
-            {county ? (isZh ? county.name_zh : county.name_en) : '台灣軌道'} · {stn.code}
+            {county ? (isZh ? county.name_zh : county.name_en) : '台灣軌道'} · {stn.ref || stn.code}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />
@@ -61,7 +96,7 @@ export default function RailLiveDrawer({
         <div className="inspector-subtitle">{isZh ? stn.name_en : stn.name_zh}</div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 7 }}>
-          {stn.lines.map((lc) => {
+          {(stn.lines || []).map((lc) => {
             const line = RAIL_LINE_BY_CODE[lc];
             return (
               <span
@@ -69,7 +104,7 @@ export default function RailLiveDrawer({
                 className="rail-interchange-pill"
                 style={{ background: line?.color || '#334155' }}
               >
-                {isZh ? line?.name_zh?.split(' ')[0] : lc}
+                {isZh ? line?.name_zh?.split(' ')[0] || lc : lc}
               </span>
             );
           })}
@@ -107,7 +142,7 @@ export default function RailLiveDrawer({
               return (
                 <div
                   key={i}
-                  onClick={() => target && onSelectStation?.(target.code)}
+                  onClick={() => target && onSelectStation?.(target)}
                   style={{ fontSize: 12, fontWeight: 700, cursor: 'pointer', color: '#0b5cab', marginTop: 2 }}
                 >
                   • {isZh ? x.zh : x.en} ({x.walkMins} 分) →
@@ -165,6 +200,32 @@ export default function RailLiveDrawer({
                   </div>
                   <span className="num" style={{ fontSize: 12, fontWeight: 800, color: yb.bikes > 0 ? '#16a34a' : '#dc2626' }}>
                     可借 {yb.bikes} / 還 {yb.docks}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {nearbyFacilities.length > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>
+              📍 {isZh ? '車站 1.2 km 生活機能與周邊設施' : 'Station Nearby Hub (<1.2 km)'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {nearbyFacilities.map((f, i) => (
+                <div
+                  key={`${f._layer}-${i}`}
+                  className="child-row"
+                  onClick={() => onFocusPoi?.(f.lat, f.lng, f._layer, f)}
+                  style={{ cursor: 'pointer', justifyContent: 'space-between' }}
+                >
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 700 }}>{isZh ? f.zh : f.en || f.zh}</div>
+                    <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{f._tag}</div>
+                  </div>
+                  <span className="num" style={{ fontSize: 11.5, color: '#0b5cab', fontWeight: 700 }}>
+                    {Math.round(f.distKm * 1000)}m
                   </span>
                 </div>
               ))}

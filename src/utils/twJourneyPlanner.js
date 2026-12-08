@@ -153,7 +153,44 @@ export async function fetchOsrmDrivingRoute(origin, dest) {
   }
 }
 
-export async function planTaiwanJourneys(origin, dest) {
+function sliceRealRailTrack(lineCode, fromStn, toStn, railTracks) {
+  const trackLines = railTracks?.lines?.[lineCode]?.lines;
+  if (!Array.isArray(trackLines) || !trackLines.length || !fromStn || !toStn) return null;
+
+  let bestPts = null;
+  let bestScore = Infinity;
+  for (const pts of trackLines) {
+    if (!Array.isArray(pts) || pts.length < 2) continue;
+    let iFrom = 0;
+    let dFrom = Infinity;
+    let iTo = 0;
+    let dTo = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const df = haversineKm([fromStn.lat, fromStn.lng], pts[i]);
+      if (df < dFrom) {
+        dFrom = df;
+        iFrom = i;
+      }
+      const dt = haversineKm([toStn.lat, toStn.lng], pts[i]);
+      if (dt < dTo) {
+        dTo = dt;
+        iTo = i;
+      }
+    }
+    const sumD = dFrom + dTo;
+    if (dFrom <= 3.0 && dTo <= 3.0 && sumD < bestScore) {
+      bestScore = sumD;
+      const sliced =
+        iFrom <= iTo
+          ? pts.slice(iFrom, iTo + 1)
+          : pts.slice(iTo, iFrom + 1).reverse();
+      bestPts = [[fromStn.lat, fromStn.lng], ...sliced, [toStn.lat, toStn.lng]];
+    }
+  }
+  return bestPts;
+}
+
+export async function planTaiwanJourneys(origin, dest, railTracks = null) {
   if (!origin || !dest) return [];
   const straightKm = haversineKm([origin.lat, origin.lng], [dest.lat, dest.lng]);
   const plans = [];
@@ -182,10 +219,18 @@ export async function planTaiwanJourneys(origin, dest) {
       const line = RAIL_LINE_BY_CODE[leg.lineCode];
       const fStn = RAIL_STATIONS[leg.fromCode];
       const tStn = RAIL_STATIONS[leg.toCode];
-      leg.stops.forEach((sc) => {
-        const st = RAIL_STATIONS[sc];
-        if (st) polyline.push([st.lat, st.lng]);
-      });
+      const realSlice =
+        leg.lineCode && leg.mode !== 'walk_xfer'
+          ? sliceRealRailTrack(leg.lineCode, fStn, tStn, railTracks)
+          : null;
+      if (realSlice && realSlice.length >= 2) {
+        realSlice.forEach((pt) => polyline.push(pt));
+      } else {
+        leg.stops.forEach((sc) => {
+          const st = RAIL_STATIONS[sc];
+          if (st) polyline.push([st.lat, st.lng]);
+        });
+      }
       formattedLegs.push({
         mode: leg.mode,
         color: line?.color || '#475569',

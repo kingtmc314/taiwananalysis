@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   Compass,
@@ -8,7 +8,13 @@ import {
   Radar,
   Ruler,
 } from 'lucide-react';
-import { METRIC_BY_ID, TERRITORY_CENTER, TERRITORY_ZOOM, URBAN_HUBS } from '../data/twData';
+import {
+  COUNTY_BY_ID,
+  METRIC_BY_ID,
+  TERRITORY_CENTER,
+  TERRITORY_ZOOM,
+  URBAN_HUBS,
+} from '../data/twData';
 import { TW_HIGHWAYS, evaluateHighwayLive } from '../data/twHighwaysData';
 import {
   TW_AIRPORTS,
@@ -25,13 +31,14 @@ import {
 } from '../data/twPoisData';
 import {
   ALL_RAIL_LINES,
+  RAIL_LINE_BY_CODE,
   RAIL_STATIONS,
   RAIL_STATION_LIST,
   RAIL_WALK_INTERCHANGES,
   estimateLiveRailDepartures,
 } from '../data/twRailData';
 import { wmoCodeLabel } from '../services/realtimeApi';
-import { buildVectorPinHtml } from '../utils/mapPinIcons';
+import { buildVectorPinHtml, renderSvgGlyph } from '../utils/mapPinIcons';
 import {
   formatMetricValue,
   getAqiBadgeStyle,
@@ -39,6 +46,7 @@ import {
   getEarthquakeColor,
   haversineKm,
 } from '../utils/metrics';
+import { estimateLiveTaiwanVehicles } from '../utils/twVehicleEstimator';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -48,16 +56,93 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+const HIGHWAY_FILTER_SHIELDS = [
+  { id: 'all', zh: '全部54', en: 'All' },
+  { id: '國道1號', zh: '國1', en: 'N1' },
+  { id: '國道3號', zh: '國3', en: 'N3' },
+  { id: '國道5號', zh: '國5/雪隧', en: 'N5' },
+  { id: 'n_other', zh: '國2/4/6/8/10', en: 'N2-10' },
+  { id: '台61線', zh: '台61', en: '61' },
+  { id: 'exp', zh: '快道', en: 'Exp' },
+  { id: 'tunnel', zh: '隧道', en: 'Tunnel' },
+  { id: 'bridge', zh: '大橋', en: 'Bridge' },
+  { id: 'scenic', zh: '山海', en: 'Scenic' },
+];
+
+const QUICK_RAIL_PILLS = [
+  { code: 'THSR', shortZh: '高鐵', shortEn: 'THSR', sys: 'thsr' },
+  { code: 'TRA_WEST', shortZh: '台鐵西部', shortEn: 'TRA-W', sys: 'tra' },
+  { code: 'TRA_COAST', shortZh: '海線', shortEn: 'Coast', sys: 'tra' },
+  { code: 'TRA_EAST', shortZh: '東部', shortEn: 'TRA-E', sys: 'tra' },
+  { code: 'TRA_SOUTH', shortZh: '南迴', shortEn: 'South', sys: 'tra' },
+  { code: 'TRA_PINGXI', shortZh: '平溪', shortEn: 'Pingxi', sys: 'tra' },
+  { code: 'TRA_NEIWAN', shortZh: '內灣', shortEn: 'Neiwan', sys: 'tra' },
+  { code: 'TRA_JIJI', shortZh: '集集', shortEn: 'Jiji', sys: 'tra' },
+  { code: 'TRA_SHALUN', shortZh: '沙崙', shortEn: 'Shalun', sys: 'tra' },
+  { code: 'TPE_BL', shortZh: '板南', shortEn: 'BL', sys: 'tpe_mrt' },
+  { code: 'TPE_R', shortZh: '紅線', shortEn: 'R', sys: 'tpe_mrt' },
+  { code: 'TPE_G', shortZh: '綠線', shortEn: 'G', sys: 'tpe_mrt' },
+  { code: 'TPE_O', shortZh: '橘線', shortEn: 'O', sys: 'tpe_mrt' },
+  { code: 'TPE_BR', shortZh: '文湖', shortEn: 'BR', sys: 'tpe_mrt' },
+  { code: 'TPE_Y', shortZh: '環狀', shortEn: 'Y', sys: 'tpe_mrt' },
+  { code: 'TY_AIR', shortZh: '機捷', shortEn: 'TY', sys: 'ty_mrt' },
+  { code: 'TXG_G', shortZh: '中捷', shortEn: 'TXG', sys: 'txg_mrt' },
+  { code: 'KHH_R', shortZh: '高捷紅', shortEn: 'KR', sys: 'khh_mrt' },
+  { code: 'KHH_O', shortZh: '高捷橘', shortEn: 'KO', sys: 'khh_mrt' },
+  { code: 'KHH_LRT', shortZh: '高雄輕軌', shortEn: 'KLRT', sys: 'lrt' },
+  { code: 'TPE_DLRT', shortZh: '淡海', shortEn: 'DLRT', sys: 'lrt' },
+  { code: 'TPE_KLRT', shortZh: '安坑', shortEn: 'KLRT', sys: 'lrt' },
+];
+
+const OSM_POI_SPECS = [
+  { key: 'petrol_stations', pack: 'transport', field: 'petrol_stations', glyph: 'fuel', color: '#f97316', zhLabel: '加油站' },
+  { key: 'ev_chargers', pack: 'transport', field: 'ev_chargers', glyph: 'ev', color: '#10b981', zhLabel: 'EV充電/換電站' },
+  { key: 'bus_terminals', pack: 'transport', field: 'bus_terminals', glyph: 'bus', color: '#2563eb', zhLabel: '客運/公車轉運站' },
+  { key: 'traffic_cctv', pack: 'transport', field: 'traffic_cctv', glyph: 'cctv', color: '#334155', zhLabel: '交通即時影像', alwaysPin: true },
+  { key: 'malls', pack: 'places', field: 'malls', glyph: 'mall', color: '#db2777', zhLabel: '百貨商場' },
+  { key: 'gov_orgs', pack: 'places', field: 'gov_orgs', glyph: 'gov', color: '#475569', zhLabel: '政府機關/警消' },
+  { key: 'commercial', pack: 'places', field: 'commercial', glyph: 'office', color: '#1d4ed8', zhLabel: '企業商辦/超市' },
+  { key: 'restaurants', pack: 'places', field: 'restaurants', glyph: 'restaurant', color: '#ea580c', zhLabel: '餐飲美食' },
+  { key: 'religious', pack: 'places', field: 'religious', glyph: 'temple', color: '#b45309', zhLabel: '宮廟教堂' },
+  { key: 'welfare', pack: 'places', field: 'welfare', glyph: 'welfare', color: '#0d9488', zhLabel: '社福/社區中心' },
+  { key: 'camping_bbq', pack: 'fitness', field: 'camping_bbq', glyph: 'camp', color: '#15803d', zhLabel: '露營野餐區' },
+  { key: 'sports_facilities', pack: 'fitness', field: 'sports_facilities', glyph: 'sport', color: '#0284c7', zhLabel: '運動場館' },
+  { key: 'fitness_gyms', pack: 'fitness', field: 'fitness_gyms', glyph: 'gym', color: '#7c3aed', zhLabel: '健身中心' },
+  { key: 'toilets', pack: 'fitness', field: 'toilets', glyph: 'toilet', color: '#0d9488', zhLabel: '公共廁所' },
+  { key: 'supply_stations', pack: 'fitness', field: 'supply_stations', glyph: 'store', color: '#d97706', zhLabel: '24h 超商補給' },
+  { key: 'drinking_water', pack: 'fitness', field: 'drinking_water', glyph: 'water_tap', color: '#0ea5e9', zhLabel: '飲水補給台' },
+  { key: 'clinics', pack: 'medical', field: 'clinics', glyph: 'clinic', color: '#e11d48', zhLabel: '診所醫療站' },
+  { key: 'pharmacies', pack: 'medical', field: 'pharmacies', glyph: 'pharmacy', color: '#059669', zhLabel: '健保藥局' },
+  { key: 'aed', pack: 'medical', field: 'aed', glyph: 'aed', color: '#dc2626', zhLabel: 'AED 自動急救器' },
+  { key: 'banks', pack: 'civic', field: 'banks', glyph: 'bank', color: '#1e40af', zhLabel: '銀行金融' },
+  { key: 'libraries', pack: 'civic', field: 'libraries', glyph: 'library', color: '#6d28d9', zhLabel: '公共圖書館' },
+  { key: 'markets', pack: 'civic', field: 'markets', glyph: 'market', color: '#d97706', zhLabel: '傳統市場' },
+  { key: 'post_offices', pack: 'civic', field: 'post_offices', glyph: 'post', color: '#15803d', zhLabel: '中華郵政' },
+  { key: 'recycling', pack: 'civic', field: 'recycling', glyph: 'recycle', color: '#059669', zhLabel: '資源回收站' },
+  { key: 'weather_cams', pack: 'civic', field: 'weather_cams', glyph: 'webcam', color: '#0369a1', zhLabel: '氣象風景即時影像', alwaysPin: true },
+];
+
 export default function TWMapCanvas({
   lang,
   countiesGeo,
   enrichedCounties,
   highwaySegments,
+  railTracks,
+  protectedAreasGeo,
+  trailsData,
+  ferryRoutesData,
+  eventsData,
+  poiPacks,
   regionFilter,
   activeMetric,
   basemap,
   overlays,
   selectedRailSystems,
+  selectedHighwayRoute = 'all',
+  onSelectHighwayRoute,
+  schoolLevelFilter = 'all',
+  highlightedTrailId,
+  highlightedFerryId,
   liveData,
   cityLive,
   earthquakes,
@@ -68,6 +153,7 @@ export default function TWMapCanvas({
   userLocation,
   activeJourneyOverlay,
   highlightedLineCode,
+  onSelectLine,
   onSelectCounty,
   onSelectRailStation,
   onExpandRailStation,
@@ -90,6 +176,8 @@ export default function TWMapCanvas({
   const [measureMode, setMeasureMode] = useState(false);
   const [measurePts, setMeasurePts] = useState([]);
   const [zoomLevel, setZoomLevel] = useState(TERRITORY_ZOOM);
+  const [viewportTick, setViewportTick] = useState(0);
+  const [vehicleTick, setVehicleTick] = useState(() => Date.now());
 
   const countyById = useMemo(
     () => Object.fromEntries((enrichedCounties || []).map((c) => [c.id, c])),
@@ -106,16 +194,35 @@ export default function TWMapCanvas({
     return { min: Math.min(...vals), max: Math.max(...vals) };
   }, [enrichedCounties, activeMetric]);
 
-  // Keep current detail expand callback accessible for universal popup button
+  const selectedStnCode =
+    typeof selectedRailStation === 'object' ? selectedRailStation?.code : selectedRailStation;
+
+  // Immediate synchronous ref helpers prevent popup button race conditions on first click
+  const triggerSelectRail = useCallback(
+    (stn) => {
+      activeDetailCallbackRef.current = () => onExpandRailStation?.(stn);
+      onSelectRailStation?.(stn, false);
+    },
+    [onExpandRailStation, onSelectRailStation]
+  );
+
+  const triggerSelectPoi = useCallback(
+    (poiObj) => {
+      activeDetailCallbackRef.current = () => onExpandPoi?.(poiObj);
+      onSelectPoi?.(poiObj, false);
+    },
+    [onExpandPoi, onSelectPoi]
+  );
+
   useEffect(() => {
-    if (selectedRailStation) {
+    if (selectedStnCode) {
       activeDetailCallbackRef.current = () => onExpandRailStation?.(selectedRailStation);
     } else if (selectedPoi) {
-      activeDetailCallbackRef.current = () => onExpandPoi?.();
+      activeDetailCallbackRef.current = () => onExpandPoi?.(selectedPoi);
     } else {
       activeDetailCallbackRef.current = null;
     }
-  }, [selectedRailStation, selectedPoi, onExpandRailStation, onExpandPoi]);
+  }, [selectedStnCode, selectedRailStation, selectedPoi, onExpandRailStation, onExpandPoi]);
 
   // 1. Initialize Leaflet Map once
   useEffect(() => {
@@ -131,23 +238,30 @@ export default function TWMapCanvas({
 
     // Custom z-ordered panes
     map.createPane('countyPane').style.zIndex = 310;
+    map.createPane('protectedAreaPane').style.zIndex = 335;
     map.createPane('radarPane').style.zIndex = 360;
     map.createPane('highwayPane').style.zIndex = 410;
+    map.createPane('trailPane').style.zIndex = 425;
+    map.createPane('ferryPane').style.zIndex = 430;
     map.createPane('railTrackPane').style.zIndex = 440;
     map.createPane('railStationPane').style.zIndex = 470;
     map.createPane('poiBadgePane').style.zIndex = 510;
+    map.createPane('vehiclePane').style.zIndex = 530;
     map.createPane('alertPane').style.zIndex = 560;
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
 
-    // Prepare LayerGroups
     const keys = [
       'counties',
+      'protectedAreas',
       'radar',
       'highways',
+      'trails',
+      'ferries',
       'railTracks',
       'railStations',
+      'liveVehicles',
       'earthquakes',
       'ncdrAlerts',
       'weather',
@@ -169,6 +283,8 @@ export default function TWMapCanvas({
       'universities',
       'energyHubs',
       'urbanHubs',
+      'events',
+      'osmPois',
       'journey',
       'measure',
       'userGps',
@@ -177,14 +293,18 @@ export default function TWMapCanvas({
       layerRefs.current[k] = L.layerGroup().addTo(map);
     });
 
-    const onZoom = () => setZoomLevel(map.getZoom());
-    map.on('zoomend', onZoom);
+    let vpTimer = null;
+    const onViewportChange = () => {
+      setZoomLevel(map.getZoom());
+      if (vpTimer) clearTimeout(vpTimer);
+      vpTimer = setTimeout(() => setViewportTick((t) => t + 1), 110);
+    };
+    map.on('zoomend moveend', onViewportChange);
 
     // Universal 2-stage Popup "詳情 ›" button injection + MutationObserver
     let popupObs = null;
     const ensurePopupDetailButton = (contentEl) => {
       if (!contentEl) return;
-      // Only inject if there's an active detail target and popup didn't opt out
       if (contentEl.querySelector('.tw-popup-no-detail')) return;
       if (contentEl.querySelector('.tw-popup-detail-footer')) return;
       if (!activeDetailCallbackRef.current) return;
@@ -211,7 +331,6 @@ export default function TWMapCanvas({
       }
       const contentEl = ev.popup?.getElement?.()?.querySelector('.leaflet-popup-content');
       if (!contentEl) return;
-      // Wait 1 microtask so React state updates (onSelectPoi) land before reading activeDetailCallbackRef
       setTimeout(() => {
         ensurePopupDetailButton(contentEl);
         if (typeof MutationObserver !== 'undefined') {
@@ -249,9 +368,10 @@ export default function TWMapCanvas({
 
     mapRef.current = map;
     return () => {
-      map.off('zoomend', onZoom);
+      map.off('zoomend moveend', onViewportChange);
       map.off('popupopen', onPopupOpen);
       map.off('popupclose', onPopupClose);
+      if (vpTimer) clearTimeout(vpTimer);
       if (popupObs) popupObs.disconnect();
       window.removeEventListener('resize', handleResize);
       if (resizeObs) resizeObs.disconnect();
@@ -403,6 +523,35 @@ export default function TWMapCanvas({
     geoLayer.addTo(grp);
   }, [countiesGeo, countyById, regionFilter, activeMetric, metricStats, selectedCountyId, measureMode, onSelectCounty]);
 
+  // 5b. OSM Protected Areas Polygons (National Parks, Forest Parks, Nature Reserves)
+  useEffect(() => {
+    const grp = layerRefs.current.protectedAreas;
+    if (!grp) return;
+    grp.clearLayers();
+    if (!overlays.national_parks || !protectedAreasGeo?.features?.length) return;
+
+    L.geoJSON(protectedAreasGeo, {
+      pane: 'protectedAreaPane',
+      style: (f) => {
+        const cat = f?.properties?.cat;
+        const col = cat === 'national_park' ? '#15803d' : cat === 'forest_park' ? '#0d9488' : '#65a30d';
+        return {
+          color: col,
+          weight: cat === 'national_park' ? 2 : 1.2,
+          dashArray: cat === 'nature_reserve' ? '4 3' : undefined,
+          fillColor: col,
+          fillOpacity: cat === 'national_park' ? 0.16 : 0.1,
+        };
+      },
+      onEachFeature: (f, layer) => {
+        const nm = f?.properties?.name_zh || '自然保護區';
+        const cat = f?.properties?.cat;
+        const catZh = cat === 'national_park' ? '國家公園' : cat === 'forest_park' ? '森林遊樂區' : '生態保護區';
+        layer.bindPopup(`<div class="tw-popup-no-detail"><b style="color:#15803d;">${escapeHtml(catZh)}</b><div style="font-weight:800;margin-top:2px;">${escapeHtml(nm)}</div></div>`);
+      },
+    }).addTo(grp);
+  }, [overlays.national_parks, protectedAreasGeo]);
+
   // 6. CWA Live Rainfall Radar Image Overlay
   useEffect(() => {
     const grp = layerRefs.current.radar;
@@ -410,7 +559,6 @@ export default function TWMapCanvas({
     grp.clearLayers();
     if (!overlays.radar) return;
 
-    // CWA CV1_3600 Radar composite coverage bounds around Taiwan
     const bounds = [
       [19.0, 117.3],
       [27.0, 125.3],
@@ -422,7 +570,7 @@ export default function TWMapCanvas({
     ).addTo(grp);
   }, [overlays.radar]);
 
-  // 7. 54 Curved Highway, Tunnel & Bridge Traffic Polylines (Google Maps Style, NO circle halos)
+  // 7. 54 Curved OSM Highway, Tunnel & Bridge Traffic Polylines (NO circle halos)
   useEffect(() => {
     const grp = layerRefs.current.highways;
     if (!grp) return;
@@ -431,12 +579,24 @@ export default function TWMapCanvas({
 
     highwaySegments.segments.forEach((seg) => {
       const meta = TW_HIGHWAYS.find((h) => h.id === seg.id) || seg;
+      // Shield filter check
+      if (selectedHighwayRoute !== 'all') {
+        if (selectedHighwayRoute === 'n_other') {
+          if (!['國道2號', '國道4號', '國道6號', '國道8號', '國道10號'].includes(meta.routeNum)) return;
+        } else if (selectedHighwayRoute === 'exp') {
+          if (!(meta.cat === 'expressway' && meta.routeNum !== '台61線')) return;
+        } else if (['tunnel', 'bridge', 'scenic'].includes(selectedHighwayRoute)) {
+          if (meta.cat !== selectedHighwayRoute) return;
+        } else if (meta.routeNum !== selectedHighwayRoute) {
+          return;
+        }
+      }
+
       const ev = evaluateHighwayLive(meta, cityLive);
       const isHighlighted = highlightedLineCode === seg.id;
 
       (seg.lines || []).forEach((lineCoords) => {
         if (!lineCoords || lineCoords.length < 2) return;
-        // White outer casing for crisp separation over NLSC basemap
         L.polyline(lineCoords, {
           pane: 'highwayPane',
           color: '#ffffff',
@@ -455,29 +615,17 @@ export default function TWMapCanvas({
           lineJoin: 'round',
         }).addTo(grp);
 
-        const openHighwayPopup = () => {
-          onSelectPoi?.(
-            {
-              layer: 'highways',
-              ...meta,
-              live: ev,
-            },
-            false
-          );
-        };
-
         line.bindPopup(
           `<div style="min-width:210px;font-family:Inter,'Noto Sans TC',sans-serif;">
             <div style="font-size:11px;font-weight:800;color:${ev.color};">${escapeHtml(ev.labelZh)} · 預估時速 ${ev.estSpeedKmh} km/h</div>
             <div style="font-size:13.5px;font-weight:800;margin:2px 0;">${escapeHtml(meta.zh)}</div>
             <div style="font-size:11.5px;color:#475569;">${escapeHtml(meta.connectsZh || '')}</div>
-            <div style="font-size:11px;color:#64748b;margin-top:4px;">長度 ${meta.lengthKm || '—'} km · 速限 ${meta.speedLimit || '—'} km/h</div>
+            <div style="font-size:11px;color:#64748b;margin-top:4px;">長度 ${meta.lengthKm || '—'} km · 速限 ${meta.speedLimit || '—'} km/h · OSM 實測走廊</div>
           </div>`
         );
-        line.on('click', openHighwayPopup);
+        line.on('click', () => triggerSelectPoi({ layer: 'highways', ...meta, live: ev }));
       });
 
-      // Vector badge for tunnels & cross-sea bridges
       if (meta.cat === 'tunnel' || meta.cat === 'bridge') {
         const icon = L.divIcon({
           className: '',
@@ -498,12 +646,12 @@ export default function TWMapCanvas({
             <div style="font-size:11.5px;color:#475569;">${escapeHtml(meta.connectsZh || '')}</div>
           </div>`
         );
-        m.on('click', () => onSelectPoi?.({ layer: 'highways', ...meta, live: ev }, false));
+        m.on('click', () => triggerSelectPoi({ layer: 'highways', ...meta, live: ev }));
       }
     });
-  }, [overlays.highways, highwaySegments, cityLive, highlightedLineCode, onSelectPoi]);
+  }, [overlays.highways, highwaySegments, selectedHighwayRoute, cityLive, highlightedLineCode, triggerSelectPoi]);
 
-  // 8. Rail Tracks, Walk Interchanges & Stations (THSR, TRA, 4 MRTs, LRT)
+  // 8. Real OSM Curved Rail Tracks (23 Lines) & ALL 512 Stations (243 TRA + THSR + 4 MRTs + LRT)
   useEffect(() => {
     const trackGrp = layerRefs.current.railTracks;
     const stnGrp = layerRefs.current.railStations;
@@ -525,39 +673,50 @@ export default function TWMapCanvas({
     const visibleSys = Array.from(wantSys).filter((s) => selectedRailSystems.includes(s));
     if (!visibleSys.length && !highlightedLineCode) return;
 
-    const visibleStationCodes = new Set();
+    const visibleLineCodes = new Set();
 
     ALL_RAIL_LINES.forEach((ln) => {
       const showLine = visibleSys.includes(ln.system) || highlightedLineCode === ln.code;
       if (!showLine) return;
-      const pts = ln.stations.map((code) => RAIL_STATIONS[code]).filter(Boolean).map((s) => [s.lat, s.lng]);
-      if (pts.length < 2) return;
+      visibleLineCodes.add(ln.code);
+
+      const osmPolylines = railTracks?.lines?.[ln.code]?.lines;
+      const trackPaths =
+        Array.isArray(osmPolylines) && osmPolylines.length
+          ? osmPolylines
+          : [ln.stations.map((code) => RAIL_STATIONS[code]).filter(Boolean).map((s) => [s.lat, s.lng])];
 
       const isHi = highlightedLineCode === ln.code;
-      L.polyline(pts, {
-        pane: 'railTrackPane',
-        color: '#ffffff',
-        weight: isHi ? 8 : ln.system === 'thsr' ? 6.5 : 5,
-        opacity: 0.9,
-      }).addTo(trackGrp);
+      trackPaths.forEach((pts) => {
+        if (!Array.isArray(pts) || pts.length < 2) return;
+        L.polyline(pts, {
+          pane: 'railTrackPane',
+          color: '#ffffff',
+          weight: isHi ? 8 : ln.system === 'thsr' ? 6.5 : 4.8,
+          opacity: 0.9,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(trackGrp);
 
-      L.polyline(pts, {
-        pane: 'railTrackPane',
-        color: ln.color,
-        weight: isHi ? 5 : ln.system === 'thsr' ? 4 : 3,
-        opacity: 0.95,
-        dashArray: ln.system === 'thsr' ? '10 4' : undefined,
-      }).addTo(trackGrp);
-
-      ln.stations.forEach((c) => visibleStationCodes.add(c));
+        L.polyline(pts, {
+          pane: 'railTrackPane',
+          color: ln.color,
+          weight: isHi ? 5 : ln.system === 'thsr' ? 3.8 : 2.9,
+          opacity: 0.95,
+          dashArray: ln.system === 'thsr' ? '10 4' : undefined,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(trackGrp);
+      });
     });
 
-    // Draw direct underground/paid-area walk interchanges
+    // Direct underground/paid-area walk interchanges
     RAIL_WALK_INTERCHANGES.forEach((x) => {
       const a = RAIL_STATIONS[x.from];
       const b = RAIL_STATIONS[x.virtualTo || x.to];
       if (!a || !b) return;
-      if (!visibleStationCodes.has(x.from) && !visibleStationCodes.has(x.to)) return;
+      const anyVisible = a.lines.some((lc) => visibleLineCodes.has(lc)) || b.lines.some((lc) => visibleLineCodes.has(lc));
+      if (!anyVisible) return;
       L.polyline(
         [
           [a.lat, a.lng],
@@ -574,31 +733,42 @@ export default function TWMapCanvas({
       ).addTo(trackGrp);
     });
 
-    // Clickable station nodes (Stage 1 popup first, NEVER auto-open drawer!)
-    RAIL_STATION_LIST.forEach((stn) => {
-      if (!visibleStationCodes.has(stn.code)) return;
-      const primaryLine = ALL_RAIL_LINES.find((l) => stn.lines.includes(l.code));
-      const isXfer = stn.lines.length > 1 || stn.systems.length > 1;
-      const isSelected = selectedRailStation === stn.code;
+    // Render ALL matching stations from OSM railTracks.stations (512 stations!), falling back to RAIL_STATION_LIST
+    const stationPool = railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST;
+    stationPool.forEach((stn) => {
+      const stnLines = stn.lines || [];
+      const matchesLine = stnLines.some((lc) => visibleLineCodes.has(lc));
+      const matchesSys = visibleSys.includes(stn.system) && !highlightedLineCode;
+      if (!matchesLine && !matchesSys) return;
+
+      const primaryLine = RAIL_LINE_BY_CODE[stnLines[0]] || ALL_RAIL_LINES.find((l) => l.system === stn.system);
+      const isXfer = stnLines.length > 1 || stn.system === 'thsr';
+      const isSelected = selectedStnCode === stn.code;
+      const baseRadius = stn.system === 'thsr' ? 6 : isXfer ? 5.2 : stn.system === 'tra' ? (zoomLevel >= 11 ? 4.8 : 3.4) : zoomLevel >= 11 ? 4.4 : 2.8;
 
       const marker = L.circleMarker([stn.lat, stn.lng], {
         pane: 'railStationPane',
-        radius: isSelected ? 7.5 : isXfer ? 6 : 4.5,
+        radius: isSelected ? 7.5 : baseRadius,
         color: isSelected ? '#0f172a' : '#ffffff',
-        weight: isSelected ? 2.5 : 1.8,
+        weight: isSelected ? 2.6 : 1.5,
         fillColor: primaryLine?.color || '#0b5cab',
         fillOpacity: 1,
       }).addTo(stnGrp);
 
+      if (zoomLevel >= 11 || stn.system === 'thsr') {
+        marker.bindTooltip(stn.name_zh, { direction: 'top', offset: [0, -6] });
+      }
+
       marker.on('click', () => {
-        onSelectRailStation?.(stn.code, false);
-        const liveGroups = estimateLiveRailDepartures(stn.code, new Date());
-        const pills = stn.lines
+        triggerSelectRail(stn);
+        const liveGroups = estimateLiveRailDepartures(stn, new Date(), railTracks);
+        const pills = stnLines
           .map((lc) => {
-            const line = ALL_RAIL_LINES.find((l) => l.code === lc);
+            const line = RAIL_LINE_BY_CODE[lc];
             return `<span style="display:inline-block;padding:1px 6px;border-radius:999px;background:${line?.color || '#334155'};color:#fff;font-size:10px;font-weight:800;margin-right:3px;">${escapeHtml(line?.code || lc)}</span>`;
           })
           .join('');
+        const cObj = stn.countyId ? COUNTY_BY_ID[stn.countyId] : null;
         const etaRows = liveGroups
           .slice(0, 2)
           .map((g) => {
@@ -614,14 +784,194 @@ export default function TWMapCanvas({
             `<div style="min-width:215px;">
               <div style="margin-bottom:4px;">${pills}</div>
               <div style="font-size:14px;font-weight:800;">${escapeHtml(stn.name_zh)}</div>
-              <div style="font-size:11px;color:#64748b;">${escapeHtml(stn.name_en)}</div>
+              <div style="font-size:11px;color:#64748b;">${escapeHtml(stn.name_en)}${cObj ? ` · ${escapeHtml(cObj.name_zh)}` : ''}${stn.ref ? ` · #${escapeHtml(stn.ref)}` : ''}</div>
               ${etaRows}
             </div>`
           )
           .openPopup();
       });
     });
-  }, [overlays.thsr, overlays.tra, overlays.mrt, overlays.lrt, selectedRailSystems, highlightedLineCode, selectedRailStation, onSelectRailStation]);
+  }, [
+    overlays.thsr,
+    overlays.tra,
+    overlays.mrt,
+    overlays.lrt,
+    railTracks,
+    selectedRailSystems,
+    highlightedLineCode,
+    selectedStnCode,
+    zoomLevel,
+    triggerSelectRail,
+  ]);
+
+  // 8b. Animated Path-Locked Live Trains & Ferries Ticker (only when overlays.live_vehicles is active)
+  useEffect(() => {
+    if (!overlays.live_vehicles) return undefined;
+    setVehicleTick(Date.now());
+    const id = setInterval(() => setVehicleTick(Date.now()), 2500);
+    return () => clearInterval(id);
+  }, [overlays.live_vehicles]);
+
+  useEffect(() => {
+    const grp = layerRefs.current.liveVehicles;
+    if (!grp) return;
+    grp.clearLayers();
+    if (!overlays.live_vehicles || !railTracks) return;
+
+    const anyRailOn = overlays.thsr || overlays.tra || overlays.mrt || overlays.lrt;
+    const effOverlays = {
+      ...overlays,
+      thsr: anyRailOn ? overlays.thsr : true,
+      tra: anyRailOn ? overlays.tra : true,
+      mrt: anyRailOn ? overlays.mrt : true,
+      lrt: anyRailOn ? overlays.lrt : true,
+      ports: overlays.ports || !anyRailOn,
+    };
+
+    const vehicles = estimateLiveTaiwanVehicles({
+      railTracks,
+      ferryRoutesData,
+      overlays: effOverlays,
+      selectedRailSystems,
+      nowMs: vehicleTick,
+    });
+
+    const bounds = mapRef.current?.getBounds?.()?.pad(0.2);
+    vehicles.forEach((v) => {
+      if (bounds && !bounds.contains([v.lat, v.lng])) return;
+      const icon = L.divIcon({
+        className: '',
+        iconSize: [52, 20],
+        iconAnchor: [26, 10],
+        html: `<div class="tw-live-vehicle" style="background:${v.color};"><span style="display:inline-block;transform:rotate(${Math.round(v.bearing)}deg);line-height:1;">▲</span><span>${escapeHtml(v.label)}</span></div>`,
+      });
+      const m = L.marker([v.lat, v.lng], { icon, pane: 'vehiclePane' }).addTo(grp);
+      m.bindPopup(
+        `<div class="tw-popup-no-detail" style="min-width:170px;">
+          <div style="font-size:11px;font-weight:800;color:${v.color};">${escapeHtml(v.kind)} 即時運行推估</div>
+          <div style="font-size:13px;font-weight:800;margin-top:2px;">${escapeHtml(v.label)} (${escapeHtml(v.lineCode)})</div>
+          <div style="font-size:11px;color:#64748b;">航向 ${Math.round(v.bearing)}° · OSM 實測軌道貼合</div>
+        </div>`
+      );
+    });
+  }, [overlays, railTracks, ferryRoutesData, selectedRailSystems, vehicleTick, viewportTick]);
+
+  // 8c. Trails, Marine Ferries & Taiwan Major Events
+  useEffect(() => {
+    const trGrp = layerRefs.current.trails;
+    const feGrp = layerRefs.current.ferries;
+    const evGrp = layerRefs.current.events;
+    if (!trGrp || !feGrp || !evGrp) return;
+    trGrp.clearLayers();
+    feGrp.clearLayers();
+    evGrp.clearLayers();
+
+    if ((overlays.trails || highlightedTrailId) && trailsData?.trails?.length) {
+      trailsData.trails.forEach((tr) => {
+        if (!Array.isArray(tr.line) || tr.line.length < 2) return;
+        const isHi = tr.id === highlightedTrailId;
+        const col = tr.cat === 'running' ? '#ea580c' : tr.cat === 'cycling' ? '#0284c7' : '#15803d';
+        L.polyline(tr.line, {
+          pane: 'trailPane',
+          color: '#ffffff',
+          weight: isHi ? 8 : 5,
+          opacity: 0.9,
+        }).addTo(trGrp);
+        const line = L.polyline(tr.line, {
+          pane: 'trailPane',
+          color: col,
+          weight: isHi ? 5 : 3,
+          opacity: 0.95,
+          dashArray: tr.cat === 'hiking' ? '6 4' : undefined,
+        }).addTo(trGrp);
+        line.bindPopup(
+          `<div style="min-width:205px;">
+            <div style="font-size:11px;font-weight:800;color:${col};">${tr.cat === 'running' ? '河濱慢跑' : tr.cat === 'cycling' ? '自行車道' : '登山步道'} · ${tr.distKm} km</div>
+            <div style="font-size:13.5px;font-weight:800;margin:2px 0;">${escapeHtml(tr.zh)}</div>
+            <div style="font-size:11px;color:#475569;">爬升 ${tr.elevGainM}m · ${escapeHtml(tr.difficulty)} · ${escapeHtml(tr.surfaceZh)}</div>
+          </div>`
+        );
+        const mid = tr.line[Math.floor(tr.line.length / 2)];
+        line.on('click', () => triggerSelectPoi({ layer: 'trails', lat: mid[0], lng: mid[1], ...tr }));
+      });
+    }
+
+    if ((overlays.ports || highlightedFerryId) && ferryRoutesData?.routes?.length) {
+      ferryRoutesData.routes.forEach((rt) => {
+        if (!Array.isArray(rt.line) || rt.line.length < 2) return;
+        const isHi = rt.id === highlightedFerryId;
+        const line = L.polyline(rt.line, {
+          pane: 'ferryPane',
+          color: isHi ? '#0369a1' : '#0ea5e9',
+          weight: isHi ? 4.5 : 2.6,
+          opacity: isHi ? 0.96 : 0.8,
+          dashArray: '7 5',
+        }).addTo(feGrp);
+        line.bindPopup(
+          `<div style="min-width:205px;">
+            <div style="font-size:11px;font-weight:800;color:#0284c7;">離島／港灣渡輪航線</div>
+            <div style="font-size:13.5px;font-weight:800;margin:2px 0;">${escapeHtml(rt.zh)}</div>
+            <div style="font-size:11.5px;color:#475569;">${escapeHtml(rt.operatorZh)} · NT$${rt.fareNt} · 約 ${rt.durationMin} 分鐘 (${rt.distKm} km)</div>
+          </div>`
+        );
+        const mid = rt.line[Math.floor(rt.line.length / 2)];
+        line.on('click', () => triggerSelectPoi({ layer: 'ferries', lat: mid[0], lng: mid[1], ...rt }));
+      });
+    }
+
+    if (overlays.events && eventsData?.events?.length) {
+      eventsData.events.forEach((ev) => {
+        const icon = L.divIcon({
+          className: '',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+          html: buildVectorPinHtml({ type: 'event', bg: '#db2777', size: 26, pulse: ev.crowdLevel === 'high' }),
+        });
+        const m = L.marker([ev.lat, ev.lng], { icon, pane: 'poiBadgePane' }).addTo(evGrp);
+        m.bindPopup(
+          `<div style="min-width:215px;">
+            <div style="font-size:11px;font-weight:800;color:#db2777;">${ev.crowdLevel === 'high' ? '高人潮盛事' : '台灣重要活動'} · ${escapeHtml(ev.dateRange)}</div>
+            <div style="font-size:13.5px;font-weight:800;margin:2px 0;">${escapeHtml(ev.zh)}</div>
+            <div style="font-size:11.5px;color:#475569;">${escapeHtml(ev.venueZh)}</div>
+          </div>`
+        );
+        m.on('click', () => triggerSelectPoi({ layer: 'events', ...ev }));
+      });
+    }
+  }, [
+    overlays.trails,
+    overlays.ports,
+    overlays.events,
+    trailsData,
+    ferryRoutesData,
+    eventsData,
+    highlightedTrailId,
+    highlightedFerryId,
+    triggerSelectPoi,
+  ]);
+
+  // Fit bounds when user highlights a specific trail or ferry
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (highlightedTrailId && trailsData?.trails?.length) {
+      const tr = trailsData.trails.find((x) => x.id === highlightedTrailId);
+      if (tr?.line?.length >= 2) {
+        map.fitBounds(L.latLngBounds(tr.line), { padding: [48, 48] });
+      }
+    }
+  }, [highlightedTrailId, trailsData]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (highlightedFerryId && ferryRoutesData?.routes?.length) {
+      const rt = ferryRoutesData.routes.find((x) => x.id === highlightedFerryId);
+      if (rt?.line?.length >= 2) {
+        map.fitBounds(L.latLngBounds(rt.line), { padding: [48, 48] });
+      }
+    }
+  }, [highlightedFerryId, ferryRoutesData]);
 
   // 9. Earthquakes Layer (CWA + USGS)
   useEffect(() => {
@@ -665,9 +1015,9 @@ export default function TWMapCanvas({
           <div style="font-size:11px;color:#64748b;margin-top:3px;">時間 ${escapeHtml(eq.timeStr)} · 深度 ${eq.depthKm} km</div>
         </div>`
       );
-      m.on('click', () => onSelectPoi?.({ layer: 'earthquakes', zh: `M${eq.magnitude} ${eq.locationZh}`, en: `M${eq.magnitude} Earthquake`, ...eq }, false));
+      m.on('click', () => triggerSelectPoi({ layer: 'earthquakes', zh: `M${eq.magnitude} ${eq.locationZh}`, en: `M${eq.magnitude} Earthquake`, ...eq }));
     });
-  }, [overlays.earthquakes, earthquakes, onSelectPoi]);
+  }, [overlays.earthquakes, earthquakes, triggerSelectPoi]);
 
   // 10. NCDR Alerts, Live News, Traffic Incidents & Water/Power Alerts
   useEffect(() => {
@@ -700,7 +1050,7 @@ export default function TWMapCanvas({
               <div style="font-size:11.5px;color:#334155;line-height:1.45;">${escapeHtml(a.summary?.slice(0, 140) || a.title)}</div>
             </div>`
           );
-          m.on('click', () => onSelectPoi?.({ layer: 'ncdr_alerts', zh: `${a.category} · ${a.locationZh}`, en: a.title, ...a }, false));
+          m.on('click', () => triggerSelectPoi({ layer: 'ncdr_alerts', zh: `${a.category} · ${a.locationZh}`, en: a.title, ...a }));
         });
     }
 
@@ -730,7 +1080,7 @@ export default function TWMapCanvas({
               <div style="font-size:11px;color:#64748b;">${escapeHtml(n.pubDate || '')}</div>
             </div>`
           );
-          m.on('click', () => onSelectPoi?.({ layer: 'live_news', zh: n.title, en: n.title, ...n }, false));
+          m.on('click', () => triggerSelectPoi({ layer: 'live_news', zh: n.title, en: n.title, ...n }));
         });
     }
 
@@ -752,7 +1102,7 @@ export default function TWMapCanvas({
             <div style="font-size:13px;font-weight:800;margin:2px 0;">${escapeHtml(inc.zh)}</div>
           </div>`
         );
-        m.on('click', () => onSelectPoi?.({ layer: 'traffic_incidents', ...inc }, false));
+        m.on('click', () => triggerSelectPoi({ layer: 'traffic_incidents', ...inc }));
       });
     }
 
@@ -767,7 +1117,7 @@ export default function TWMapCanvas({
         });
         const m = L.marker([w.lat, w.lng], { icon, pane: 'alertPane' }).addTo(utilGrp);
         m.bindPopup(`<div><b style="color:#0284c7;">停水通知</b><div style="font-weight:700;margin-top:2px;">${escapeHtml(w.zh)}</div></div>`);
-        m.on('click', () => onSelectPoi?.({ layer: 'water_power_alerts', ...w }, false));
+        m.on('click', () => triggerSelectPoi({ layer: 'water_power_alerts', ...w }));
       });
       (cityLive?.powerOutages || []).forEach((p) => {
         if (!Number.isFinite(p.lat)) return;
@@ -779,10 +1129,10 @@ export default function TWMapCanvas({
         });
         const m = L.marker([p.lat, p.lng], { icon, pane: 'alertPane' }).addTo(utilGrp);
         m.bindPopup(`<div><b style="color:#ca8a04;">電力異常/停電</b><div style="font-weight:700;margin-top:2px;">${escapeHtml(p.zh)}</div></div>`);
-        m.on('click', () => onSelectPoi?.({ layer: 'water_power_alerts', ...p }, false));
+        m.on('click', () => triggerSelectPoi({ layer: 'water_power_alerts', ...p }));
       });
     }
-  }, [overlays.ncdr_alerts, overlays.live_news, overlays.traffic_incidents, overlays.water_power_alerts, cityLive, onSelectPoi]);
+  }, [overlays.ncdr_alerts, overlays.live_news, overlays.traffic_incidents, overlays.water_power_alerts, cityLive, triggerSelectPoi]);
 
   // 11. 22-County Weather & AQI Badges
   useEffect(() => {
@@ -808,7 +1158,7 @@ export default function TWMapCanvas({
             <div style="font-size:11.5px;color:#475569;">${escapeHtml(wmoCodeLabel(w.weatherCode, 'zh'))} · 濕度 ${w.humidity ?? '—'}% · 雨量 ${w.rain} mm</div>
           </div>`
         );
-        m.on('click', () => onSelectPoi?.({ layer: 'weather', ...w }, false));
+        m.on('click', () => triggerSelectPoi({ layer: 'weather', ...w }));
       });
     }
 
@@ -829,12 +1179,12 @@ export default function TWMapCanvas({
             <div style="font-size:12px;margin-top:4px;">US AQI <b>${a.aqi}</b> · PM2.5 <b>${a.pm25 ?? '—'}</b> μg/m³</div>
           </div>`
         );
-        m.on('click', () => onSelectPoi?.({ layer: 'aqi', ...a }, false));
+        m.on('click', () => triggerSelectPoi({ layer: 'aqi', ...a }));
       });
     }
-  }, [overlays.weather, overlays.aqi, liveData, onSelectPoi]);
+  }, [overlays.weather, overlays.aqi, liveData, triggerSelectPoi]);
 
-  // 12. Taipei YouBike 2.0 (Zoom-smart vector circles + detailed pins >= z14) & Live Carparks
+  // 12. Taipei YouBike 2.0 & Live Carparks (Viewport-culled pins >= z13/z14)
   useEffect(() => {
     const ybGrp = layerRefs.current.youbike;
     const cpGrp = layerRefs.current.carparks;
@@ -842,11 +1192,12 @@ export default function TWMapCanvas({
     ybGrp.clearLayers();
     cpGrp.clearLayers();
 
+    const bounds = mapRef.current?.getBounds?.()?.pad(0.2);
+
     if (overlays.youbike && liveData?.youbikeStations?.length) {
       const showPins = zoomLevel >= 14;
-      const bounds = mapRef.current?.getBounds?.();
       liveData.youbikeStations.forEach((yb) => {
-        if (showPins && bounds && !bounds.pad(0.2).contains([yb.lat, yb.lng])) return;
+        if (bounds && !bounds.contains([yb.lat, yb.lng])) return;
         const color = yb.bikes === 0 ? '#dc2626' : yb.bikes <= 4 ? '#ea580c' : '#16a34a';
         const marker = showPins
           ? L.marker([yb.lat, yb.lng], {
@@ -875,13 +1226,14 @@ export default function TWMapCanvas({
             <div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtml(yb.address)}</div>
           </div>`
         );
-        marker.on('click', () => onSelectPoi?.({ layer: 'youbike', ...yb }, false));
+        marker.on('click', () => triggerSelectPoi({ layer: 'youbike', ...yb }));
       });
     }
 
     if (overlays.carparks && liveData?.carparks?.length) {
       const showPins = zoomLevel >= 13;
       liveData.carparks.forEach((cp) => {
+        if (bounds && !bounds.contains([cp.lat, cp.lng])) return;
         const color = cp.vacancy === 0 ? '#dc2626' : cp.vacancy <= 10 ? '#ea580c' : '#0284c7';
         const marker = showPins
           ? L.marker([cp.lat, cp.lng], {
@@ -910,12 +1262,12 @@ export default function TWMapCanvas({
             <div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtml(cp.address)}</div>
           </div>`
         );
-        marker.on('click', () => onSelectPoi?.({ layer: 'carparks', ...cp }, false));
+        marker.on('click', () => triggerSelectPoi({ layer: 'carparks', ...cp }));
       });
     }
-  }, [overlays.youbike, overlays.carparks, liveData, zoomLevel, onSelectPoi]);
+  }, [overlays.youbike, overlays.carparks, liveData, zoomLevel, viewportTick, triggerSelectPoi]);
 
-  // 13. Static & Curated Taiwan POI Layers (all vector SVG pins)
+  // 13. Curated Core Taiwan POI Layers (all vector SVG pins)
   useEffect(() => {
     const renderPoiLayer = (key, enabled, items, glyph, bg, subFn) => {
       const grp = layerRefs.current[key];
@@ -944,7 +1296,7 @@ export default function TWMapCanvas({
             ${sub ? `<div style="font-size:11.5px;color:#334155;margin-top:4px;">${escapeHtml(sub)}</div>` : ''}
           </div>`
         );
-        m.on('click', () => onSelectPoi?.({ layer: key, zh, en, lat, lng, ...it }, false));
+        m.on('click', () => triggerSelectPoi({ layer: it._layer || key, zh, en, lat, lng, ...it }));
       });
     };
 
@@ -959,8 +1311,115 @@ export default function TWMapCanvas({
     renderPoiLayer('attractions', overlays.attractions, TW_ATTRACTIONS, 'attraction', '#9333ea', (a) => a.cat);
     renderPoiLayer('universities', overlays.universities, TW_UNIVERSITIES_PARKS, 'university', '#7c3aed', (u) => u.kind);
     renderPoiLayer('energyHubs', overlays.energy_hubs, TW_ENERGY_HUBS, 'fuel', '#ea580c', (e) => e.chargers);
-    renderPoiLayer('urbanHubs', overlays.urban_hubs, URBAN_HUBS, 'notice', '#c2410c', (u) => u.tag);
-  }, [overlays, onSelectPoi]);
+    renderPoiLayer('urbanHubs', overlays.urban_hubs, URBAN_HUBS.map((u) => ({ ...u, _layer: 'urban_hubs' })), 'notice', '#c2410c', (u) => u.tag);
+  }, [
+    overlays.reservoirs,
+    overlays.power_plants,
+    overlays.hospitals,
+    overlays.airports,
+    overlays.ports,
+    overlays.national_parks,
+    overlays.peaks,
+    overlays.night_markets,
+    overlays.attractions,
+    overlays.universities,
+    overlays.energy_hubs,
+    overlays.urban_hubs,
+    triggerSelectPoi,
+  ]);
+
+  // 13b. Viewport-Smart 60fps Dense Taiwan OSM POI Renderer (Schools, Medical, Civic, Fitness, Places, Webcams)
+  useEffect(() => {
+    const grp = layerRefs.current.osmPois;
+    if (!grp) return;
+    grp.clearLayers();
+    if (!poiPacks || !mapRef.current) return;
+
+    const bounds = mapRef.current.getBounds()?.pad(0.18);
+    const drawLayerItems = (layerKey, rawItems, glyph, bg, zhLabel, alwaysPin = false) => {
+      if (!rawItems?.length) return;
+      const inView = bounds ? rawItems.filter((it) => Number.isFinite(it.lat) && Number.isFinite(it.lng) && bounds.contains([it.lat, it.lng])) : rawItems;
+      if (!inView.length) return;
+      const useVectorPins = alwaysPin || (zoomLevel >= 12 && inView.length <= 140);
+      const shown = inView.length > 900 ? inView.slice(0, 900) : inView;
+
+      shown.forEach((it) => {
+        const subParts = [];
+        if (it.level) subParts.push(it.level === 'university' ? '大專院校' : it.level === 'high' ? '高中職' : it.level === 'junior' ? '國中' : it.level === 'primary' ? '國小' : it.level);
+        if (it.elevM) subParts.push(`海拔 ${it.elevM}m`);
+        if (it.brand) subParts.push(it.brand);
+        if (it.route) subParts.push(it.route);
+        if (it.cat) subParts.push(it.cat);
+        if (it.address) subParts.push(it.address);
+        const subStr = subParts.join(' · ');
+
+        const m = useVectorPins
+          ? L.marker([it.lat, it.lng], {
+              pane: 'poiBadgePane',
+              icon: L.divIcon({
+                className: '',
+                iconSize: [26, 26],
+                iconAnchor: [13, 13],
+                html: buildVectorPinHtml({ type: glyph, bg, size: 24 }),
+              }),
+            }).addTo(grp)
+          : L.circleMarker([it.lat, it.lng], {
+              pane: 'poiBadgePane',
+              radius: 4.4,
+              color: '#ffffff',
+              weight: 1.3,
+              fillColor: bg,
+              fillOpacity: 0.92,
+            }).addTo(grp);
+
+        m.bindPopup(
+          `<div style="min-width:195px;">
+            <div style="font-size:10.5px;font-weight:800;color:${bg};">${escapeHtml(zhLabel)}${it.countyId && COUNTY_BY_ID[it.countyId] ? ` · ${escapeHtml(COUNTY_BY_ID[it.countyId].name_zh)}` : ''}</div>
+            <div style="font-size:13.5px;font-weight:800;margin:2px 0;">${escapeHtml(it.zh)}</div>
+            ${it.en && it.en !== it.zh ? `<div style="font-size:11px;color:#64748b;">${escapeHtml(it.en)}</div>` : ''}
+            ${subStr ? `<div style="font-size:11.5px;color:#334155;margin-top:4px;">${escapeHtml(subStr)}</div>` : ''}
+          </div>`
+        );
+        m.on('click', () => triggerSelectPoi({ layer: layerKey, ...it }));
+      });
+    };
+
+    // Standard OSM pack categories
+    OSM_POI_SPECS.forEach((sp) => {
+      if (!overlays[sp.key]) return;
+      const arr = poiPacks?.[sp.pack]?.[sp.field];
+      drawLayerItems(sp.key, arr, sp.glyph, sp.color, sp.zhLabel, Boolean(sp.alwaysPin));
+    });
+
+    // Extended Hospitals / Attractions / Peaks merging OSM beyond curated sets
+    if (overlays.hospitals && poiPacks.medical?.hospitals?.length) {
+      const extraHosp = poiPacks.medical.hospitals.filter(
+        (h) => !TW_HOSPITALS.some((c) => Math.abs(c.lat - h.lat) < 0.004 && Math.abs(c.lng - h.lng) < 0.004)
+      );
+      drawLayerItems('hospitals', extraHosp, 'hospital', '#b91c1c', '醫院', false);
+    }
+    if (overlays.peaks && poiPacks.fitness?.peaks?.length) {
+      const extraPeaks = poiPacks.fitness.peaks.filter(
+        (p) => !TW_BAIYUE_PEAKS.some((c) => Math.abs(c.lat - p.lat) < 0.004 && Math.abs(c.lng - p.lng) < 0.004)
+      );
+      drawLayerItems('peaks', extraPeaks, 'peak', '#0f766e', '台灣山峰', false);
+    }
+    if (overlays.attractions && poiPacks.places?.attractions?.length) {
+      const extraAtt = poiPacks.places.attractions.filter(
+        (a) => !TW_ATTRACTIONS.some((c) => Math.abs(c.lat - a.lat) < 0.004 && Math.abs(c.lng - a.lng) < 0.004)
+      );
+      drawLayerItems('attractions', extraAtt, 'attraction', '#9333ea', '觀光文化景點', false);
+    }
+
+    // All Taiwan Schools (filterable by schoolLevelFilter)
+    if (overlays.schools && poiPacks.schools?.schools?.length) {
+      const schList =
+        schoolLevelFilter === 'all'
+          ? poiPacks.schools.schools
+          : poiPacks.schools.schools.filter((s) => s.level === schoolLevelFilter);
+      drawLayerItems('schools', schList, 'school', '#7c3aed', '台灣各級學校', false);
+    }
+  }, [overlays, poiPacks, schoolLevelFilter, zoomLevel, viewportTick, triggerSelectPoi]);
 
   // 14. Active Journey Polyline & User GPS Beacon
   useEffect(() => {
@@ -1012,6 +1471,7 @@ export default function TWMapCanvas({
   }, [measurePts]);
 
   const activeMetricMeta = METRIC_BY_ID[activeMetric];
+  const anyRailVisible = overlays.thsr || overlays.tra || overlays.mrt || overlays.lrt || Boolean(highlightedLineCode);
 
   return (
     <div className="map-stage">
@@ -1088,6 +1548,93 @@ export default function TWMapCanvas({
           </span>
         </button>
       </div>
+
+      {/* Stacked On-Map Rail Line Selector & Highway Shield Bar */}
+      {(anyRailVisible || overlays.highways) && (
+        <div className="map-selector-stack">
+          {anyRailVisible && (
+            <div className="mtr-selector-bar">
+              <button
+                type="button"
+                className="mtr-line-btn"
+                onClick={() => onToggleOverlay?.('live_vehicles')}
+                style={{
+                  background: overlays.live_vehicles ? '#0f172a' : '#f1f5f9',
+                  color: overlays.live_vehicles ? '#ffffff' : '#0f172a',
+                  borderColor: '#94a3b8',
+                }}
+              >
+                <span dangerouslySetInnerHTML={{ __html: renderSvgGlyph('congestion', 11) }} />
+                <span>{isZh ? '動態列車' : 'Live Trains'}</span>
+              </button>
+              {highlightedLineCode && (
+                <button
+                  type="button"
+                  className="mtr-line-btn"
+                  onClick={() => onSelectLine?.(null)}
+                  style={{ background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' }}
+                >
+                  {isZh ? '顯示全線' : 'Show All'}
+                </button>
+              )}
+              {QUICK_RAIL_PILLS.map((p) => {
+                const ln = RAIL_LINE_BY_CODE[p.code];
+                if (!ln) return null;
+                const active = highlightedLineCode === p.code;
+                return (
+                  <button
+                    key={p.code}
+                    type="button"
+                    className="mtr-line-btn"
+                    onClick={() => onSelectLine?.(active ? null : ln)}
+                    style={{
+                      background: active ? ln.color : '#ffffff',
+                      color: active ? '#ffffff' : '#0f172a',
+                      borderColor: ln.color,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        background: active ? '#ffffff' : ln.color,
+                      }}
+                    />
+                    <span>{isZh ? p.shortZh : p.shortEn}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {overlays.highways && (
+            <div className="trunk-selector-bar">
+              {HIGHWAY_FILTER_SHIELDS.map((sh) => {
+                const active = selectedHighwayRoute === sh.id;
+                return (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    className={`trunk-shield-btn ${active ? 'all-active' : ''}`}
+                    onClick={() => onSelectHighwayRoute?.(active && sh.id !== 'all' ? 'all' : sh.id)}
+                  >
+                    {isZh ? sh.zh : sh.en}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className={`trunk-shield-btn ${overlays.traffic_cctv ? 'all-active' : ''}`}
+                onClick={() => onToggleOverlay?.('traffic_cctv')}
+                title={isZh ? '切換全台國道與景區即時影像' : 'Toggle Highway CCTV'}
+              >
+                {isZh ? 'CCTV影像' : 'CCTV'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Hover County Quick HUD */}
       {hoveredCounty && (

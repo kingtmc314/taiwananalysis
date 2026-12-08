@@ -56,6 +56,60 @@ const SVG_GLYPHS = {
     '<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   notice:
     '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="10.5" x2="12" y2="16" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.2" fill="currentColor"/>',
+  cctv:
+    '<path d="M3 10l12-4 3 6-12 4-3-6Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M16.5 11.5L21 13v3l-4.5-1.5M7 15v4H4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  webcam:
+    '<circle cx="12" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.2" fill="currentColor"/><path d="M8 19h8M12 16v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  ev:
+    '<rect x="5" y="4" width="10" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 8L8 12.2h3.2L9.5 16l3.5-4.2H10L10.5 8Z" fill="currentColor"/><path d="M15 9h2.5v6a1.5 1.5 0 0 0 3 0v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  bus:
+    '<rect x="5" y="4" width="14" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 12h14M8 18v2M16 18v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8.5" cy="15" r="1" fill="currentColor"/><circle cx="15.5" cy="15" r="1" fill="currentColor"/>',
+  mall:
+    '<path d="M6 8h12l1 12H5L6 8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2"/>',
+  gov:
+    '<path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M3 19h18M12 4l8 5H4l8-5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  office:
+    '<rect x="5" y="3.5" width="14" height="17" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 8h2M13 8h2M9 12h2M13 12h2M10.5 20.5v-4h3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  restaurant:
+    '<path d="M7 4v7a2.5 2.5 0 0 0 2.5 2.5V20M7 4v4M9.5 4v4M15.5 4v16M15.5 4c2.2 0 3.5 2 3.5 5s-1.3 4.5-3.5 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  temple:
+    '<path d="M4 9l8-4 8 4M6 12h12M7 12v8M12 12v8M17 12v8M4 20h16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  welfare:
+    '<path d="M12 20s-7-4.5-7-9.8A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7 3c0 5.3-7 9.8-7 9.8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  camp:
+    '<path d="M12 4L3.5 19h17L12 4ZM12 12v7M9 19l3-4 3 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  sport:
+    '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.8 9.5a12 12 0 0 1 14.4 0M4.8 14.5a12 12 0 0 0 14.4 0M12 4v16" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+  gym:
+    '<path d="M6 9v6M18 9v6M3.5 10.5v3M20.5 10.5v3M6 12h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  toilet:
+    '<circle cx="8" cy="6" r="1.8" fill="currentColor"/><path d="M6 10h4v4H9v5H7v-5H6v-4Z" fill="currentColor"/><circle cx="16" cy="6" r="1.8" fill="currentColor"/><path d="M14 10h4l1 5h-2v4h-2v-4h-2l1-5Z" fill="currentColor"/>',
+  store:
+    '<path d="M4 9l1.5-4.5h13L20 9v2a2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0V9Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M5.5 13v6.5h13V13" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+  water_tap:
+    '<path d="M12 4s5 6 5 10a5 5 0 0 1-10 0c0-4 5-10 5-10Z" fill="currentColor"/>',
+  school:
+    '<path d="M12 4L3 8.5 12 13l9-4.5L12 4ZM5 11.5v5.5c0 1.8 3.1 3 7 3s7-1.2 7-3v-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  clinic:
+    '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  pharmacy:
+    '<rect x="5" y="4" width="14" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v6M9 12h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  aed:
+    '<path d="M12 20s-7.5-4.8-7.5-10A4.3 4.3 0 0 1 12 6.8 4.3 4.3 0 0 1 19.5 10c0 5.2-7.5 10-7.5 10Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12.5 8.5L10 12.5h2.5l-1 4 3-4.2H12l.5-3.8Z" fill="currentColor"/>',
+  bank:
+    '<rect x="4" y="6" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+  library:
+    '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v16H6.5A2.5 2.5 0 0 0 4 21V5.5ZM20 5.5A2.5 2.5 0 0 0 17.5 3H12v16h5.5a2.5 2.5 0 0 1 2.5 2V5.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+  market:
+    '<path d="M5 10h14l-1.2 9H6.2L5 10ZM8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  post:
+    '<rect x="3.5" y="5.5" width="17" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  recycle:
+    '<path d="M7 17l-3-5 3-5M17 7l3 5-3 5M9 5h6M9 19h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  event:
+    '<path d="M12 2.8l2.5 5.4 5.9.8-4.3 4.1 1 5.9L12 16.2 6.9 19l1-5.9-4.3-4.1 5.9-.8L12 2.8Z" fill="currentColor"/>',
+  ferry:
+    '<path d="M4 15l2-6h12l2 6M4 17c2 1.5 4 1.5 6 0s4-1.5 6 0 2 1 4 0M9 9V5h6v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 
 export function renderSvgGlyph(type = 'notice', size = 14) {

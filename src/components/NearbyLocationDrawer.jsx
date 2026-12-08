@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Bike, Crosshair, Hospital, TrainFront, X } from 'lucide-react';
+import { Bike, Crosshair, Droplets, HeartPulse, Hospital, Pill, Radio, Store, TrainFront, X } from 'lucide-react';
 import { TW_HOSPITALS, TW_NIGHT_MARKETS } from '../data/twPoisData';
 import { RAIL_STATION_LIST } from '../data/twRailData';
 import { haversineKm } from '../utils/metrics';
@@ -8,21 +8,55 @@ export default function NearbyLocationDrawer({
   lang,
   userLocation,
   liveData,
+  railTracks,
+  poiPacks,
+  gpsTracking = false,
+  gpsFollow = false,
+  onToggleGpsTracking,
+  onToggleGpsFollow,
   onSelectRailStation,
   onFocusPoi,
   onClose,
 }) {
   const isZh = lang === 'zh';
 
+  const railPool = useMemo(
+    () => (railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST),
+    [railTracks]
+  );
+
   const nearbyRail = useMemo(() => {
     if (!userLocation) return [];
-    return RAIL_STATION_LIST.map((s) => ({
-      ...s,
-      distKm: haversineKm([userLocation.lat, userLocation.lng], [s.lat, s.lng]),
-    }))
+    return railPool
+      .map((s) => ({
+        ...s,
+        distKm: haversineKm([userLocation.lat, userLocation.lng], [s.lat, s.lng]),
+      }))
       .sort((a, b) => a.distKm - b.distKm)
-      .slice(0, 5);
-  }, [userLocation]);
+      .slice(0, 6);
+  }, [userLocation, railPool]);
+
+  const nearbyAmenities = useMemo(() => {
+    if (!userLocation || !poiPacks) return [];
+    const groups = [
+      { key: 'toilets', zh: '公廁', en: 'Toilet', items: poiPacks.fitness?.toilets || [] },
+      { key: 'supply_stations', zh: '超商補給', en: 'Supply', items: poiPacks.fitness?.supply_stations || [] },
+      { key: 'drinking_water', zh: '飲水台', en: 'Water', items: poiPacks.fitness?.drinking_water || [] },
+      { key: 'aed', zh: 'AED急救', en: 'AED', items: poiPacks.medical?.aed || [] },
+      { key: 'pharmacies', zh: '藥局', en: 'Pharmacy', items: poiPacks.medical?.pharmacies || [] },
+    ];
+    const results = [];
+    groups.forEach((g) => {
+      g.items.forEach((it) => {
+        if (!Number.isFinite(it.lat) || !Number.isFinite(it.lng)) return;
+        const d = haversineKm([userLocation.lat, userLocation.lng], [it.lat, it.lng]);
+        if (d <= 2.5) {
+          results.push({ ...it, layer: g.key, typeZh: g.zh, typeEn: g.en, distKm: d });
+        }
+      });
+    });
+    return results.sort((a, b) => a.distKm - b.distKm).slice(0, 12);
+  }, [userLocation, poiPacks]);
 
   const nearbyYouBike = useMemo(() => {
     if (!userLocation || !liveData?.youbikeStations?.length) return [];
@@ -69,14 +103,74 @@ export default function NearbyLocationDrawer({
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16 }}>
-          {userLocation.simulated ? (isZh ? '模擬座標：台北車站核心區' : 'Taipei Main Demo Location') : (isZh ? '目前 GPS 所在位置' : 'Current GPS Location')}
+          {userLocation.simulated ? (isZh ? '模擬座標：台北核心或指定位置' : 'Simulated Demo Location') : (isZh ? '目前 GPS 所在位置' : 'Current GPS Location')}
         </h2>
-        <div className="inspector-subtitle num">
-          {userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}
+        <div className="inspector-subtitle num" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span>{userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}</span>
+          {gpsTracking && (
+            <span className="gps-live-badge">
+              <Radio size={11} /> {isZh ? '即時追蹤中' : 'GPS LIVE'}
+            </span>
+          )}
         </div>
       </div>
 
       <div className="inspector-body">
+        <div className="inspector-actions" style={{ marginBottom: 10 }}>
+          {onToggleGpsTracking && (
+            <button
+              type="button"
+              className={`pill-btn ${gpsTracking ? 'active' : ''}`}
+              onClick={onToggleGpsTracking}
+            >
+              <Crosshair size={13} /> {gpsTracking ? (isZh ? '停止即時 GPS' : 'Stop GPS Watch') : (isZh ? '開啟持續 GPS 追蹤' : 'Continuous GPS')}
+            </button>
+          )}
+          {gpsTracking && onToggleGpsFollow && (
+            <button
+              type="button"
+              className={`pill-btn ${gpsFollow ? 'active' : ''}`}
+              onClick={onToggleGpsFollow}
+            >
+              <Radio size={13} /> {gpsFollow ? (isZh ? '視角跟隨中' : 'Following') : (isZh ? '跟隨地圖視角' : 'Auto Follow')}
+            </button>
+          )}
+        </div>
+
+        {nearbyAmenities.length > 0 && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>
+              {isZh ? `已載入周邊補給與醫療 (${nearbyAmenities.length})` : `Loaded Nearby Amenities (${nearbyAmenities.length})`}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {nearbyAmenities.map((am, idx) => (
+                <div
+                  key={`${am.layer}-${am.id || idx}`}
+                  className="child-row"
+                  onClick={() => onFocusPoi?.(am.lat, am.lng, am.layer, am)}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                    {am.layer === 'aed' ? <HeartPulse size={14} color="#dc2626" />
+                      : am.layer === 'pharmacies' ? <Pill size={14} color="#059669" />
+                      : am.layer === 'drinking_water' ? <Droplets size={14} color="#0ea5e9" />
+                      : <Store size={14} color="#d97706" />}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {isZh ? (am.zh || am.typeZh) : (am.en || am.zh || am.typeEn)}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                        {isZh ? am.typeZh : am.typeEn}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="num" style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent)', flexShrink: 0 }}>
+                    {am.distKm < 1 ? `${Math.round(am.distKm * 1000)}m` : `${am.distKm.toFixed(1)}km`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>
           <TrainFront size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
           {isZh ? '最近高鐵 / 台鐵 / 捷運站' : 'Nearest Rail Stations'}

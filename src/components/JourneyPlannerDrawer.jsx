@@ -29,6 +29,7 @@ const ANCHORS = [
 
 export default function JourneyPlannerDrawer({
   lang,
+  railTracks,
   userLocation,
   initialDest,
   onShowRouteOverlay,
@@ -53,7 +54,7 @@ export default function JourneyPlannerDrawer({
     let active = true;
     if (!origin || !dest) return;
     setLoading(true);
-    planTaiwanJourneys(origin, dest).then((res) => {
+    planTaiwanJourneys(origin, dest, railTracks).then((res) => {
       if (!active) return;
       setPlans(res);
       setLoading(false);
@@ -65,7 +66,7 @@ export default function JourneyPlannerDrawer({
     return () => {
       active = false;
     };
-  }, [origin, dest, onShowRouteOverlay]);
+  }, [origin, dest, railTracks, onShowRouteOverlay]);
 
   const allChoices = userLocation
     ? [{ zh: '我的目前位置', lat: userLocation.lat, lng: userLocation.lng }, ...ANCHORS]

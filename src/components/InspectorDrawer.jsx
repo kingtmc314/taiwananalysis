@@ -1,4 +1,4 @@
-import { CloudSun, GitCompareArrows, MapPin, Navigation, Sparkles, X } from 'lucide-react';
+import { CloudSun, Crosshair, GitCompareArrows, MapPin, Navigation, Sparkles, X } from 'lucide-react';
 import { REGIONS, URBAN_HUBS } from '../data/twData';
 import { TW_HOSPITALS, TW_RESERVOIRS } from '../data/twPoisData';
 import { RAIL_STATION_LIST } from '../data/twRailData';
@@ -7,9 +7,14 @@ import { getAqiBadgeStyle } from '../utils/metrics';
 export default function InspectorDrawer({
   lang,
   county,
+  region: activeRegion,
+  enrichedCounties,
+  railTracks,
   cityLive,
   compareIds,
   onToggleCompare,
+  onSelectCounty,
+  onSimulateLocationHere,
   onOpenWeatherForCounty,
   onOpenCompareView,
   onOpenFinderView,
@@ -18,6 +23,96 @@ export default function InspectorDrawer({
   onClose,
 }) {
   const isZh = lang === 'zh';
+  if (!county && activeRegion) {
+    const memberCounties = (enrichedCounties || []).filter((c) => activeRegion.countyIds?.includes(c.id));
+    const totalPop = memberCounties.reduce((sum, c) => sum + (c.population || 0), 0);
+    const temps = memberCounties.map((c) => c.liveTemp).filter((t) => Number.isFinite(t));
+    const avgTemp = temps.length ? (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1) : null;
+    const aqis = memberCounties.map((c) => c.liveAqi).filter((a) => Number.isFinite(a));
+    const avgAqi = aqis.length ? Math.round(aqis.reduce((a, b) => a + b, 0) / aqis.length) : null;
+    const regName = isZh ? (activeRegion.name_zh || activeRegion.zh) : (activeRegion.name_en || activeRegion.en);
+    return (
+      <aside className="inspector sheet-peek" aria-label={isZh ? '區域詳細資料' : 'Region inspector'}>
+        <div className="inspector-header">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="pill-btn" style={{ padding: '2px 8px', fontSize: 10 }}>
+              {isZh ? `區域總覽 · ${memberCounties.length} 縣市` : `Region · ${memberCounties.length} Counties`}
+            </span>
+            <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }} aria-label={isZh ? '關閉' : 'Close'}>
+              <X size={14} />
+            </button>
+          </div>
+          <h2 className="inspector-title" style={{ marginTop: 6 }}>
+            {regName}
+          </h2>
+          <div className="inspector-subtitle">
+            {isZh ? activeRegion.description_zh : activeRegion.description_en}
+          </div>
+        </div>
+
+        <div className="inspector-body">
+          <div className="stat-grid" style={{ marginBottom: 12 }}>
+            <div className="stat-card">
+              <div className="stat-label">{isZh ? '區域總人口' : 'Population'}</div>
+              <div className="stat-value num">{totalPop > 0 ? `${(totalPop / 10000).toFixed(1)}萬` : '—'}</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">{isZh ? '均溫 / AQI' : 'Temp / AQI'}</div>
+              <div className="stat-value num">
+                {avgTemp ? `${avgTemp}°` : '—'} / {avgAqi ?? '—'}
+              </div>
+            </div>
+          </div>
+
+          {onSimulateLocationHere && activeRegion.center && (
+            <div className="inspector-actions" style={{ marginBottom: 12 }}>
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={() => onSimulateLocationHere(activeRegion.center[0], activeRegion.center[1])}
+              >
+                <Crosshair size={14} /> {isZh ? '模擬定位至此區域中心' : 'Simulate GPS Here'}
+              </button>
+            </div>
+          )}
+
+          <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>
+            {isZh ? '轄下縣市（點擊查看詳情）' : 'Member Counties'}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {memberCounties.map((c) => {
+              const aqiSt = getAqiBadgeStyle(c.liveAqi);
+              return (
+                <div
+                  key={c.id}
+                  className="child-row"
+                  onClick={() => onSelectCounty?.(c.id)}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ fontSize: 13 }}>{isZh ? c.name_zh : c.name_en}</strong>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                      {c.countyCode || ''} {c.population ? `· ${(c.population / 10000).toFixed(1)}萬人` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }} className="num">
+                    <span style={{ fontSize: 12, fontWeight: 700 }}>{Number.isFinite(c.liveTemp) ? `${c.liveTemp}°` : '—'}</span>
+                    {Number.isFinite(c.liveAqi) && (
+                      <span
+                        className="pill-btn"
+                        style={{ padding: '1px 6px', fontSize: 10, background: aqiSt.dot, color: '#fff', borderColor: aqiSt.dot }}
+                      >
+                        AQI {c.liveAqi}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+    );
+  }
   if (!county) return null;
 
   const region = REGIONS.find((r) => r.id === county.regionId);
@@ -26,7 +121,8 @@ export default function InspectorDrawer({
   const cwaFcst = cityLive?.countyForecasts?.[county.countyCode];
 
   const hubs = URBAN_HUBS.filter((h) => h.countyId === county.id);
-  const stations = RAIL_STATION_LIST.filter((s) => s.countyId === county.id).slice(0, 6);
+  const railPool = railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST;
+  const stations = railPool.filter((s) => s.countyId === county.id).slice(0, 18);
   const reservoirs = TW_RESERVOIRS.filter((r) => r.countyId === county.id);
   const hospitals = TW_HOSPITALS.filter((h) => h.countyId === county.id);
 
@@ -67,6 +163,16 @@ export default function InspectorDrawer({
             <Navigation size={12} />
             <span>{isZh ? '規劃車程' : 'Route'}</span>
           </button>
+          {onSimulateLocationHere && county.center && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onSimulateLocationHere(county.center[0], county.center[1])}
+            >
+              <Crosshair size={12} />
+              <span>{isZh ? '模擬定位至此' : 'Sim GPS'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -150,7 +256,7 @@ export default function InspectorDrawer({
                 <div
                   key={s.code}
                   className="child-row"
-                  onClick={() => onSelectRailStation?.(s.code)}
+                  onClick={() => onSelectRailStation?.(s)}
                   style={{ cursor: 'pointer', justifyContent: 'space-between' }}
                 >
                   <span style={{ fontWeight: 700, fontSize: 12 }}>{isZh ? s.name_zh : s.name_en}</span>

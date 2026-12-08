@@ -37,6 +37,8 @@ export default function TopBar({
   cityLive,
   earthquakes,
   flightsData,
+  eventsData,
+  ferryRoutesData,
   taipeiSummary,
   loadingLive,
   hasUnreadVersion,
@@ -48,6 +50,10 @@ export default function TopBar({
   onLocateMe,
   onOpenAirportDrawer,
   onOpenHighwaysDrawer,
+  onOpenPortsDrawer,
+  onOpenRunningDrawer,
+  onOpenEventsDrawer,
+  onOpenMedicalDrawer,
   onOpenWeatherDrawer,
   onOpenAlertsDrawer,
   onQuickAction,
@@ -108,6 +114,8 @@ export default function TopBar({
     (flightsData?.summary?.totalArrivals || 0) + (flightsData?.summary?.totalDepartures || 0);
   const p95Price = cityLive?.fuelPrices?.products?.['95無鉛汽油']?.price ?? null;
   const ybCount = liveData?.youbikeStations?.length || 0;
+  const eventsCount = eventsData?.events?.length || eventsData?.count || 28;
+  const ferryCount = ferryRoutesData?.routes?.length || ferryRoutesData?.count || 13;
 
   // Live highway incidents/congested count
   const hwAlerts = TW_HIGHWAYS.filter((h) => {
@@ -115,8 +123,8 @@ export default function TopBar({
     return ev.flowKey === 'incident' || ev.flowKey === 'congested';
   }).length;
 
-  const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways'].includes(activeDrawer);
-  const monitorDrawerActive = ['alerts', 'weather'].includes(activeDrawer);
+  const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways', 'ports', 'running'].includes(activeDrawer);
+  const monitorDrawerActive = ['alerts', 'weather', 'events', 'medical'].includes(activeDrawer);
 
   const hasSevereBanner =
     activeWarnings.length > 0 ||
@@ -142,8 +150,8 @@ export default function TopBar({
             </h1>
             <div className="brand-subtitle">
               {isZh
-                ? '22縣市 · 地震天氣雷達 · 雙鐵四捷 · 54段國道路況'
-                : '22 Counties · Seismic & Radar · Rail · 54 Highway Corridors'}
+                ? '22縣市 · 512車站 · 54OSM國道 · 56圖層即時監察'
+                : '22 Counties · 512 Rail Stns · 54 OSM Hwys · 56 Layers'}
             </div>
           </div>
         </div>
@@ -180,7 +188,7 @@ export default function TopBar({
                   className={`nav-dropdown-item ${activeDrawer === 'route' ? 'active' : ''}`}
                   onClick={() => runNavAction(onOpenRouteSearch)}
                 >
-                  <span>🔍 {isZh ? '搜尋雙鐵 / 四捷 / 國道線' : 'Search Rail & Highways'}</span>
+                  <span>🔍 {isZh ? '搜尋 512車站 / 23軌道線 / 國道' : 'Search 512 Stations & Hwys'}</span>
                 </button>
                 <button
                   type="button"
@@ -194,7 +202,7 @@ export default function TopBar({
                   className={`nav-dropdown-item ${activeDrawer === 'nearby' ? 'active' : ''}`}
                   onClick={() => runNavAction(onLocateMe)}
                 >
-                  <span>📍 {isZh ? '我的定位與附近設施' : 'My Location & Nearby'}</span>
+                  <span>📍 {isZh ? '我的定位與連續 GPS 追蹤' : 'My Location & Live GPS'}</span>
                 </button>
                 <button
                   type="button"
@@ -206,11 +214,46 @@ export default function TopBar({
                 </button>
                 <button
                   type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'ports' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenPortsDrawer)}
+                >
+                  <span>🚢 {isZh ? `商港與 ${ferryCount} 條離島渡輪航線` : `14 Ports & ${ferryCount} Ferries`}</span>
+                  <span className="nav-dropdown-badge num">{ferryCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'running' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenRunningDrawer)}
+                >
+                  <span>🏃 {isZh ? '智能跑步、單車與步道補給' : 'Running, Cycling & Trails'}</span>
+                </button>
+                <button
+                  type="button"
                   className={`nav-dropdown-item ${activeDrawer === 'airport' ? 'active' : ''}`}
                   onClick={() => runNavAction(onOpenAirportDrawer)}
                 >
                   <span>✈️ {isZh ? '桃園機場 TPE 實時航班' : 'Taoyuan (TPE) Live Flights'}</span>
                   {totalFlights > 0 && <span className="nav-dropdown-badge num">{totalFlights}</span>}
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${overlays?.live_vehicles ? 'active' : ''}`}
+                  onClick={() => toggleOverlay('live_vehicles')}
+                >
+                  <span>🚆 {isZh ? '實時動態列車 / 渡輪位置' : 'Live Trains & Ferries'}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.live_vehicles ? 'on' : ''}`}>
+                    {overlays?.live_vehicles ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${overlays?.traffic_cctv ? 'active' : ''}`}
+                  onClick={() => toggleOverlay('traffic_cctv')}
+                >
+                  <span>📹 {isZh ? '國道與風景區即時影像 (36)' : 'Live Traffic CCTV (36)'}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.traffic_cctv ? 'on' : ''}`}>
+                    {overlays?.traffic_cctv ? 'ON' : 'OFF'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -226,7 +269,7 @@ export default function TopBar({
             )}
           </div>
 
-          {/* Disaster & Weather Monitoring Dropdown */}
+          {/* Disaster, Events & Weather Monitoring Dropdown */}
           <div className="nav-dropdown-wrap">
             <button
               type="button"
@@ -260,11 +303,36 @@ export default function TopBar({
                 </button>
                 <button
                   type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'events' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenEventsDrawer)}
+                >
+                  <span>🎉 {isZh ? `全台大型盛事與人潮路況 (${eventsCount})` : `Major Events (${eventsCount})`}</span>
+                  <span className="nav-dropdown-badge num">{eventsCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'medical' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenMedicalDrawer)}
+                >
+                  <span>🏥 {isZh ? '急救醫院、診所、藥局與 AED' : 'Medical, Clinics & AED'}</span>
+                </button>
+                <button
+                  type="button"
                   className={`nav-dropdown-item ${activeDrawer === 'weather' ? 'active' : ''}`}
                   onClick={() => runNavAction(onOpenWeatherDrawer)}
                 >
                   <span>🌦️ {isZh ? '22縣市天氣 · 雷達 · 空品' : 'Weather, Radar & AQI'}</span>
                   <span className="nav-dropdown-badge on">LIVE</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${overlays?.weather_cams ? 'active' : ''}`}
+                  onClick={() => toggleOverlay('weather_cams')}
+                >
+                  <span>📷 {isZh ? '全台氣象與風景即時影像 (24)' : 'Weather Webcams (24)'}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.weather_cams ? 'on' : ''}`}>
+                    {overlays?.weather_cams ? 'ON' : 'OFF'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -432,6 +500,27 @@ export default function TopBar({
           <span className="kpi-value num" style={{ color: hwAlerts > 0 ? '#ea580c' : '#0b5cab' }}>
             54{hwAlerts > 0 ? ` (${hwAlerts}擠)` : ''}
           </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(onOpenEventsDrawer)}
+          title={isZh ? '查看全台大型活動與周邊人潮路況' : 'View Major Taiwan Events'}
+        >
+          <Sparkles size={12} color="#db2777" />
+          <span className="kpi-label">{isZh ? '盛事活動' : 'Events'}</span>
+          <span className="kpi-value num" style={{ color: '#db2777' }}>{eventsCount}場</span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(onOpenPortsDrawer)}
+          title={isZh ? '查看全台 14 商港與 13 條離島渡輪航線' : 'View 14 Ports & 13 Ferry Routes'}
+        >
+          <span className="kpi-label">{isZh ? '離島渡輪' : 'Ferries'}</span>
+          <span className="kpi-value num" style={{ color: '#0891b2' }}>{ferryCount}線</span>
         </button>
 
         <button

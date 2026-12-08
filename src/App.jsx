@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Layers, Map as MapIcon, Newspaper, Search } from 'lucide-react';
 import AirportDrawer from './components/AirportDrawer';
 import AnalyticsView from './components/AnalyticsView';
@@ -17,9 +17,16 @@ import SmartFinderView from './components/SmartFinderView';
 import TWMapCanvas from './components/TWMapCanvas';
 import TopBar from './components/TopBar';
 import WeatherForecastDrawer from './components/WeatherForecastDrawer';
+import EventsDrawer from './components/EventsDrawer';
+import SmartRunningDrawer from './components/SmartRunningDrawer';
+import MedicalWaitDrawer from './components/MedicalWaitDrawer';
+import PortsFerryDrawer from './components/PortsFerryDrawer';
 import { APP_VERSION } from './data/changelogData';
-import { COUNTIES, COUNTY_BY_ID, computeRegionStats } from './data/twData';
-import { RAIL_STATIONS, RAIL_SYSTEMS } from './data/twRailData';
+import { COUNTIES, COUNTY_BY_ID, REGIONS, computeRegionStats } from './data/twData';
+import {
+  RAIL_SYSTEMS,
+  findStationByCode,
+} from './data/twRailData';
 import { fetchAllRealtimeData } from './services/realtimeApi';
 import {
   fetchTwCityLive,
@@ -28,39 +35,90 @@ import {
 } from './services/twLiveApi';
 
 const DEFAULT_OVERLAYS = {
+  // 交通 Transit (16)
+  thsr: false,
+  tra: false,
+  mrt: false,
+  lrt: false,
+  live_vehicles: false,
+  highways: false,
+  traffic_incidents: false,
+  traffic_cctv: false,
+  youbike: false,
+  carparks: false,
+  airports: false,
+  ports: false,
+  petrol_stations: false,
+  ev_chargers: false,
+  bus_terminals: false,
+  energy_hubs: false,
+  // 城建/景點 Places (12)
+  urban_hubs: false,
+  attractions: false,
+  night_markets: false,
+  events: false,
+  malls: false,
+  gov_orgs: false,
+  commercial: false,
+  restaurants: false,
+  religious: false,
+  welfare: false,
+  reservoirs: false,
+  power_plants: false,
+  // 郊野/運動 Outdoors (9)
+  national_parks: false,
+  trails: false,
+  peaks: false,
+  camping_bbq: false,
+  sports_facilities: false,
+  fitness_gyms: false,
+  toilets: false,
+  supply_stations: false,
+  drinking_water: false,
+  // 學校 Schools (2)
+  schools: false,
+  universities: false,
+  // 醫療 Medical (4)
+  hospitals: false,
+  clinics: false,
+  pharmacies: false,
+  aed: false,
+  // 新聞/民生 News & Civic (13)
   earthquakes: false,
   ncdr_alerts: false,
   weather: false,
   radar: false,
   aqi: false,
+  weather_cams: false,
   live_news: false,
-  thsr: false,
-  tra: false,
-  mrt: false,
-  lrt: false,
-  airports: false,
-  ports: false,
-  highways: false,
-  traffic_incidents: false,
-  youbike: false,
-  carparks: false,
-  energy_hubs: false,
-  reservoirs: false,
-  power_plants: false,
-  hospitals: false,
   water_power_alerts: false,
-  universities: false,
-  urban_hubs: false,
-  national_parks: false,
-  peaks: false,
-  night_markets: false,
-  attractions: false,
+  banks: false,
+  libraries: false,
+  markets: false,
+  post_offices: false,
+  recycling: false,
 };
 
 export default function App() {
   const [lang, setLang] = useState('zh');
   const [activeView, setActiveView] = useState('map'); // 'map' | 'compare' | 'finder' | 'analytics'
   const [regionFilter, setRegionFilter] = useState('all');
+  const [railTracks, setRailTracks] = useState(null);
+  const [protectedAreasGeo, setProtectedAreasGeo] = useState(null);
+  const [trailsData, setTrailsData] = useState(null);
+  const [ferryRoutesData, setFerryRoutesData] = useState(null);
+  const [eventsData, setEventsData] = useState(null);
+  const [poiPacks, setPoiPacks] = useState({});
+  const [leftHub, setLeftHub] = useState('transport');
+  const [selectedRegionId, setSelectedRegionId] = useState(null);
+  const [selectedHighwayRoute, setSelectedHighwayRoute] = useState('all');
+  const [schoolLevelFilter, setSchoolLevelFilter] = useState('all');
+  const [highlightedTrailId, setHighlightedTrailId] = useState(null);
+  const [highlightedFerryId, setHighlightedFerryId] = useState(null);
+  const [gpsTracking, setGpsTracking] = useState(false);
+  const [gpsFollow, setGpsFollow] = useState(false);
+  const fetchedPacksRef = useRef(new Set());
+  const watchIdRef = useRef(null);
   const [activeMetric, setActiveMetric] = useState('none'); // Clean-start invariant: 'none'
   const [basemap, setBasemap] = useState('nlsc_emap');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -106,18 +164,166 @@ export default function App() {
     }
   });
 
-  // Load GeoJSON & Highway segments once
+  // Load GeoJSON, Highway segments (v2), and ALL 23 OSM rail lines + 512 stations (v2) once
   useEffect(() => {
     fetch('./data/tw-22-counties.geojson')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setCountiesGeo(d))
       .catch(() => {});
 
-    fetch('./data/tw-highway-segments.json?v=1')
+    fetch('./data/tw-highway-segments.json?v=2')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setHighwaySegments(d))
       .catch(() => {});
+
+    fetch('./data/tw-rail-tracks.json?v=2')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setRailTracks(d))
+      .catch(() => {});
   }, []);
+
+  // Lazy-load heavy POI / Nature / Trail / Ferry / Event packs on demand
+  useEffect(() => {
+    const loadOnce = (key, url, setter) => {
+      if (fetchedPacksRef.current.has(key)) return;
+      fetchedPacksRef.current.add(key);
+      fetch(url)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d) setter(d);
+          else fetchedPacksRef.current.delete(key);
+        })
+        .catch(() => {
+          fetchedPacksRef.current.delete(key);
+        });
+    };
+
+    if (overlays.national_parks || activeDrawer === 'running') {
+      loadOnce('protectedAreas', './data/tw-protected-areas.geojson?v=2', setProtectedAreasGeo);
+    }
+    if (overlays.trails || activeDrawer === 'running' || highlightedTrailId) {
+      loadOnce('trails', './data/tw-trails.json?v=2', setTrailsData);
+    }
+    if (overlays.ports || overlays.live_vehicles || activeDrawer === 'ports' || highlightedFerryId) {
+      loadOnce('ferries', './data/tw-ferry-routes.json?v=2', setFerryRoutesData);
+    }
+    if (overlays.events || activeDrawer === 'events' || leftHub === 'places') {
+      loadOnce('events', './data/tw-events.json?v=2', setEventsData);
+    }
+    const railDrawerOpen = Boolean(poiExpanded && !selectedPoi && selectedRailStation);
+    if (
+      overlays.petrol_stations ||
+      overlays.ev_chargers ||
+      overlays.bus_terminals ||
+      overlays.traffic_cctv ||
+      activeDrawer === 'highways' ||
+      railDrawerOpen
+    ) {
+      loadOnce('pack_transport', './data/tw-transport-pois.json?v=2', (d) =>
+        setPoiPacks((p) => ({ ...p, transport: d }))
+      );
+    }
+    if (
+      overlays.attractions ||
+      overlays.malls ||
+      overlays.gov_orgs ||
+      overlays.commercial ||
+      overlays.restaurants ||
+      overlays.religious ||
+      overlays.welfare ||
+      railDrawerOpen
+    ) {
+      loadOnce('pack_places', './data/tw-places-pois.json?v=2', (d) =>
+        setPoiPacks((p) => ({ ...p, places: d }))
+      );
+    }
+    if (
+      overlays.peaks ||
+      overlays.camping_bbq ||
+      overlays.sports_facilities ||
+      overlays.fitness_gyms ||
+      overlays.toilets ||
+      overlays.supply_stations ||
+      overlays.drinking_water ||
+      activeDrawer === 'running' ||
+      activeDrawer === 'nearby' ||
+      railDrawerOpen
+    ) {
+      loadOnce('pack_fitness', './data/tw-fitness-pois.json?v=2', (d) =>
+        setPoiPacks((p) => ({ ...p, fitness: d }))
+      );
+    }
+    if (overlays.schools || leftHub === 'schools' || railDrawerOpen) {
+      loadOnce('pack_schools', './data/tw-schools.json?v=2', (d) =>
+        setPoiPacks((p) => ({ ...p, schools: d }))
+      );
+    }
+    if (
+      overlays.hospitals ||
+      overlays.clinics ||
+      overlays.pharmacies ||
+      overlays.aed ||
+      activeDrawer === 'medical' ||
+      activeDrawer === 'nearby' ||
+      railDrawerOpen
+    ) {
+      loadOnce('pack_medical', './data/tw-medical.json?v=2', (d) =>
+        setPoiPacks((p) => ({ ...p, medical: d }))
+      );
+    }
+    if (
+      overlays.banks ||
+      overlays.libraries ||
+      overlays.markets ||
+      overlays.post_offices ||
+      overlays.recycling ||
+      overlays.weather_cams ||
+      activeDrawer === 'weather'
+    ) {
+      loadOnce('pack_civic', './data/tw-civic.json?v=2', (d) =>
+        setPoiPacks((p) => ({ ...p, civic: d }))
+      );
+    }
+  }, [
+    overlays,
+    activeDrawer,
+    leftHub,
+    highlightedTrailId,
+    highlightedFerryId,
+    poiExpanded,
+    selectedPoi,
+    selectedRailStation,
+  ]);
+
+  // Continuous live GPS watchPosition when user enables tracking
+  useEffect(() => {
+    if (!gpsTracking) {
+      if (watchIdRef.current != null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      return undefined;
+    }
+    if (!navigator.geolocation) return undefined;
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        const nextLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude, simulated: false };
+        setUserLocation(nextLoc);
+        if (gpsFollow) {
+          setFocusTarget({ lat: nextLoc.lat, lng: nextLoc.lng, zoom: 15, t: Date.now() });
+        }
+      },
+      () => {
+        setGpsTracking(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+    watchIdRef.current = id;
+    return () => {
+      navigator.geolocation.clearWatch(id);
+      watchIdRef.current = null;
+    };
+  }, [gpsTracking, gpsFollow]);
 
   const refreshAllLive = useCallback(async () => {
     setLoadingLive(true);
@@ -166,6 +372,7 @@ export default function App() {
 
   const closeAllDrawers = useCallback(() => {
     setActiveDrawer(null);
+    setSelectedRegionId(null);
     setSelectedCountyId(null);
     setSelectedRailStation(null);
     setSelectedPoi(null);
@@ -187,6 +394,9 @@ export default function App() {
     setActiveMetric('none');
     setActiveScenario('overview');
     setHighlightedLineCode(null);
+    setSelectedHighwayRoute('all');
+    setHighlightedTrailId(null);
+    setHighlightedFerryId(null);
     setActiveJourneyOverlay(null);
   }, []);
 
@@ -198,35 +408,75 @@ export default function App() {
       next.ncdr_alerts = true;
       next.weather = true;
       next.radar = true;
+      next.weather_cams = true;
       next.live_news = true;
+      next.water_power_alerts = true;
+      setLeftHub('news');
     } else if (scenarioId === 'transit') {
       next.thsr = true;
       next.tra = true;
       next.mrt = true;
       next.lrt = true;
+      next.live_vehicles = true;
+      next.ports = true;
+      setLeftHub('transport');
     } else if (scenarioId === 'highways') {
       next.highways = true;
       next.traffic_incidents = true;
+      next.traffic_cctv = true;
       next.energy_hubs = true;
+      next.petrol_stations = true;
+      next.ev_chargers = true;
+      setLeftHub('transport');
+    } else if (scenarioId === 'running') {
+      next.national_parks = true;
+      next.trails = true;
+      next.peaks = true;
+      next.sports_facilities = true;
+      next.toilets = true;
+      next.supply_stations = true;
+      next.drinking_water = true;
+      next.youbike = true;
+      setLeftHub('fitness');
     } else if (scenarioId === 'civic') {
+      next.hospitals = true;
+      next.clinics = true;
+      next.pharmacies = true;
+      next.aed = true;
+      next.schools = true;
+      next.universities = true;
       next.reservoirs = true;
       next.power_plants = true;
-      next.hospitals = true;
-      next.youbike = true;
-      next.carparks = true;
+      setLeftHub('medical');
     } else if (scenarioId === 'explore') {
+      next.events = true;
       next.national_parks = true;
       next.peaks = true;
       next.night_markets = true;
       next.attractions = true;
+      next.ports = true;
+      setLeftHub('places');
     }
     setOverlays(next);
+  }, []);
+
+  const handleSelectRegion = useCallback((regionId) => {
+    const reg = REGIONS.find((r) => r.id === regionId);
+    if (!reg) return;
+    setActiveDrawer(null);
+    setSelectedCountyId(null);
+    setSelectedRailStation(null);
+    setSelectedPoi(null);
+    setPoiExpanded(false);
+    setSelectedRegionId(regionId);
+    setFocusTarget({ lat: reg.center[0], lng: reg.center[1], zoom: reg.zoom || 9, t: Date.now() });
   }, []);
 
   const handleSelectCounty = useCallback((countyId) => {
     const c = COUNTY_BY_ID[countyId];
     if (!c) return;
     setActiveDrawer(null);
+    setSelectedRegionId(null);
     setSelectedRailStation(null);
     setSelectedPoi(null);
     setPoiExpanded(false);
@@ -234,26 +484,31 @@ export default function App() {
     setFocusTarget({ lat: c.center[0], lng: c.center[1], zoom: 10, t: Date.now() });
   }, []);
 
-  // 2-stage station selection: first click -> popup only (`expand=false`); clicking "詳情 ›" -> drawer (`expand=true`)
-  const handleSelectRailStation = useCallback((code, expand = false) => {
-    const stn = RAIL_STATIONS[code];
-    if (!stn) return;
-    setSelectedPoi(null);
-    setSelectedCountyId(null);
-    setSelectedRailStation(code);
-    if (expand) {
-      setActiveDrawer(null);
-      setPoiExpanded(true);
-    } else {
-      setPoiExpanded(false);
-    }
-    setFocusTarget({ lat: stn.lat, lng: stn.lng, zoom: Math.max(12, expand ? 14 : 13), t: Date.now() });
-  }, []);
+  // 2-stage station selection across all 512 active OSM stations
+  const handleSelectRailStation = useCallback(
+    (codeOrObj, expand = false) => {
+      const stn = findStationByCode(codeOrObj, railTracks);
+      if (!stn) return;
+      setSelectedPoi(null);
+      setSelectedCountyId(null);
+      setSelectedRegionId(null);
+      setSelectedRailStation(stn);
+      if (expand) {
+        setActiveDrawer(null);
+        setPoiExpanded(true);
+      } else {
+        setPoiExpanded(false);
+      }
+      setFocusTarget({ lat: stn.lat, lng: stn.lng, zoom: Math.max(12, expand ? 14 : 13), t: Date.now() });
+    },
+    [railTracks]
+  );
 
   const handleSelectPoi = useCallback((poiObj, expand = false) => {
     if (!poiObj) return;
     setSelectedRailStation(null);
     setSelectedCountyId(null);
+    setSelectedRegionId(null);
     setSelectedPoi(poiObj);
     if (expand) {
       setActiveDrawer(null);
@@ -270,10 +525,25 @@ export default function App() {
       setOverlays((p) => ({ ...p, [poiLayer]: true }));
       setSelectedRailStation(null);
       setSelectedCountyId(null);
+      setSelectedRegionId(null);
       setActiveDrawer(null);
       setSelectedPoi({ layer: poiLayer, ...poiData });
       setPoiExpanded(true);
     }
+  }, []);
+
+  const handleSimulateLocation = useCallback((lat, lng) => {
+    setActiveView('map');
+    setGpsTracking(false);
+    setGpsFollow(false);
+    setUserLocation({ lat, lng, simulated: true });
+    setActiveDrawer('nearby');
+    setSelectedRegionId(null);
+    setSelectedCountyId(null);
+    setSelectedRailStation(null);
+    setSelectedPoi(null);
+    setPoiExpanded(false);
+    setFocusTarget({ lat, lng, zoom: 14, t: Date.now() });
   }, []);
 
   const handleLocateMe = useCallback(() => {
@@ -281,6 +551,7 @@ export default function App() {
     const applyLoc = (lat, lng, simulated = false) => {
       setUserLocation({ lat, lng, simulated });
       setActiveDrawer('nearby');
+      setSelectedRegionId(null);
       setSelectedCountyId(null);
       setSelectedRailStation(null);
       setSelectedPoi(null);
@@ -329,6 +600,10 @@ export default function App() {
     ? enrichedCounties.find((c) => c.id === selectedCountyId)
     : null;
 
+  const selectedRegion = selectedRegionId
+    ? enrichedRegions.find((r) => r.id === selectedRegionId) || REGIONS.find((r) => r.id === selectedRegionId)
+    : null;
+
   const activeLayerCount = Object.values(overlays).filter(Boolean).length;
 
   return (
@@ -345,6 +620,8 @@ export default function App() {
         cityLive={cityLive}
         earthquakes={earthquakes}
         flightsData={flightsData}
+        eventsData={eventsData}
+        ferryRoutesData={ferryRoutesData}
         taipeiSummary={taipeiSummary}
         loadingLive={loadingLive}
         hasUnreadVersion={hasUnreadVersion}
@@ -370,8 +647,29 @@ export default function App() {
           setOverlays((p) => ({ ...p, highways: true }));
           setActiveDrawer('highways');
         }}
-        onOpenWeatherDrawer={() => {
+        onOpenPortsDrawer={() => {
           closeAllDrawers();
+          setOverlays((p) => ({ ...p, ports: true }));
+          setActiveDrawer('ports');
+        }}
+        onOpenRunningDrawer={() => {
+          closeAllDrawers();
+          setOverlays((p) => ({ ...p, trails: true, national_parks: true }));
+          setActiveDrawer('running');
+        }}
+        onOpenEventsDrawer={() => {
+          closeAllDrawers();
+          setOverlays((p) => ({ ...p, events: true }));
+          setActiveDrawer('events');
+        }}
+        onOpenMedicalDrawer={() => {
+          closeAllDrawers();
+          setOverlays((p) => ({ ...p, hospitals: true }));
+          setActiveDrawer('medical');
+        }}
+        onOpenWeatherDrawer={(cid = 'tpe') => {
+          closeAllDrawers();
+          if (typeof cid === 'string') setWeatherCountyId(cid);
           setActiveDrawer('weather');
         }}
         onOpenAlertsDrawer={(tab = 'news') => {
@@ -386,6 +684,9 @@ export default function App() {
         <main className="workspace">
           <LeftControlPanel
             lang={lang}
+            railTracks={railTracks}
+            poiPacks={poiPacks}
+            eventsData={eventsData}
             regionFilter={regionFilter}
             setRegionFilter={setRegionFilter}
             activeMetric={activeMetric}
@@ -396,10 +697,14 @@ export default function App() {
             setBasemap={setBasemap}
             selectedRailSystems={selectedRailSystems}
             setSelectedRailSystems={setSelectedRailSystems}
+            schoolLevelFilter={schoolLevelFilter}
+            setSchoolLevelFilter={setSchoolLevelFilter}
             activeScenario={activeScenario}
             onSelectScenario={handleSelectScenario}
             onClearAllLayers={handleClearAllLayers}
+            onHubChange={setLeftHub}
             onFocusLocation={handleFocusLocation}
+            onSelectRegion={handleSelectRegion}
             onSelectCounty={handleSelectCounty}
             onSelectRailStation={(c) => {
               setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
@@ -418,6 +723,26 @@ export default function App() {
               setOverlays((p) => ({ ...p, highways: true }));
               setActiveDrawer('highways');
             }}
+            onOpenEventsDrawer={() => {
+              closeAllDrawers();
+              setOverlays((p) => ({ ...p, events: true }));
+              setActiveDrawer('events');
+            }}
+            onOpenRunningDrawer={() => {
+              closeAllDrawers();
+              setOverlays((p) => ({ ...p, trails: true, national_parks: true }));
+              setActiveDrawer('running');
+            }}
+            onOpenMedicalDrawer={() => {
+              closeAllDrawers();
+              setOverlays((p) => ({ ...p, hospitals: true }));
+              setActiveDrawer('medical');
+            }}
+            onOpenPortsDrawer={() => {
+              closeAllDrawers();
+              setOverlays((p) => ({ ...p, ports: true }));
+              setActiveDrawer('ports');
+            }}
             sidebarOpen={sidebarOpen}
             onCloseSidebar={() => setSidebarOpen(false)}
           />
@@ -427,11 +752,22 @@ export default function App() {
             countiesGeo={countiesGeo}
             enrichedCounties={enrichedCounties}
             highwaySegments={highwaySegments}
+            railTracks={railTracks}
+            protectedAreasGeo={protectedAreasGeo}
+            trailsData={trailsData}
+            ferryRoutesData={ferryRoutesData}
+            eventsData={eventsData}
+            poiPacks={poiPacks}
             regionFilter={regionFilter}
             activeMetric={activeMetric}
             basemap={basemap}
             overlays={overlays}
             selectedRailSystems={selectedRailSystems}
+            selectedHighwayRoute={selectedHighwayRoute}
+            onSelectHighwayRoute={setSelectedHighwayRoute}
+            schoolLevelFilter={schoolLevelFilter}
+            highlightedTrailId={highlightedTrailId}
+            highlightedFerryId={highlightedFerryId}
             liveData={liveData}
             cityLive={cityLive}
             earthquakes={earthquakes}
@@ -442,6 +778,7 @@ export default function App() {
             userLocation={userLocation}
             activeJourneyOverlay={activeJourneyOverlay}
             highlightedLineCode={highlightedLineCode}
+            onSelectLine={(code) => setHighlightedLineCode((prev) => (prev === code ? null : code))}
             onSelectCounty={handleSelectCounty}
             onSelectRailStation={handleSelectRailStation}
             onExpandRailStation={(c) => handleSelectRailStation(c, true)}
@@ -458,6 +795,9 @@ export default function App() {
             onToggleOverlay={(k) => setOverlays((p) => ({ ...p, [k]: !p[k] }))}
             onResetView={() => {
               setHighlightedLineCode(null);
+              setSelectedHighwayRoute('all');
+              setHighlightedTrailId(null);
+              setHighlightedFerryId(null);
               setFocusTarget({ reset: true, t: Date.now() });
             }}
           />
@@ -467,6 +807,8 @@ export default function App() {
             <PoiDetailDrawer
               lang={lang}
               poi={selectedPoi}
+              railTracks={railTracks}
+              cityLive={cityLive}
               onSelectRailStation={(c) => {
                 setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
                 handleSelectRailStation(c, true);
@@ -486,9 +828,13 @@ export default function App() {
           {poiExpanded && !selectedPoi && selectedRailStation && (
             <RailLiveDrawer
               lang={lang}
-              stationCode={selectedRailStation}
+              station={selectedRailStation}
+              stationCode={typeof selectedRailStation === 'string' ? selectedRailStation : selectedRailStation?.code}
+              railTracks={railTracks}
               liveData={liveData}
+              poiPacks={poiPacks}
               onSelectStation={(c) => handleSelectRailStation(c, true)}
+              onFocusPoi={(lat, lng, layer, obj) => handleFocusLocation(lat, lng, 15, layer, obj)}
               onPlanJourneyTo={(destObj) => {
                 closeAllDrawers();
                 setJourneyDest(destObj);
@@ -518,6 +864,7 @@ export default function App() {
               cityLive={cityLive}
               onFocusHighway={(item) => {
                 setOverlays((p) => ({ ...p, highways: true }));
+                setSelectedHighwayRoute('all');
                 setHighlightedLineCode(item.id);
                 setFocusTarget({ lat: item.lat, lng: item.lng, zoom: 11, t: Date.now() });
               }}
@@ -530,9 +877,11 @@ export default function App() {
               lang={lang}
               liveData={liveData}
               cityLive={cityLive}
+              poiPacks={poiPacks}
               initialCountyId={weatherCountyId}
               overlays={overlays}
               onToggleRadar={() => setOverlays((p) => ({ ...p, radar: !p.radar }))}
+              onFocusCam={(cam) => handleFocusLocation(cam.lat, cam.lng, 14, 'weather_cams', cam)}
               onClose={() => setActiveDrawer(null)}
             />
           )}
@@ -546,14 +895,97 @@ export default function App() {
             />
           )}
 
+          {!poiExpanded && activeDrawer === 'events' && (
+            <EventsDrawer
+              lang={lang}
+              eventsData={eventsData}
+              cityLive={cityLive}
+              onFocusEvent={(ev) => handleFocusLocation(ev.lat, ev.lng, 14, 'events', ev)}
+              onClose={() => setActiveDrawer(null)}
+            />
+          )}
+
+          {!poiExpanded && activeDrawer === 'running' && (
+            <SmartRunningDrawer
+              lang={lang}
+              trailsData={trailsData}
+              poiPacks={poiPacks}
+              selectedTrailId={highlightedTrailId}
+              onSelectTrail={(tr) => {
+                setHighlightedTrailId(tr.id);
+                setOverlays((p) => ({ ...p, trails: true }));
+                if (tr.line?.length) {
+                  const mid = tr.line[Math.floor(tr.line.length / 2)];
+                  setFocusTarget({ lat: mid[0], lng: mid[1], zoom: 13, t: Date.now() });
+                }
+              }}
+              onEnableSupportOverlays={() =>
+                setOverlays((p) => ({
+                  ...p,
+                  trails: true,
+                  toilets: true,
+                  supply_stations: true,
+                  drinking_water: true,
+                  youbike: true,
+                }))
+              }
+              onClose={() => setActiveDrawer(null)}
+            />
+          )}
+
+          {!poiExpanded && activeDrawer === 'medical' && (
+            <MedicalWaitDrawer
+              lang={lang}
+              poiPacks={poiPacks}
+              onFocusHospital={(h) => handleFocusLocation(h.lat, h.lng, 15, h.layer || 'hospitals', h)}
+              onEnableMedicalLayers={(keys) => {
+                setOverlays((p) => {
+                  const next = { ...p };
+                  if (typeof keys === 'string') next[keys] = true;
+                  else if (Array.isArray(keys)) keys.forEach((k) => { next[k] = true; });
+                  else ['hospitals', 'clinics', 'pharmacies', 'aed'].forEach((k) => { next[k] = true; });
+                  return next;
+                });
+              }}
+              onClose={() => setActiveDrawer(null)}
+            />
+          )}
+
+          {!poiExpanded && activeDrawer === 'ports' && (
+            <PortsFerryDrawer
+              lang={lang}
+              ferryRoutesData={ferryRoutesData}
+              liveData={liveData}
+              cityLive={cityLive}
+              onSelectFerryRoute={(rt) => {
+                setHighlightedFerryId(rt.id);
+                setOverlays((p) => ({ ...p, ports: true, live_vehicles: true }));
+                if (rt.line?.length) {
+                  const mid = rt.line[Math.floor(rt.line.length / 2)];
+                  setFocusTarget({ lat: mid[0], lng: mid[1], zoom: 10, t: Date.now() });
+                }
+              }}
+              onFocusPort={(pt) => handleFocusLocation(pt.lat, pt.lng, 13, 'ports', pt)}
+              onClose={() => setActiveDrawer(null)}
+            />
+          )}
+
           {!poiExpanded && activeDrawer === 'route' && (
             <RouteSearchDrawer
               lang={lang}
+              railTracks={railTracks}
               onSelectLine={(ln) => {
                 setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
                 setHighlightedLineCode(ln.code);
-                const mid = RAIL_STATIONS[ln.stations[Math.floor(ln.stations.length / 2)]];
-                if (mid) setFocusTarget({ lat: mid.lat, lng: mid.lng, zoom: 11, t: Date.now() });
+                const midCode = ln.stations?.[Math.floor((ln.stations?.length || 0) / 2)];
+                const midStn = findStationByCode(midCode, railTracks);
+                if (midStn) {
+                  setFocusTarget({ lat: midStn.lat, lng: midStn.lng, zoom: 11, t: Date.now() });
+                } else {
+                  const trk = railTracks?.lines?.find((l) => l.code === ln.code);
+                  const pt = trk?.segments?.[0]?.[0];
+                  if (pt) setFocusTarget({ lat: pt[0], lng: pt[1], zoom: 11, t: Date.now() });
+                }
               }}
               onSelectRailStation={(c) => {
                 setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
@@ -561,6 +993,7 @@ export default function App() {
               }}
               onFocusHighway={(h) => {
                 setOverlays((p) => ({ ...p, highways: true }));
+                setSelectedHighwayRoute('all');
                 setHighlightedLineCode(h.id);
                 setFocusTarget({ lat: h.lat, lng: h.lng, zoom: 11, t: Date.now() });
               }}
@@ -571,6 +1004,7 @@ export default function App() {
           {!poiExpanded && activeDrawer === 'journey' && (
             <JourneyPlannerDrawer
               lang={lang}
+              railTracks={railTracks}
               userLocation={userLocation}
               initialDest={journeyDest}
               onShowRouteOverlay={setActiveJourneyOverlay}
@@ -583,6 +1017,12 @@ export default function App() {
               lang={lang}
               userLocation={userLocation}
               liveData={liveData}
+              railTracks={railTracks}
+              poiPacks={poiPacks}
+              gpsTracking={gpsTracking}
+              gpsFollow={gpsFollow}
+              onToggleGpsTracking={() => setGpsTracking((v) => !v)}
+              onToggleGpsFollow={() => setGpsFollow((v) => !v)}
               onSelectRailStation={(c) => {
                 setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
                 handleSelectRailStation(c, true);
@@ -592,10 +1032,13 @@ export default function App() {
             />
           )}
 
-          {!poiExpanded && !activeDrawer && selectedCounty && (
+          {!poiExpanded && !activeDrawer && (selectedCounty || selectedRegion) && (
             <InspectorDrawer
               lang={lang}
               county={selectedCounty}
+              region={selectedRegion}
+              enrichedCounties={enrichedCounties}
+              railTracks={railTracks}
               cityLive={cityLive}
               compareIds={compareIds}
               onToggleCompare={(id) =>
@@ -603,9 +1046,12 @@ export default function App() {
                   prev.includes(id) ? prev.filter((x) => x !== id) : [...prev.slice(-3), id]
                 )
               }
+              onSelectCounty={handleSelectCounty}
+              onSimulateLocationHere={handleSimulateLocation}
               onOpenWeatherForCounty={(cid) => {
                 setWeatherCountyId(cid);
                 setSelectedCountyId(null);
+                setSelectedRegionId(null);
                 setActiveDrawer('weather');
               }}
               onOpenCompareView={() => setActiveView('compare')}
@@ -619,7 +1065,10 @@ export default function App() {
                 setJourneyDest(destObj);
                 setActiveDrawer('journey');
               }}
-              onClose={() => setSelectedCountyId(null)}
+              onClose={() => {
+                setSelectedCountyId(null);
+                setSelectedRegionId(null);
+              }}
             />
           )}
         </main>

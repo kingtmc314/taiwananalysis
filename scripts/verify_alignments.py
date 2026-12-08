@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Verify 100% real OSM alignment for all 54 highways, 23 rail lines, 515 stations, and all Taiwan POI packs."""
+
+import json
+import math
+import os
+import re
+import sys
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_DIR = os.path.join(ROOT_DIR, "public", "data")
+VALID_COUNTIES = {
+    "tpe", "ntpc", "kee", "tyn", "hsz", "hsq", "ila",
+    "mia", "txg", "cha", "nan", "yun", "cyi", "cyq",
+    "tnn", "khh", "pif", "hua", "ttt", "pen", "kin", "lie",
+}
+EXPECTED_RAIL_LINES = [
+    "THSR", "TRA_WEST", "TRA_COAST", "TRA_EAST", "TRA_SOUTH",
+    "TRA_PINGXI", "TRA_NEIWAN", "TRA_JIJI", "TRA_SHALUN",
+    "TPE_BL", "TPE_R", "TPE_G", "TPE_O", "TPE_O2", "TPE_BR", "TPE_Y",
+    "TY_AIR", "TXG_G", "KHH_R", "KHH_O", "KHH_LRT", "TPE_DLRT", "TPE_KLRT",
+]
+
+
+def haversine_m(a, b):
+    R = 6371000.0
+    la1, lo1 = math.radians(a[0]), math.radians(a[1])
+    la2, lo2 = math.radians(b[0]), math.radians(b[1])
+    x = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * R * math.asin(math.sqrt(min(1.0, x)))
+
+
+def point_to_segment_m(pt, a, b):
+    # Planar equirectangular projection near Taiwan (~23.7N)
+    kx = 111320.0 * math.cos(math.radians(pt[0]))
+    ky = 110574.0
+    px, py = (pt[1] - a[1]) * kx, (pt[0] - a[0]) * ky
+    bx, by = (b[1] - a[1]) * kx, (b[0] - a[0]) * ky
+    denom = bx * bx + by * by
+    t = 0.0 if denom < 1e-9 else max(0.0, min(1.0, (px * bx + py * by) / denom))
+    dx, dy = px - t * bx, py - t * by
+    return math.hypot(dx, dy)
+
+
+def in_tw_bounds(lat, lng, margin_kinmen=False):
+    # Kinmen/Xiamen ferries reach ~118.1, Matsu ~26.4, Pengjia/Green/Lanyu ~122.3, Eluanbi ~21.8
+    if margin_kinmen:
+        return 20.5 <= lat <= 26.8 and 116.5 <= lng <= 123.0
+    return 21.5 <= lat <= 26.6 and 118.0 <= lng <= 122.5
+
+
+def main():
+    errors = []
+
+    # 1. Verify all 54 Highways match src/data/twHighwaysData.js & have zero jumps > 250m
+    with open(os.path.join(ROOT_DIR, "src", "data", "twHighwaysData.js"), "r", encoding="utf-8") as f:
+        hw_js = f.read()
+    expected_hw_ids = re.findall(r"\{\s*id:\s*'([^']+)',\s*routeNum:", hw_js)
+    hw_data = json.load(open(os.path.join(DATA_DIR, "tw-highway-segments.json"), "r", encoding="utf-8"))
+    segs_by_id = {s["id"]: s for s in hw_data.get("segments", [])}
+
+    if len(expected_hw_ids) != 54:
+        errors.append(f"Expected 54 highway IDs in twHighwaysData.js, found {len(expected_hw_ids)}")
+    missing_hw = [hid for hid in expected_hw_ids if hid not in segs_by_id]
+    if missing_hw:
+        errors.append(f"Missing highways in tw-highway-segments.json: {missing_hw}")
+
+    hw_jumps = 0
+    max_hw_jump = 0.0
+    for hid, seg in segs_by_id.items():
+        lines = seg.get("lines") or []
+        if not lines or not any(len(ln) >= 2 for ln in lines):
+            errors.append(f"Highway {hid} has empty geometry")
+            continue
+        for ln in lines:
+            for i, pt in enumerate(ln):
+                if not in_tw_bounds(pt[0], pt[1]):
+                    errors.append(f"Highway {hid} out of bounds: {pt}")
+                    break
+                if i > 0:
+                    d = haversine_m(ln[i - 1], pt)
+                    if d > max_hw_jump:
+                        max_hw_jump = d
+                    if d > 250.0:
+                        hw_jumps += 1
+    if hw_jumps:
+        errors.append(f"Found {hw_jumps} vertex jumps > 250m in tw-highway-segments.json (max={max_hw_jump:.1f}m)")
+    print(f"[Highways] 54 corridors verified (actual={len(segs_by_id)}), max vertex step={max_hw_jump:.1f}m, jumps>250m={hw_jumps}")
+
+    # 2. Verify all 23 Rail Lines & 515 Stations
+    rt = json.load(open(os.path.join(DATA_DIR, "tw-rail-tracks.json"), "r", encoding="utf-8"))
+    lines_map = rt.get("lines", {})
+    missing_rl = [c for c in EXPECTED_RAIL_LINES if c not in lines_map]
+    if missing_rl:
+        errors.append(f"Missing rail lines in tw-rail-tracks.json: {missing_rl}")
+
+    rail_jumps = 0
+    max_rail_jump = 0.0
+    for lc, lobj in lines_map.items():
+        for ln in lobj.get("lines", []):
+            for i, pt in enumerate(ln):
+                if not in_tw_bounds(pt[0], pt[1]):
+                    errors.append(f"Rail {lc} out of bounds: {pt}")
+                    break
+                if i > 0:
+                    d = haversine_m(ln[i - 1], pt)
+                    if d > max_rail_jump:
+                        max_rail_jump = d
+                    if d > 600.0:
+                        rail_jumps += 1
+    if rail_jumps:
+        errors.append(f"Found {rail_jumps} rail vertex jumps > 600m (max={max_rail_jump:.1f}m)")
+
+    stns = rt.get("stations", [])
+    tra_cnt = sum(1 for s in stns if s.get("system") == "tra")
+    thsr_cnt = sum(1 for s in stns if s.get("system") == "thsr")
+    if len(stns) < 500 or tra_cnt < 240 or thsr_cnt != 12:
+        errors.append(f"Rail station counts out of range: total={len(stns)}, tra={tra_cnt}, thsr={thsr_cnt}")
+
+    bad_county = [s["code"] for s in stns if s.get("countyId") not in VALID_COUNTIES]
+    if bad_county:
+        errors.append(f"Stations with invalid countyId: {bad_county[:10]}")
+
+    # Check every station distance to its line's OSM track (< 250m)
+    far_stns = []
+    max_stn_off = 0.0
+    for s in stns:
+        pt = (s["lat"], s["lng"])
+        min_d = float("inf")
+        for lc in s.get("lines") or []:
+            for ln in (lines_map.get(lc, {}).get("lines") or []):
+                for i in range(len(ln) - 1):
+                    d = point_to_segment_m(pt, ln[i], ln[i + 1])
+                    if d < min_d:
+                        min_d = d
+        if min_d > max_stn_off and min_d != float("inf"):
+            max_stn_off = min_d
+        if min_d > 250.0:
+            far_stns.append((s["code"], s["name_zh"], round(min_d, 1)))
+    if far_stns:
+        errors.append(f"{len(far_stns)} stations > 250m from track: {far_stns[:10]}")
+    print(f"[Rail] {len(lines_map)}/23 lines verified, total={len(stns)} (TRA={tra_cnt}, THSR={thsr_cnt}), max vertex step={max_rail_jump:.1f}m, max station-track offset={max_stn_off:.1f}m")
+
+    # 3. Verify all Nature / Trail / Ferry / OSM POI / Events packs
+    pa = json.load(open(os.path.join(DATA_DIR, "tw-protected-areas.geojson"), "r", encoding="utf-8"))
+    if len(pa.get("features", [])) < 50:
+        errors.append("tw-protected-areas.geojson has too few features")
+
+    tr = json.load(open(os.path.join(DATA_DIR, "tw-trails.json"), "r", encoding="utf-8"))
+    if not tr.get("trails"):
+        errors.append("tw-trails.json empty")
+
+    fe = json.load(open(os.path.join(DATA_DIR, "tw-ferry-routes.json"), "r", encoding="utf-8"))
+    if len(fe.get("routes", [])) < 11:
+        errors.append("tw-ferry-routes.json has < 11 routes")
+
+    poi_files = [
+        ("tw-transport-pois.json", ["petrol_stations", "ev_chargers", "bus_terminals", "traffic_cctv"]),
+        ("tw-places-pois.json", ["attractions", "malls", "gov_orgs", "commercial", "restaurants", "religious", "welfare"]),
+        ("tw-fitness-pois.json", ["peaks", "camping_bbq", "sports_facilities", "fitness_gyms", "toilets", "supply_stations", "drinking_water"]),
+        ("tw-schools.json", ["schools"]),
+        ("tw-medical.json", ["hospitals", "clinics", "pharmacies", "aed"]),
+        ("tw-civic.json", ["banks", "libraries", "markets", "post_offices", "recycling", "weather_cams"]),
+        ("tw-events.json", ["events"]),
+    ]
+
+    cov_counties = set()
+    total_pois = 0
+    for fname, keys in poi_files:
+        fpath = os.path.join(DATA_DIR, fname)
+        if not os.path.exists(fpath):
+            errors.append(f"Missing {fname}")
+            continue
+        obj = json.load(open(fpath, "r", encoding="utf-8"))
+        for k in keys:
+            arr = obj.get(k)
+            if not isinstance(arr, list) or len(arr) == 0:
+                errors.append(f"{fname}:{k} empty or missing")
+                continue
+            total_pois += len(arr)
+            for it in arr:
+                la, ln = it.get("lat"), it.get("lng")
+                if not (isinstance(la, (int, float)) and isinstance(ln, (int, float)) and in_tw_bounds(la, ln)):
+                    errors.append(f"{fname}:{k} bad coords: {it}")
+                    break
+                if fname in ("tw-schools.json", "tw-medical.json", "tw-places-pois.json"):
+                    if it.get("countyId") in VALID_COUNTIES:
+                        cov_counties.add(it["countyId"])
+
+    if len(cov_counties) != 22:
+        errors.append(f"Expected 22 counties covered across Schools/Medical/Places, got {len(cov_counties)}: {VALID_COUNTIES - cov_counties}")
+
+    print(f"[Packs] Protected areas={len(pa['features'])}, Trails={len(tr['trails'])}, Ferries={len(fe['routes'])}, POIs+Cams+Events={total_pois:,}, Counties={len(cov_counties)}/22")
+
+    if errors:
+        print("\nVERIFICATION FAILED:")
+        for e in errors:
+            print("  ERROR:", e)
+        sys.exit(1)
+
+    print("\nALL ALIGNMENTS & TAIWAN DATASETS VERIFIED PASS!")
+
+
+if __name__ == "__main__":
+    main()

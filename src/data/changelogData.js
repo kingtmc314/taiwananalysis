@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v1.0.0';
+export const APP_VERSION = 'v2.0.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.0.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.0.0 — 全台 OSM 真實軌道路網、512 站雙鐵四捷與 56 圖層大升級',
+    title_en: 'TW InfoMap Pro v2.0.0 — Full OSM Geometry Alignment, 512 Rail Stations & 56-Layer Hub',
+    highlights_zh: [
+      '全島 54 條國道/快道/隧道/橋樑（218 條折線）與 23 條鐵路軌道（高鐵、台鐵環島山海花東暨 4 條支線、北捷/機捷/中捷/高捷/3 輕軌）100% 貼合真實 OSM 幾何。',
+      '完整收錄全台 512 座高鐵/台鐵/捷運/輕軌現役車站（包含 243 座台鐵全線與支線車站），並於路線上即時顯示動態列車與渡輪標記。',
+      '左側工具列升級 6 大分類與 56 個監察圖層、載入 22 縣市均衡 25,483 筆 OSM 生活圈/學校/醫療/運動 POI 與 60 座路況氣象即時影像，搭配 4 大專題抽屜與持續 GPS 追蹤。',
+    ],
+    highlights_en: [
+      '100% OSM geometry alignment across 54 highways/bridges/tunnels (218 polylines) and 23 rail lines including THSR, TRA ring-island & 4 branches, Metro, and LRT.',
+      'Complete 512 active Taiwan rail stations including 243 active TRA stations, plus live path-locked animated trains and ferries.',
+      'Upgraded 6-hub 56-layer sidebar, 25,483 county-balanced POIs/webcams/events across all 22 counties, 4 new drawers (Events, Trails, Medical, Ferries), and continuous GPS watch.',
+    ],
+  },
   {
     version: 'v1.0.0',
     date: '2026-12-08',
@@ -62,5 +78,11 @@ export const DATA_SOURCES_CATALOG = [
     name_en: 'Taipei DOT Open Data & Taiwan News RSS',
     desc_zh: '1,800+ 站 YouBike 2.0 實時車位、台北市即時停車場剩餘車位，以及公視/中央社/自由即時新聞地理定位。',
     desc_en: '1,800+ live YouBike 2.0 docks, Taipei live parking vacancies, and geocoded PTS/CNA/LTN news.',
+  },
+  {
+    name_zh: 'Geofabrik OpenStreetMap 台灣全島圖資 (OSM)',
+    name_en: 'Geofabrik OpenStreetMap Taiwan Extract',
+    desc_zh: '提供 54 條國道/快道/隧道/橋樑真實線形、23 條鐵路軌道暨 512 座高鐵/台鐵/捷運/輕軌站點、177 處保護區、29 條步道、13 條渡輪線及 22 縣市均衡 25,000+ 生活 POI。',
+    desc_en: 'Supplies real-world OSM geometries for 54 highway corridors, 23 rail lines & 512 stations, 177 protected areas, 29 trails, 13 ferry routes, and 25,000+ county-balanced POIs.',
   },
 ];

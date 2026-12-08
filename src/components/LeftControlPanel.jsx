@@ -1,88 +1,130 @@
 import { useMemo, useState } from 'react';
 import {
+  Calendar,
   CloudLightning,
   Compass,
+  Footprints,
+  GraduationCap,
+  HeartPulse,
   Layers,
   MapPin,
   RotateCcw,
   Search,
+  Ship,
   TrainFront,
   X,
 } from 'lucide-react';
-import { METRICS, REGIONS } from '../data/twData';
+import { COUNTIES, COUNTY_BY_ID, METRICS, REGIONS, URBAN_HUBS } from '../data/twData';
 import { RAIL_SYSTEMS } from '../data/twRailData';
 import { geocodeTaiwanQuery, searchLocalTaiwanCatalog } from '../services/twLiveApi';
 
 const SCENARIOS = [
   { id: 'overview', zh: '乾淨總覽', en: 'Clean Map', icon: '🗺️' },
   { id: 'disaster', zh: '防災地震天氣', en: 'Disaster & Wx', icon: '🌋' },
-  { id: 'transit', zh: '高鐵台鐵捷運', en: 'Rail Transit', icon: '🚄' },
-  { id: 'highways', zh: '國道自駕路況', en: 'Highways', icon: '🛣️' },
-  { id: 'civic', zh: '水電醫療車位', en: 'Civic & Water', icon: '💧' },
-  { id: 'explore', zh: '山海觀光夜市', en: 'Parks & Food', icon: '🏔️' },
+  { id: 'transit', zh: '雙鐵四捷動態', en: 'Live Rail', icon: '🚄' },
+  { id: 'highways', zh: '國道影像路況', en: 'Hwys & CCTV', icon: '🛣️' },
+  { id: 'running', zh: '跑步單車補給', en: 'Run & Cycle', icon: '🏃' },
+  { id: 'explore', zh: '盛事山海夜市', en: 'Events & Parks', icon: '🎉' },
+  { id: 'civic', zh: '醫療學校水電', en: 'Med & Civic', icon: '🏥' },
 ];
 
 const OVERLAY_HUBS = [
   {
-    id: 'disaster',
-    zh: '防災氣象',
-    en: 'Disaster',
+    id: 'transport',
+    zh: '交通',
+    en: 'Transit',
+    items: [
+      { key: 'thsr', zh: '台灣高鐵 (南港－左營 12 站)', en: 'THSR High Speed Rail', dot: '#ea580c' },
+      { key: 'tra', zh: '台鐵環島幹線與支線 (243 站)', en: 'TRA All Rail & Branches (243)', dot: '#1e3a8a' },
+      { key: 'mrt', zh: '都會捷運 (北捷/機捷/中捷/高捷)', en: 'Metro (TPE/TY/TXG/KHH)', dot: '#0070bd' },
+      { key: 'lrt', zh: '全台輕軌 (高雄環狀/淡海/安坑)', en: 'Light Rail (KHH/Danhai/Ankeng)', dot: '#65a30d' },
+      { key: 'live_vehicles', zh: '實時動態列車與渡輪位置', en: 'Live Moving Trains & Ferries', dot: '#0f172a', live: true },
+      { key: 'highways', zh: '54 段國道/快道/隧道/大橋路況線', en: '54 Live Highway Polylines', dot: '#16a34a', live: true },
+      { key: 'traffic_incidents', zh: '道路事故 / 施工 / 封閉通報', en: 'Traffic Incidents & Roadworks', dot: '#dc2626', live: true },
+      { key: 'traffic_cctv', zh: '國道與風景區即時路況影像 (36)', en: 'Live Highway Webcams (36)', dot: '#334155', live: true },
+      { key: 'youbike', zh: '台北 YouBike 2.0 實時租借站', en: 'Taipei YouBike 2.0 Live', dot: '#16a34a', live: true },
+      { key: 'carparks', zh: '台北市實時空位停車場', en: 'Taipei Live Carparks', dot: '#0284c7', live: true },
+      { key: 'airports', zh: '全台機場 (桃園/松山/小港/離島 12)', en: 'Taiwan Airports (12)', dot: '#0369a1' },
+      { key: 'ports', zh: '14 座商港 & 13 條離島渡輪海線', en: '14 Ports & 13 Ferry Routes', dot: '#0891b2' },
+      { key: 'petrol_stations', zh: '全台加油站 (OSM 1,200+)', en: 'Petrol Stations (1,200+)', dot: '#f97316' },
+      { key: 'ev_chargers', zh: '電動車充電站 / Gogoro 換電', en: 'EV Chargers & Battery Swap', dot: '#10b981' },
+      { key: 'bus_terminals', zh: '國道客運與公車轉運站', en: 'Bus & Coach Terminals', dot: '#2563eb' },
+      { key: 'energy_hubs', zh: '國道服務區 EV 超充樞紐 (16)', en: 'Freeway Service & EV Hubs', dot: '#ea580c' },
+    ],
+  },
+  {
+    id: 'places',
+    zh: '城建/景點',
+    en: 'Places',
+    items: [
+      { key: 'urban_hubs', zh: '全台 48 個都會生活圈熱點', en: '48 Urban Hub Nodes', dot: '#c2410c' },
+      { key: 'attractions', zh: '文化古蹟、博物館與景點 (1,200+)', en: 'Landmarks & Museums (1,200+)', dot: '#9333ea' },
+      { key: 'night_markets', zh: '全台知名觀光夜市美食 (26)', en: 'Iconic Night Markets (26)', dot: '#db2777' },
+      { key: 'events', zh: '台灣大型盛事、演唱會與祭典 (28)', en: 'Major Events & Festivals (28)', dot: '#db2777' },
+      { key: 'malls', zh: '百貨公司與大型購物商場 (360+)', en: 'Shopping Malls (360+)', dot: '#db2777' },
+      { key: 'gov_orgs', zh: '各級政府機關 / 警消單位 (900)', en: 'Government & Civic Offices', dot: '#475569' },
+      { key: 'commercial', zh: '企業商辦與大型超市 (800)', en: 'Commercial & Supermarkets', dot: '#1d4ed8' },
+      { key: 'restaurants', zh: '全台精選餐廳美食據點 (1,400)', en: 'Restaurants & Dining (1,400)', dot: '#ea580c' },
+      { key: 'religious', zh: '百年廟宇與教堂地標 (1,200)', en: 'Temples & Churches (1,200)', dot: '#b45309' },
+      { key: 'welfare', zh: '社區活動與社福關懷中心 (650)', en: 'Welfare & Community Centers', dot: '#0d9488' },
+      { key: 'reservoirs', zh: '全台 21 座重要水庫水情位置', en: '21 Major Reservoirs', dot: '#0284c7' },
+      { key: 'power_plants', zh: '發電廠暨離岸風電/光電專區 (16)', en: 'Power & Green Energy (16)', dot: '#eab308' },
+    ],
+  },
+  {
+    id: 'fitness',
+    zh: '郊野/運動',
+    en: 'Outdoors',
+    items: [
+      { key: 'national_parks', zh: '國家公園與自然保護區範圍 (177)', en: 'National Parks & Reserves', dot: '#15803d' },
+      { key: 'trails', zh: '河濱慢跑 / 自行車 / 登山步道 (29)', en: 'Running, Cycling & Hiking Trails', dot: '#ea580c' },
+      { key: 'peaks', zh: '台灣百岳高山與群峰 (900+)', en: 'Baiyue Peaks & Summits (900+)', dot: '#0f766e' },
+      { key: 'camping_bbq', zh: '露營區與郊野野餐區 (750)', en: 'Camping & Picnic Sites', dot: '#15803d' },
+      { key: 'sports_facilities', zh: '運動中心、田徑場與泳池 (900)', en: 'Sports Centers & Stadiums', dot: '#0284c7' },
+      { key: 'fitness_gyms', zh: '室內健身運動中心 (310+)', en: 'Fitness Gyms (310+)', dot: '#7c3aed' },
+      { key: 'toilets', zh: '公園與步道公共廁所 (1,200)', en: 'Public Toilets (1,200)', dot: '#0d9488' },
+      { key: 'supply_stations', zh: '24h 便利商店補給站 (1,400)', en: '24h Convenience Supply (1,400)', dot: '#d97706' },
+      { key: 'drinking_water', zh: '公共飲水台補給站 (900)', en: 'Drinking Water Taps (900)', dot: '#0ea5e9' },
+    ],
+  },
+  {
+    id: 'schools',
+    zh: '學校',
+    en: 'Schools',
+    items: [
+      { key: 'schools', zh: '全台各級學校校區 (22縣市 2,600)', en: 'All Taiwan Schools (2,600)', dot: '#7c3aed' },
+      { key: 'universities', zh: '頂尖大學與三大科學園區 (15)', en: 'Top Universities & Sci Parks', dot: '#4f46e5' },
+    ],
+  },
+  {
+    id: 'medical',
+    zh: '醫療',
+    en: 'Medical',
+    items: [
+      { key: 'hospitals', zh: '醫學中心與全台急救醫院 (520+)', en: 'Hospitals & Medical Centers', dot: '#b91c1c' },
+      { key: 'clinics', zh: '全台西醫 / 中醫診所 (1,200)', en: 'Clinics (1,200)', dot: '#e11d48' },
+      { key: 'pharmacies', zh: '健保特約藥局 (1,200)', en: 'Pharmacies (1,200)', dot: '#059669' },
+      { key: 'aed', zh: '公共場所 AED 自動心臟電擊器 (1,200)', en: 'Public AEDs (1,200)', dot: '#dc2626' },
+    ],
+  },
+  {
+    id: 'news',
+    zh: '新聞/民生',
+    en: 'News/Life',
     items: [
       { key: 'earthquakes', zh: '即時有感地震 (CWA + USGS)', en: 'Live Earthquakes', dot: '#dc2626', live: true },
       { key: 'ncdr_alerts', zh: 'NCDR 災害示警 & 氣象特報', en: 'NCDR & CWA Warnings', dot: '#d97706', live: true },
       { key: 'weather', zh: '22 縣市即時氣溫天氣站', en: '22-County Live Weather', dot: '#0b5cab', live: true },
       { key: 'radar', zh: '中央氣象署降雨雷達回波圖', en: 'CWA Live Rainfall Radar', dot: '#0284c7', live: true },
       { key: 'aqi', zh: '全台空氣品質 (US AQI)', en: 'Taiwan Live Air Quality', dot: '#10b981', live: true },
+      { key: 'weather_cams', zh: '全台氣象與風景即時影像 (24)', en: 'Live Scenic & Weather Cams (24)', dot: '#0369a1', live: true },
       { key: 'live_news', zh: '台灣即時新聞地理定位', en: 'Live Geocoded News', dot: '#4f46e5', live: true },
-    ],
-  },
-  {
-    id: 'rail',
-    zh: '軌道交通',
-    en: 'Rail',
-    items: [
-      { key: 'thsr', zh: '台灣高鐵 (南港－左營 12 站)', en: 'THSR High Speed Rail', dot: '#ea580c' },
-      { key: 'tra', zh: '台鐵環島幹線 (西部/東部/南迴)', en: 'TRA Island-Wide Rail', dot: '#1e3a8a' },
-      { key: 'mrt', zh: '都會捷運 (北捷/機捷/中捷/高捷)', en: 'Metro (TPE/TY/TXG/KHH)', dot: '#0070bd' },
-      { key: 'lrt', zh: '全台輕軌 (高雄環狀/淡海/安坑)', en: 'Light Rail (KHH/Danhai/Ankeng)', dot: '#65a30d' },
-      { key: 'airports', zh: '全台機場 (桃園/松山/小港/離島 12 場)', en: 'Taiwan Airports (12)', dot: '#0369a1' },
-      { key: 'ports', zh: '商港與離島渡輪碼頭 (14 港)', en: 'Ports & Ferry Piers (14)', dot: '#0891b2' },
-    ],
-  },
-  {
-    id: 'road',
-    zh: '國道共享',
-    en: 'Road',
-    items: [
-      { key: 'highways', zh: '54 段國道/快道/隧道/大橋實時路況線', en: '54 Live Highway Polylines', dot: '#16a34a', live: true },
-      { key: 'traffic_incidents', zh: '道路事故 / 施工 / 封閉通報', en: 'Traffic Incidents & Roadworks', dot: '#dc2626', live: true },
-      { key: 'youbike', zh: '台北 YouBike 2.0 實時租借站 (1,800+)', en: 'Taipei YouBike 2.0 Live', dot: '#16a34a', live: true },
-      { key: 'carparks', zh: '台北市實時空位停車場', en: 'Taipei Live Carparks', dot: '#0284c7', live: true },
-      { key: 'energy_hubs', zh: '國道服務區 / EV 超充 / 中油樞紐', en: 'Freeway Service & EV Hubs', dot: '#ea580c' },
-    ],
-  },
-  {
-    id: 'civic',
-    zh: '水電醫療',
-    en: 'Civic',
-    items: [
-      { key: 'reservoirs', zh: '全台 21 座重要水庫水情位置', en: '21 Major Reservoirs', dot: '#0284c7' },
-      { key: 'power_plants', zh: '發電廠暨離岸風電/光電專區 (16)', en: 'Power & Green Energy Plants', dot: '#eab308' },
-      { key: 'hospitals', zh: '醫學中心與重度急救責任醫院 (34)', en: 'Emergency Medical Centers (34)', dot: '#b91c1c' },
       { key: 'water_power_alerts', zh: '停水 / 停電突發監察通報', en: 'Water & Power Outage Monitor', dot: '#ca8a04', live: true },
-      { key: 'universities', zh: '頂尖大學與三大科學園區 (15)', en: 'Top Universities & Science Parks', dot: '#7c3aed' },
-      { key: 'urban_hubs', zh: '全台 48 個都會生活圈熱點', en: '48 Urban Hub Nodes', dot: '#c2410c' },
-    ],
-  },
-  {
-    id: 'explore',
-    zh: '山海觀光',
-    en: 'Explore',
-    items: [
-      { key: 'national_parks', zh: '國家公園與自然公園 (10)', en: 'National Parks (10)', dot: '#15803d' },
-      { key: 'peaks', zh: '台灣百岳高山與經典步道 (20)', en: 'Baiyue Peaks & Trails (20)', dot: '#0f766e' },
-      { key: 'night_markets', zh: '全台知名觀光夜市美食 (26)', en: 'Iconic Night Markets (26)', dot: '#db2777' },
-      { key: 'attractions', zh: '文化古蹟、博物館與離島地標 (23)', en: 'Landmarks & Culture (23)', dot: '#9333ea' },
+      { key: 'banks', zh: '銀行與金融機構 (900)', en: 'Banks & Finance (900)', dot: '#1e40af' },
+      { key: 'libraries', zh: '全台公共圖書館 (800)', en: 'Public Libraries (800)', dot: '#6d28d9' },
+      { key: 'markets', zh: '傳統菜市場與早市 (900)', en: 'Traditional Markets (900)', dot: '#d97706' },
+      { key: 'post_offices', zh: '中華郵政服務據點 (900)', en: 'Chunghwa Post Offices (900)', dot: '#15803d' },
+      { key: 'recycling', zh: '環保資源回收站 (460+)', en: 'Recycling Stations', dot: '#059669' },
     ],
   },
 ];
@@ -96,6 +138,9 @@ const METRIC_GROUPS = [
 
 export default function LeftControlPanel({
   lang,
+  railTracks,
+  poiPacks,
+  eventsData,
   regionFilter,
   setRegionFilter,
   activeMetric,
@@ -106,15 +151,23 @@ export default function LeftControlPanel({
   setBasemap,
   selectedRailSystems,
   setSelectedRailSystems,
+  schoolLevelFilter = 'all',
+  setSchoolLevelFilter,
   activeScenario,
   onSelectScenario,
   onClearAllLayers,
+  onHubChange,
   onFocusLocation,
+  onSelectRegion,
   onSelectCounty,
   onSelectRailStation,
   onOpenJourneyPlanner,
   onOpenWeatherDrawer,
   onOpenHighwaysDrawer,
+  onOpenEventsDrawer,
+  onOpenRunningDrawer,
+  onOpenMedicalDrawer,
+  onOpenPortsDrawer,
   sidebarOpen,
   onCloseSidebar,
 }) {
@@ -122,14 +175,44 @@ export default function LeftControlPanel({
   const [query, setQuery] = useState('');
   const [geoResults, setGeoResults] = useState([]);
   const [geoLoading, setGeoLoading] = useState(false);
-  const [activeHub, setActiveHub] = useState('disaster');
+  const [activeHub, setActiveHub] = useState('transport');
+  const [schoolSearch, setSchoolSearch] = useState('');
+  const [geoLevel, setGeoLevel] = useState('region'); // 'region' | 'county' | 'hub'
 
-  const localResults = useMemo(() => searchLocalTaiwanCatalog(query), [query]);
+  const localResults = useMemo(
+    () =>
+      searchLocalTaiwanCatalog(query, {
+        railStations: railTracks?.stations,
+        poiPacks,
+        events: eventsData?.events,
+      }),
+    [query, railTracks, poiPacks, eventsData]
+  );
+
+  const filteredSchools = useMemo(() => {
+    const list = poiPacks?.schools?.schools || [];
+    const sq = schoolSearch.trim().toLowerCase();
+    return list
+      .filter((s) => {
+        if (schoolLevelFilter !== 'all' && s.level !== schoolLevelFilter) return false;
+        if (sq) {
+          const cName = COUNTY_BY_ID[s.countyId]?.name_zh || '';
+          if (!`${s.zh} ${s.en || ''} ${cName}`.toLowerCase().includes(sq)) return false;
+        }
+        return true;
+      })
+      .slice(0, 35);
+  }, [poiPacks, schoolLevelFilter, schoolSearch]);
 
   const activeLayerCount = Object.values(overlays).filter(Boolean).length;
 
   const toggleOverlay = (key) => {
     setOverlays((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSwitchHub = (hubId) => {
+    setActiveHub(hubId);
+    onHubChange?.(hubId);
   };
 
   const handleNominatimSearch = async () => {
@@ -146,7 +229,7 @@ export default function LeftControlPanel({
     if (item.type === 'county') {
       onSelectCounty?.(item.id);
     } else if (item.type === 'rail') {
-      onSelectRailStation?.(item.id);
+      onSelectRailStation?.(item.data || item.id);
     } else if (item.type === 'highway') {
       setOverlays((p) => ({ ...p, highways: true }));
       onFocusLocation?.(item.lat, item.lng, 11, 'highways', item.data);
@@ -168,7 +251,7 @@ export default function LeftControlPanel({
         {/* Universal Taiwan Search */}
         <div className="sidebar-section">
           <div className="section-title">
-            <span>{isZh ? '全台灣地標 / 站點 / 門牌搜尋' : 'Search Taiwan'}</span>
+            <span>{isZh ? '全台灣地標 / 512車站 / 門牌搜尋' : 'Search Taiwan'}</span>
             {sidebarOpen && (
               <button
                 type="button"
@@ -193,7 +276,7 @@ export default function LeftControlPanel({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleNominatimSearch();
               }}
-              placeholder={isZh ? '搜尋縣市、高鐵站、夜市、水庫、國道…' : 'Search city, station, peak, highway…'}
+              placeholder={isZh ? '搜尋縣市、十分/多良/高鐵、夜市、國道…' : 'Search city, any TRA/THSR, peak, highway…'}
             />
           </div>
           {query.trim().length >= 2 && (
@@ -222,7 +305,7 @@ export default function LeftControlPanel({
                   onClick={() => handlePickResult(r)}
                 >
                   <span style={{ fontWeight: 600 }}>{isZh ? r.zh : r.en}</span>
-                  <span className="search-tag">{r.type}</span>
+                  <span className="search-tag">{r.type === 'rail' ? '車站' : r.type}</span>
                 </button>
               ))}
               {geoResults.map((g) => (
@@ -247,10 +330,10 @@ export default function LeftControlPanel({
           )}
         </div>
 
-        {/* 1-Tap Scenario Presets + Clear All */}
+        {/* 1-Tap Scenario Presets (Tap again to close back to Clean Map) + Clear All */}
         <div className="sidebar-section">
           <div className="section-title">
-            <span>{isZh ? '一鍵情境模式' : 'Scenario Presets'}</span>
+            <span>{isZh ? '一鍵情境模式 (再點關閉)' : 'Scenario Presets'}</span>
             <button
               type="button"
               className="pill-btn"
@@ -274,7 +357,13 @@ export default function LeftControlPanel({
                 key={sc.id}
                 type="button"
                 className={`scenario-chip ${activeScenario === sc.id ? 'active' : ''}`}
-                onClick={() => onSelectScenario(sc.id)}
+                onClick={() => {
+                  if (activeScenario === sc.id && sc.id !== 'overview') {
+                    onClearAllLayers?.();
+                  } else {
+                    onSelectScenario?.(sc.id);
+                  }
+                }}
               >
                 <span>{sc.icon}</span>
                 <span>{isZh ? sc.zh : sc.en}</span>
@@ -282,15 +371,31 @@ export default function LeftControlPanel({
             ))}
           </div>
 
-          {/* Quick Utility Actions */}
-          <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+          {/* Quick Thematic Utility Drawers */}
+          <div style={{ display: 'flex', gap: 5, marginTop: 8, flexWrap: 'wrap' }}>
             <button type="button" className="pill-btn" onClick={onOpenWeatherDrawer}>
               <CloudLightning size={11} color="#0b5cab" />
-              <span>{isZh ? '雷達與預報' : 'Radar & Wx'}</span>
+              <span>{isZh ? '雷達與影像' : 'Radar & Cams'}</span>
             </button>
             <button type="button" className="pill-btn" onClick={onOpenHighwaysDrawer}>
               <Compass size={11} color="#16a34a" />
-              <span>{isZh ? '54段國道路況' : '54 Highways'}</span>
+              <span>{isZh ? '54段國道' : '54 Hwys'}</span>
+            </button>
+            <button type="button" className="pill-btn" onClick={onOpenEventsDrawer}>
+              <Calendar size={11} color="#db2777" />
+              <span>{isZh ? '大型盛事' : 'Events'}</span>
+            </button>
+            <button type="button" className="pill-btn" onClick={onOpenRunningDrawer}>
+              <Footprints size={11} color="#ea580c" />
+              <span>{isZh ? '跑步單車' : 'Trails'}</span>
+            </button>
+            <button type="button" className="pill-btn" onClick={onOpenPortsDrawer}>
+              <Ship size={11} color="#0891b2" />
+              <span>{isZh ? '離島渡輪' : 'Ferries'}</span>
+            </button>
+            <button type="button" className="pill-btn" onClick={onOpenMedicalDrawer}>
+              <HeartPulse size={11} color="#b91c1c" />
+              <span>{isZh ? '急救醫療' : 'Medical'}</span>
             </button>
             <button type="button" className="pill-btn" onClick={onOpenJourneyPlanner}>
               <TrainFront size={11} color="#ea580c" />
@@ -299,12 +404,12 @@ export default function LeftControlPanel({
           </div>
         </div>
 
-        {/* Categorized Map Overlay Layers */}
+        {/* Categorized 6-Hub Map Overlay Layers (56 Layers) */}
         <div className="sidebar-section">
           <div className="section-title">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <Layers size={12} />
-              {isZh ? `地圖圖層 (${activeLayerCount} 開啟)` : `Map Overlays (${activeLayerCount})`}
+              {isZh ? `六大分類圖層 (${activeLayerCount} 開啟)` : `6-Hub Layers (${activeLayerCount} ON)`}
             </span>
           </div>
 
@@ -316,7 +421,7 @@ export default function LeftControlPanel({
                   key={hub.id}
                   type="button"
                   className={`pill-btn ${activeHub === hub.id ? 'active' : ''}`}
-                  onClick={() => setActiveHub(hub.id)}
+                  onClick={() => handleSwitchHub(hub.id)}
                   style={{ fontSize: 11, padding: '3px 8px' }}
                 >
                   <span>{isZh ? hub.zh : hub.en}</span>
@@ -351,11 +456,87 @@ export default function LeftControlPanel({
             ))}
           </div>
 
+          {/* Interactive Schools Level Filter + Search when Schools Hub is active */}
+          {activeHub === 'schools' && (
+            <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 800, color: '#7c3aed', marginBottom: 6 }}>
+                <GraduationCap size={12} />
+                <span>
+                  {isZh
+                    ? `學制篩選 (${poiPacks?.schools?.count || '2,600'} 校)`
+                    : `School Level Filter`}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
+                {[
+                  { id: 'all', zh: '全部', en: 'All' },
+                  { id: 'university', zh: `大專 (${poiPacks?.schools?.counts?.university || 400})`, en: 'Uni' },
+                  { id: 'high', zh: `高中職 (${poiPacks?.schools?.counts?.high || 279})`, en: 'High' },
+                  { id: 'junior', zh: `國中 (${poiPacks?.schools?.counts?.junior || 468})`, en: 'Junior' },
+                  { id: 'primary', zh: `國小 (${poiPacks?.schools?.counts?.primary || 1453})`, en: 'Primary' },
+                ].map((lv) => (
+                  <button
+                    key={lv.id}
+                    type="button"
+                    className={`pill-btn ${schoolLevelFilter === lv.id ? 'active' : ''}`}
+                    onClick={() => {
+                      setSchoolLevelFilter?.(lv.id);
+                      if (!overlays.schools) setOverlays((p) => ({ ...p, schools: true }));
+                    }}
+                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                  >
+                    {isZh ? lv.zh : lv.en}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                className="search-input"
+                value={schoolSearch}
+                onChange={(e) => setSchoolSearch(e.target.value)}
+                placeholder={isZh ? '搜尋台大、建中、一中、花蓮高中或縣市…' : 'Search Taiwan school…'}
+                style={{ paddingLeft: 10, fontSize: 11.5, marginBottom: 6 }}
+              />
+              {filteredSchools.length > 0 && (
+                <div className="search-results" style={{ maxHeight: 150 }}>
+                  {filteredSchools.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className="search-result-row"
+                      onClick={() => {
+                        setOverlays((p) => ({ ...p, schools: true }));
+                        onFocusLocation?.(s.lat, s.lng, 15, 'schools', s);
+                        if (window.innerWidth <= 820) onCloseSidebar?.();
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, fontSize: 11.5 }}>{isZh ? s.zh : s.en || s.zh}</span>
+                      <span className="search-tag">{COUNTY_BY_ID[s.countyId]?.name_zh?.slice(0, 2) || s.level}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Medical Hub quick drawer button */}
+          {activeHub === 'medical' && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onOpenMedicalDrawer}
+              style={{ width: '100%', marginTop: 8, justifyContent: 'center', color: '#b91c1c', borderColor: '#fecaca' }}
+            >
+              <HeartPulse size={12} />
+              <span>{isZh ? '開啟全台醫院與急救醫療看板' : 'Open Emergency Medical Hub'}</span>
+            </button>
+          )}
+
           {/* Rail system sub-filters when any rail layer is active */}
-          {(overlays.thsr || overlays.tra || overlays.mrt || overlays.lrt) && (
+          {activeHub === 'transport' && (overlays.thsr || overlays.tra || overlays.mrt || overlays.lrt) && (
             <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 5 }}>
-                {isZh ? '軌道系統快速篩選' : 'Rail System Filter'}
+                {isZh ? '軌道系統顯示篩選' : 'Rail System Filter'}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                 {RAIL_SYSTEMS.map((sys) => {
@@ -385,28 +566,93 @@ export default function LeftControlPanel({
           )}
         </div>
 
-        {/* Region Filter & 22-County Choropleth Metric */}
+        {/* 3-Level Taiwan Geo Switcher + Choropleth Metric */}
         <div className="sidebar-section">
-          <div className="section-title">{isZh ? '區域篩選與色塊統計圖層' : 'Region & Choropleth Metric'}</div>
-          <div className="region-pills" style={{ marginTop: 0, marginBottom: 10 }}>
-            <button
-              type="button"
-              className={`pill-btn ${regionFilter === 'all' ? 'active' : ''}`}
-              onClick={() => setRegionFilter('all')}
-            >
-              {isZh ? '全台 22 縣市' : 'All 22'}
-            </button>
-            {REGIONS.map((reg) => (
+          <div className="section-title">{isZh ? '三層地理導航 (區域/縣市/生活圈)' : '3-Level Geo Switcher'}</div>
+          <div className="segmented" style={{ marginBottom: 8 }}>
+            {[
+              { id: 'region', zh: '5 大區域', en: '5 Regions' },
+              { id: 'county', zh: '22 縣市', en: '22 Counties' },
+              { id: 'hub', zh: '48 生活圈', en: '48 Hubs' },
+            ].map((lv) => (
               <button
-                key={reg.id}
+                key={lv.id}
                 type="button"
-                className={`pill-btn ${regionFilter === reg.id ? 'active' : ''}`}
-                onClick={() => setRegionFilter(reg.id)}
+                className={`seg-btn ${geoLevel === lv.id ? 'active' : ''}`}
+                onClick={() => setGeoLevel(lv.id)}
               >
-                <span className="region-swatch" style={{ background: reg.color }} />
-                <span>{isZh ? reg.short_zh : reg.short_en}</span>
+                {isZh ? lv.zh : lv.en}
               </button>
             ))}
+          </div>
+
+          {geoLevel === 'region' && (
+            <div className="region-pills" style={{ marginTop: 0, marginBottom: 10 }}>
+              <button
+                type="button"
+                className={`pill-btn ${regionFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setRegionFilter('all')}
+              >
+                {isZh ? '全台 22 縣市' : 'All 22'}
+              </button>
+              {REGIONS.map((reg) => (
+                <button
+                  key={reg.id}
+                  type="button"
+                  className={`pill-btn ${regionFilter === reg.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setRegionFilter(reg.id);
+                    onSelectRegion?.(reg.id);
+                  }}
+                >
+                  <span className="region-swatch" style={{ background: reg.color }} />
+                  <span>{isZh ? reg.short_zh : reg.short_en}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {geoLevel === 'county' && (
+            <div className="region-pills" style={{ marginTop: 0, marginBottom: 10, maxHeight: 150, overflowY: 'auto' }}>
+              {COUNTIES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => {
+                    onSelectCounty?.(c.id);
+                    if (window.innerWidth <= 820) onCloseSidebar?.();
+                  }}
+                  style={{ fontSize: 11, padding: '3px 8px' }}
+                >
+                  {isZh ? c.name_zh : c.name_en}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {geoLevel === 'hub' && (
+            <div className="region-pills" style={{ marginTop: 0, marginBottom: 10, maxHeight: 150, overflowY: 'auto' }}>
+              {URBAN_HUBS.map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => {
+                    setOverlays((p) => ({ ...p, urban_hubs: true }));
+                    onFocusLocation?.(h.center[0], h.center[1], 13, 'urban_hubs', { ...h, lat: h.center[0], lng: h.center[1] });
+                    if (window.innerWidth <= 820) onCloseSidebar?.();
+                  }}
+                  style={{ fontSize: 10.5, padding: '2px 7px' }}
+                >
+                  {isZh ? h.name_zh : h.name_en}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="section-title" style={{ marginTop: 4 }}>
+            <span>{isZh ? '縣市色塊統計指標' : 'County Choropleth Metric'}</span>
           </div>
 
           <button

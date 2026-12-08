@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CloudSun, Radar, Wind, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Camera, CloudSun, ExternalLink, MapPin, Radar, Wind, X } from 'lucide-react';
 import { COUNTIES, COUNTY_BY_ID } from '../data/twData';
 import { wmoCodeLabel } from '../services/realtimeApi';
 import { getAqiBadgeStyle } from '../utils/metrics';
@@ -8,13 +8,20 @@ export default function WeatherForecastDrawer({
   lang,
   liveData,
   cityLive,
+  poiPacks,
   initialCountyId = 'tpe',
   overlays,
   onToggleRadar,
+  onFocusCam,
   onClose,
 }) {
   const isZh = lang === 'zh';
   const [countyId, setCountyId] = useState(initialCountyId);
+  const [tab, setTab] = useState('forecast');
+  useEffect(() => {
+    if (initialCountyId) setCountyId(initialCountyId);
+  }, [initialCountyId]);
+  const cams = poiPacks?.civic?.weather_cams || [];
 
   const county = COUNTY_BY_ID[countyId] || COUNTIES[0];
   const live = liveData?.countyLiveMap?.[county.id] || {};
@@ -69,6 +76,78 @@ export default function WeatherForecastDrawer({
       </div>
 
       <div className="inspector-body">
+        <div className="segmented" style={{ marginBottom: 12 }}>
+          <button
+            type="button"
+            className={`seg-btn ${tab === 'forecast' ? 'active' : ''}`}
+            onClick={() => setTab('forecast')}
+          >
+            <CloudSun size={14} /> {isZh ? '預報與雷達' : 'Forecast & Radar'}
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${tab === 'cams' ? 'active' : ''}`}
+            onClick={() => setTab('cams')}
+          >
+            <Camera size={14} /> {isZh ? `全台即時影像 (${cams.length})` : `Webcams (${cams.length})`}
+          </button>
+        </div>
+
+        {tab === 'cams' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="stat-card" style={{ padding: '10px 12px', fontSize: 12, color: 'var(--text-secondary)' }}>
+              {isZh
+                ? '氣象署與國家公園全島精選即時觀測影像，點擊可飛往該觀測點或開啟即時串流。'
+                : 'Selected island-wide weather & scenic webcams. Tap to focus or open live stream.'}
+            </div>
+            {cams.length === 0 ? (
+              <div className="stat-card" style={{ padding: 14, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
+                {isZh ? '正在載入全台天氣即時影像資料...' : 'Loading weather webcams...'}
+              </div>
+            ) : (
+              cams.map((cam) => {
+                const cObj = COUNTY_BY_ID[cam.countyId];
+                return (
+                  <div key={cam.id} className="child-row" style={{ cursor: 'default', gap: 10 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span className="pill-btn" style={{ padding: '1px 7px', fontSize: 10 }}>
+                          {cObj ? (isZh ? cObj.name_zh : cObj.name_en) : cam.countyId}
+                        </span>
+                        <strong style={{ fontSize: 13 }}>{isZh ? cam.zh : cam.en}</strong>
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }} className="num">
+                        {cam.cat || 'Weather Cam'} · {cam.lat?.toFixed(3)}, {cam.lng?.toFixed(3)}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="pill-btn"
+                        style={{ padding: '4px 8px', fontSize: 11 }}
+                        onClick={() => onFocusCam?.(cam)}
+                      >
+                        <MapPin size={12} /> {isZh ? '定位' : 'Focus'}
+                      </button>
+                      {cam.url && (
+                        <a
+                          href={cam.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="pill-btn"
+                          style={{ padding: '4px 8px', fontSize: 11, textDecoration: 'none' }}
+                        >
+                          <ExternalLink size={12} /> {isZh ? '影像' : 'Live'}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        ) : (
+          <>
         {/* Active CWA Warnings */}
         {warnings.length > 0 && (
           <div className="stat-card" style={{ marginBottom: 10, borderColor: '#fca5a5', background: '#fef2f2' }}>
@@ -161,6 +240,8 @@ export default function WeatherForecastDrawer({
             </div>
           ))}
         </div>
+          </>
+        )}
       </div>
     </aside>
   );

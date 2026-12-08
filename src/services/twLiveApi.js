@@ -81,7 +81,7 @@ export function mergeEarthquakes(cwaEq = [], usgsEq = []) {
   return merged;
 }
 
-export function searchLocalTaiwanCatalog(query) {
+export function searchLocalTaiwanCatalog(query, extra = {}) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return [];
   const results = [];
@@ -96,35 +96,52 @@ export function searchLocalTaiwanCatalog(query) {
       results.push({ type: 'hub', id: h.id, zh: h.name_zh, en: h.name_en, lat: h.center[0], lng: h.center[1], data: h });
     }
   });
-  RAIL_STATION_LIST.forEach((s) => {
-    if (`${s.name_zh} ${s.name_en} ${s.code}`.toLowerCase().includes(q)) {
-      results.push({ type: 'rail', id: s.code, zh: s.name_zh, en: s.name_en, lat: s.lat, lng: s.lng, data: s });
+
+  const seenRail = new Set();
+  const pushRail = (s) => {
+    const key = s.code || s.name_zh;
+    if (seenRail.has(key)) return;
+    if (`${s.name_zh || ''} ${s.name_en || ''} ${s.code || ''} ${s.ref || ''}`.toLowerCase().includes(q)) {
+      seenRail.add(key);
+      results.push({ type: 'rail', id: s.code, zh: s.name_zh, en: s.name_en || s.name_zh, lat: s.lat, lng: s.lng, data: s });
     }
-  });
+  };
+  RAIL_STATION_LIST.forEach(pushRail);
+  (extra.railStations || []).forEach(pushRail);
+
   TW_HIGHWAYS.forEach((h) => {
     if (`${h.zh} ${h.en} ${h.routeNum}`.toLowerCase().includes(q)) {
       results.push({ type: 'highway', id: h.id, zh: h.zh, en: h.en, lat: h.lat, lng: h.lng, data: h });
     }
   });
 
+  const packs = extra.poiPacks || {};
   const poiPools = [
     ['reservoirs', TW_RESERVOIRS],
-    ['hospitals', TW_HOSPITALS],
+    ['hospitals', [...TW_HOSPITALS, ...(packs.medical?.hospitals || [])]],
     ['airports', TW_AIRPORTS],
     ['ports', TW_PORTS],
-    ['peaks', TW_BAIYUE_PEAKS],
+    ['peaks', [...TW_BAIYUE_PEAKS, ...(packs.fitness?.peaks || [])]],
     ['night_markets', TW_NIGHT_MARKETS],
-    ['attractions', TW_ATTRACTIONS],
+    ['attractions', [...TW_ATTRACTIONS, ...(packs.places?.attractions || [])]],
+    ['schools', packs.schools?.schools || []],
+    ['malls', packs.places?.malls || []],
+    ['events', extra.events || []],
   ];
+  const seenPoi = new Set();
   poiPools.forEach(([layer, list]) => {
-    list.forEach((p) => {
-      if (`${p.zh} ${p.en}`.toLowerCase().includes(q)) {
-        results.push({ type: 'poi', layer, id: p.id, zh: p.zh, en: p.en, lat: p.lat, lng: p.lng, data: p });
+    (list || []).forEach((p) => {
+      if (!p?.zh) return;
+      const key = `${layer}-${p.zh}-${Math.round((p.lat || 0) * 500)}`;
+      if (seenPoi.has(key)) return;
+      if (`${p.zh} ${p.en || ''} ${p.venueZh || ''}`.toLowerCase().includes(q)) {
+        seenPoi.add(key);
+        results.push({ type: 'poi', layer, id: p.id || key, zh: p.zh, en: p.en || p.zh, lat: p.lat, lng: p.lng, data: p });
       }
     });
   });
 
-  return results.slice(0, 18);
+  return results.slice(0, 24);
 }
 
 export async function geocodeTaiwanQuery(query) {

@@ -1,5 +1,17 @@
 import { useMemo } from 'react';
-import { ExternalLink, MapPin, Navigation, TrainFront, X } from 'lucide-react';
+import {
+  Calendar,
+  Camera,
+  CloudSun,
+  ExternalLink,
+  GraduationCap,
+  MapPin,
+  Navigation,
+  Route,
+  Ship,
+  TrainFront,
+  X,
+} from 'lucide-react';
 import { COUNTY_BY_ID } from '../data/twData';
 import { RAIL_STATION_LIST } from '../data/twRailData';
 import { computeEtcToll } from '../data/twHighwaysData';
@@ -29,11 +41,48 @@ const LAYER_META = {
   universities: { zh: '頂尖大學與科學園區', en: 'University / Science Park', color: '#7c3aed' },
   energy_hubs: { zh: '國道服務區 / EV 超充', en: 'Freeway Service & EV Hub', color: '#ea580c' },
   urban_hubs: { zh: '都會生活圈核心', en: 'Urban Hub', color: '#c2410c' },
+  thsr: { zh: '台灣高鐵車站', en: 'THSR Station', color: '#ea580c' },
+  tra: { zh: '台鐵車站', en: 'TRA Station', color: '#1e3a8a' },
+  mrt: { zh: '都會捷運車站', en: 'Metro Station', color: '#0070bd' },
+  lrt: { zh: '輕軌車站', en: 'Light Rail Station', color: '#65a30d' },
+  live_vehicles: { zh: '即時動態列車與渡輪', en: 'Live Moving Vehicle', color: '#0f172a' },
+  traffic_cctv: { zh: '國道/風景即時影像 (CCTV)', en: 'Live Traffic / Scenic Cam', color: '#334155' },
+  petrol_stations: { zh: '全台加油站', en: 'Petrol Station', color: '#f97316' },
+  ev_chargers: { zh: '電動車充換電站', en: 'EV Charger / Swap', color: '#10b981' },
+  bus_terminals: { zh: '客運與公車轉運站', en: 'Bus / Coach Terminal', color: '#2563eb' },
+  ferries: { zh: '離島／港灣渡輪航線', en: 'Ferry Route', color: '#0891b2' },
+  events: { zh: '大型盛事與地方祭典', en: 'Major Event / Festival', color: '#db2777' },
+  malls: { zh: '百貨與大型購物商場', en: 'Shopping Mall', color: '#db2777' },
+  gov_orgs: { zh: '政府機關 / 警消單位', en: 'Government & Emergency', color: '#475569' },
+  commercial: { zh: '企業商辦與大型超市', en: 'Commercial & Retail', color: '#1d4ed8' },
+  restaurants: { zh: '餐廳與在地美食', en: 'Restaurant & Dining', color: '#ea580c' },
+  religious: { zh: '宮廟宇與宗教建築', en: 'Temple / Church', color: '#b45309' },
+  welfare: { zh: '社區關懷與社福據點', en: 'Welfare & Community', color: '#0d9488' },
+  trails: { zh: '慢跑 / 自行車 / 登山步道', en: 'Run / Bike / Hike Trail', color: '#ea580c' },
+  camping_bbq: { zh: '露營區與郊野野餐區', en: 'Camping & Picnic', color: '#15803d' },
+  sports_facilities: { zh: '運動場館與游泳池', en: 'Sports Facility', color: '#0284c7' },
+  fitness_gyms: { zh: '室內健身運動中心', en: 'Fitness Gym', color: '#7c3aed' },
+  toilets: { zh: '公園步道公共廁所', en: 'Public Toilet', color: '#0d9488' },
+  supply_stations: { zh: '24h 便利商店補給站', en: '24h Convenience Supply', color: '#d97706' },
+  drinking_water: { zh: '公共飲水補給台', en: 'Drinking Water Tap', color: '#0ea5e9' },
+  schools: { zh: '台灣各級學校校區', en: 'Taiwan School Campus', color: '#7c3aed' },
+  clinics: { zh: '西醫 / 中醫 / 牙醫診所', en: 'Clinic', color: '#e11d48' },
+  pharmacies: { zh: '健保特約藥局', en: 'Pharmacy', color: '#059669' },
+  aed: { zh: '公共場所 AED 急救站', en: 'Public AED', color: '#dc2626' },
+  radar: { zh: '降雨雷達回波', en: 'Rainfall Radar', color: '#0284c7' },
+  weather_cams: { zh: '氣象與高山風景即時影像', en: 'Weather / Scenic Cam', color: '#0369a1' },
+  banks: { zh: '銀行與金融服務據點', en: 'Bank & Finance', color: '#1e40af' },
+  libraries: { zh: '公共圖書館', en: 'Public Library', color: '#6d28d9' },
+  markets: { zh: '傳統菜市場 / 早市', en: 'Traditional Market', color: '#d97706' },
+  post_offices: { zh: '中華郵政服務據點', en: 'Post Office', color: '#15803d' },
+  recycling: { zh: '環保資源回收站', en: 'Recycling Station', color: '#059669' },
 };
 
 export default function PoiDetailDrawer({
   lang,
   poi,
+  railTracks,
+  cityLive,
   onSelectRailStation,
   onPlanJourneyTo,
   onClose,
@@ -42,13 +91,15 @@ export default function PoiDetailDrawer({
 
   const nearestRail = useMemo(() => {
     if (!poi || !Number.isFinite(poi.lat) || !Number.isFinite(poi.lng)) return [];
-    return RAIL_STATION_LIST.map((s) => ({
-      ...s,
-      distKm: haversineKm([poi.lat, poi.lng], [s.lat, s.lng]),
-    }))
+    const pool = railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST;
+    return pool
+      .map((s) => ({
+        ...s,
+        distKm: haversineKm([poi.lat, poi.lng], [s.lat, s.lng]),
+      }))
       .sort((a, b) => a.distKm - b.distKm)
       .slice(0, 3);
-  }, [poi]);
+  }, [poi, railTracks]);
 
   if (!poi) return null;
   const meta = LAYER_META[poi.layer] || { zh: '地理資訊點', en: 'Map Feature', color: '#0b5cab' };
@@ -216,6 +267,115 @@ export default function PoiDetailDrawer({
           </div>
         )}
 
+        {(poi.layer === 'traffic_cctv' || poi.layer === 'weather_cams') && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div className="stat-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Camera size={13} color={meta.color} />
+              <span>{isZh ? '即時攝影機與串流資訊' : 'Live Camera Stream'}</span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+              {[poi.route, poi.cat, COUNTY_BY_ID[poi.countyId]?.[isZh ? 'name_zh' : 'name_en']].filter(Boolean).join(' · ') || 'TW Live Monitor'}
+            </div>
+            {poi.url && (
+              <a
+                href={poi.url}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-sm btn-primary"
+                style={{ marginTop: 8, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <ExternalLink size={12} /> {isZh ? '開啟即時影像串流' : 'Open Live Feed'}
+              </a>
+            )}
+          </div>
+        )}
+
+        {poi.layer === 'events' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div className="stat-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Calendar size={13} color="#db2777" />
+              <span>{isZh ? '活動檔期與人潮評估' : 'Event Schedule & Crowd'}</span>
+            </div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>
+              {poi.dateRange || '—'} · {poi.venueZh || ''}
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+              {isZh ? `預期人潮：${poi.crowdLevel === 'high' ? '高人潮建議多利用大眾運輸' : '一般人潮'}` : `Crowd level: ${poi.crowdLevel || 'normal'}`}
+              {poi.cat ? ` · ${poi.cat}` : ''}
+            </div>
+          </div>
+        )}
+
+        {poi.layer === 'schools' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div className="stat-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <GraduationCap size={13} color="#7c3aed" />
+              <span>{isZh ? '學校層級與主管機關' : 'School Level & Campus Info'}</span>
+            </div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>
+              {poi.level === 'university' ? (isZh ? '大專院校 / 大學' : 'University / College')
+                : poi.level === 'high' ? (isZh ? '高級中等學校 / 高職' : 'Senior High School')
+                : poi.level === 'junior' ? (isZh ? '國民中學' : 'Junior High School')
+                : poi.level === 'primary' ? (isZh ? '國民小學' : 'Primary School')
+                : poi.level || 'School'}
+              {poi.brand ? ` · ${poi.brand}` : ''}
+            </div>
+            {poi.address && <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>{poi.address}</div>}
+            {poi.phone && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }} className="num">☎ {poi.phone}</div>}
+          </div>
+        )}
+
+        {poi.layer === 'trails' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div className="stat-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Route size={13} color="#ea580c" />
+              <span>{isZh ? '運動步道規格參數' : 'Trail Metrics'}</span>
+            </div>
+            <div className="stat-grid" style={{ marginTop: 6 }}>
+              <div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{isZh ? '全長' : 'Distance'}</div>
+                <div style={{ fontSize: 13.5, fontWeight: 800 }} className="num">{poi.distKm} km</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{isZh ? '爬升' : 'Elev Gain'}</div>
+                <div style={{ fontSize: 13.5, fontWeight: 800 }} className="num">+{poi.elevGainM} m</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+              {[poi.difficulty, poi.surfaceZh].filter(Boolean).join(' · ')}
+            </div>
+          </div>
+        )}
+
+        {poi.layer === 'ferries' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div className="stat-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Ship size={13} color="#0891b2" />
+              <span>{isZh ? '渡輪船班與航程' : 'Ferry Route Details'}</span>
+            </div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>
+              {poi.operatorZh || ''}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }} className="num">
+              NT${poi.fareNt ?? '—'} · {isZh ? `航程約 ${poi.durationMin ?? '—'} 分鐘` : `~${poi.durationMin ?? '—'} min`} ({poi.distKm ?? '—'} km)
+            </div>
+          </div>
+        )}
+
+        {poi.countyId && cityLive?.countyForecasts?.[COUNTY_BY_ID[poi.countyId]?.countyCode]?.title && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div className="stat-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <CloudSun size={13} color="#0b5cab" />
+              <span>
+                {COUNTY_BY_ID[poi.countyId]?.[isZh ? 'name_zh' : 'name_en']} {isZh ? '今日預報' : 'Local Forecast'}
+              </span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+              {cityLive.countyForecasts[COUNTY_BY_ID[poi.countyId].countyCode].title}
+            </div>
+          </div>
+        )}
+
         {/* Nearest Rail Stations */}
         {nearestRail.length > 0 && (
           <div>
@@ -228,7 +388,7 @@ export default function PoiDetailDrawer({
                 <div
                   key={st.code}
                   className="child-row"
-                  onClick={() => onSelectRailStation?.(st.code)}
+                  onClick={() => onSelectRailStation?.(st)}
                   style={{ cursor: 'pointer', justifyContent: 'space-between' }}
                 >
                   <span style={{ fontWeight: 700, fontSize: 12.5 }}>{isZh ? st.name_zh : st.name_en}</span>
