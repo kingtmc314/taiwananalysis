@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.2.0';
+export const APP_VERSION = 'v2.3.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.3.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.3.0 — 全台 22 縣市與國道客運公車路線圖、時刻表與即時動態',
+    title_en: 'TW InfoMap Pro v2.3.0 — All-Taiwan Bus Routes, Timetables & Road-Following Route Maps',
+    highlights_zh: [
+      '收錄全台灣 22 縣市市區公車、幹線公車、台灣好行暨國道／公路客運超過 2,600 條完整公車路線，依 11 個區域包延遲按需載入，維持潔淨模式零負擔啟動。',
+      '雙北（台北市／新北市）串接官方公運處開放資料提供官方固定時刻表、分時段班距及即時到站／車輛 GPS 動態；其餘各縣市與客運路線依循真實 OSM 道路曲線繪製去／返程路線圖、有序停靠站點、高鐵／台鐵／捷運轉乘提示與時刻表推估。',
+      '全新 BusRoutesDrawer 支援縣市與車種快速篩選、雙向切換、點站定位彈窗與平日／假日時刻表檢視，並整合至 TopBar、左側搜尋及 RouteSearchDrawer。',
+    ],
+    highlights_en: [
+      'Added 2,600+ bus routes across all 22 Taiwan counties/cities, trunk lines, Taiwan Tourist Shuttles, and highway/intercity coaches using 11 lazy-loaded regional packs.',
+      'Integrated official Taipei & New Taipei open data for official fixed departures, headway bands, and live GPS/ETA feeds, alongside OSM road-following geometries, ordered stops, rail transfer hints, and weekday/holiday schedules nationwide.',
+      'Launched BusRoutesDrawer with directional Go/Return switching, clickable stop map popups, and integration in TopBar, universal sidebar search, and RouteSearchDrawer.',
+    ],
+  },
   {
     version: 'v2.2.0',
     date: '2026-12-08',

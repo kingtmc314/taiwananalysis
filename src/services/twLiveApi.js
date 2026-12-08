@@ -115,6 +115,31 @@ export function searchLocalTaiwanCatalog(query, extra = {}) {
     }
   });
 
+  if (Array.isArray(extra.busRoutes) && extra.busRoutes.length) {
+    const matchedBuses = [];
+    for (let i = 0; i < extra.busRoutes.length; i++) {
+      const r = extra.busRoutes[i];
+      const refL = String(r.ref || '').toLowerCase();
+      if (`${r.ref} ${r.zh} ${r.en || ''} ${r.o || ''} ${r.d || ''} ${r.op || ''}`.toLowerCase().includes(q)) {
+        const rank = refL === q ? 0 : refL.startsWith(q) ? 1 : 2;
+        matchedBuses.push({ rank, r });
+      }
+    }
+    matchedBuses
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, 8)
+      .forEach(({ r }) => {
+        results.push({
+          type: 'bus',
+          id: r.id,
+          zh: r.zh,
+          en: r.en || r.ref,
+          sub: `${r.op} · ${r.sc}站`,
+          data: r,
+        });
+      });
+  }
+
   const packs = extra.poiPacks || {};
   const poiPools = [
     ['reservoirs', TW_RESERVOIRS],

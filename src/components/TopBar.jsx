@@ -47,6 +47,8 @@ export default function TopBar({
   onOpenAirportDrawer,
   onOpenHighwaysDrawer,
   onOpenEtcDrawer,
+  onOpenBusDrawer,
+  busIndex,
   onOpenPortsDrawer,
   onOpenRunningDrawer,
   onOpenEventsDrawer,
@@ -129,6 +131,7 @@ export default function TopBar({
     (flightsData?.summary?.totalArrivals || 0) + (flightsData?.summary?.totalDepartures || 0);
   const eventsCount = eventsData?.events?.length || eventsData?.count || 28;
   const ferryCount = ferryRoutesData?.routes?.length || ferryRoutesData?.count || 13;
+  const busRouteCount = busIndex?.totalRoutes || 2667;
 
   // Live highway incidents/congested count
   const hwAlerts = TW_HIGHWAYS.filter((h) => {
@@ -136,7 +139,7 @@ export default function TopBar({
     return ev.flowKey === 'incident' || ev.flowKey === 'congested';
   }).length;
 
-  const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways', 'ports', 'running'].includes(activeDrawer);
+  const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways', 'bus', 'ports', 'running'].includes(activeDrawer);
   const monitorDrawerActive = ['alerts', 'weather', 'events', 'medical'].includes(activeDrawer);
 
   const hasSevereBanner =
@@ -165,8 +168,8 @@ export default function TopBar({
             </h1>
             <div className="brand-subtitle">
               {isZh
-                ? '22縣市 · 512車站 · 54國道/ETC · 57圖層即時監察'
-                : '22 Counties · 512 Rail Stns · 54 Hwys/ETC · 57 Layers'}
+                ? '22縣市 · 512車站 · 2,600+公車 · 54國道/ETC'
+                : '22 Counties · 512 Rail · 2.6k+ Buses · 54 Hwys'}
             </div>
           </div>
         </div>
@@ -200,10 +203,18 @@ export default function TopBar({
               <div className="nav-dropdown-menu" role="menu">
                 <button
                   type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'bus' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenBusDrawer)}
+                >
+                  <span>🚌 {isZh ? '全台公車路線、時刻表與路線圖' : 'All-Taiwan Bus Routes & Schedules'}</span>
+                  <span className="nav-dropdown-badge num">{busRouteCount.toLocaleString()}</span>
+                </button>
+                <button
+                  type="button"
                   className={`nav-dropdown-item ${activeDrawer === 'route' ? 'active' : ''}`}
                   onClick={() => runNavAction(onOpenRouteSearch)}
                 >
-                  <span>🔍 {isZh ? '搜尋 512車站 / 23軌道線 / 國道' : 'Search 512 Stations & Hwys'}</span>
+                  <span>🔍 {isZh ? '搜尋車站 / 公車 / 國道走廊' : 'Search Rail, Bus & Hwys'}</span>
                 </button>
                 <button
                   type="button"
@@ -523,6 +534,17 @@ export default function TopBar({
           <span className="kpi-value num" style={{ color: hwAlerts > 0 ? '#ea580c' : '#0b5cab' }}>
             54{hwAlerts > 0 ? ` (${hwAlerts}擠)` : ''}
           </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(onOpenBusDrawer)}
+          title={isZh ? '開啟全台 22 縣市公車路線圖、時刻表與動態' : 'Open All-Taiwan Bus Routes & Schedules'}
+          style={activeDrawer === 'bus' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
+        >
+          <span className="kpi-label">{isZh ? '🚌 全台公車' : '🚌 Buses'}</span>
+          <span className="kpi-value num" style={{ color: '#0284c7' }}>{busRouteCount.toLocaleString()}</span>
         </button>
 
         <button

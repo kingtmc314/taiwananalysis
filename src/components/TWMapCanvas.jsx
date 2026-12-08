@@ -43,7 +43,9 @@ import {
   RAIL_WALK_INTERCHANGES,
   estimateLiveRailDepartures,
 } from '../data/twRailData';
+import { computeBusScheduleView, formatEtaSec } from '../services/twBusApi';
 import { wmoCodeLabel } from '../services/realtimeApi';
+import { decodePolylinePoints } from '../utils/busPolyline';
 import { buildVectorPinHtml, renderSvgGlyph } from '../utils/mapPinIcons';
 import {
   formatMetricValue,
@@ -165,6 +167,15 @@ export default function TWMapCanvas({
   userLocation,
   activeJourneyOverlay,
   highlightedLineCode,
+  activeBusRoute,
+  activeBusDir = 0,
+  activeBusLiveData,
+  focusedBusStopIdx,
+  busFitTick = 0,
+  onChangeBusDir,
+  onOpenBusDrawer,
+  onClearBusRoute,
+  onSelectBusStop,
   onSelectLine,
   onSelectCounty,
   onSelectRailStation,
@@ -217,6 +228,7 @@ export default function TWMapCanvas({
     onExpandRailStation,
     onSelectPoi,
     onExpandPoi,
+    onSelectBusStop,
   };
   const railLiveRef = useRef({});
   railLiveRef.current = { railSchedule, traLiveBoard, metroLiveBoards };
@@ -264,10 +276,13 @@ export default function TWMapCanvas({
     map.createPane('trailPane').style.zIndex = 425;
     map.createPane('ferryPane').style.zIndex = 430;
     map.createPane('railTrackPane').style.zIndex = 440;
+    map.createPane('busRoutePane').style.zIndex = 450;
     map.createPane('journeyPane').style.zIndex = 455;
     map.createPane('railStationPane').style.zIndex = 480;
+    map.createPane('busStopPane').style.zIndex = 490;
     map.createPane('poiDotPane').style.zIndex = 495;
     map.createPane('vehiclePane').style.zIndex = 515;
+    map.createPane('busLivePane').style.zIndex = 520;
     map.createPane('poiBadgePane').style.zIndex = 535;
     map.createPane('alertPane').style.zIndex = 560;
 
@@ -284,6 +299,7 @@ export default function TWMapCanvas({
       'ferries',
       'railTracks',
       'railStations',
+      'busRoute',
       'liveVehicles',
       'earthquakes',
       'ncdrAlerts',
@@ -1806,6 +1822,183 @@ export default function TWMapCanvas({
     }
   }, [activeJourneyOverlay, userLocation, isZh]);
 
+  // 15. Active Taiwan Bus Route Map, Ordered Stops & Live Buses
+  useEffect(() => {
+    const grp = layerRefs.current.busRoute;
+    const map = mapRef.current;
+    if (!grp || !map) return;
+    grp.clearLayers();
+    if (!activeBusRoute) return;
+
+    const hasBack = Boolean(activeBusRoute.back?.s?.length || activeBusRoute.back?.sh?.length);
+    const effDir = activeBusDir === 1 && hasBack ? 1 : 0;
+    const activeObj = effDir === 1 ? activeBusRoute.back : activeBusRoute.go;
+    const inactiveObj = effDir === 1 ? activeBusRoute.go : activeBusRoute.back;
+    const strokeColor =
+      activeBusRoute.cat === 'intercity'
+        ? '#7c3aed'
+        : effDir === 1
+          ? '#ea580c'
+          : activeBusRoute.col || '#0284c7';
+
+    // Draw inactive direction as subtle dashed reference geometry
+    if (inactiveObj?.sh?.length) {
+      inactiveObj.sh.forEach((enc) => {
+        const pts = decodePolylinePoints(enc);
+        if (pts.length >= 2) {
+          L.polyline(pts, {
+            pane: 'busRoutePane',
+            interactive: false,
+            color: '#94a3b8',
+            weight: 3,
+            opacity: 0.45,
+            dashArray: '6, 6',
+          }).addTo(grp);
+        }
+      });
+    }
+
+    // Draw active direction road-following polyline with white casing
+    const shapes = activeObj?.sh || [];
+    shapes.forEach((enc) => {
+      const pts = decodePolylinePoints(enc);
+      if (pts.length >= 2) {
+        L.polyline(pts, {
+          pane: 'busRoutePane',
+          interactive: false,
+          smoothFactor: 0.2,
+          color: '#ffffff',
+          weight: 8.5,
+          opacity: 0.94,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(grp);
+        L.polyline(pts, {
+          pane: 'busRoutePane',
+          interactive: false,
+          smoothFactor: 0.25,
+          color: strokeColor,
+          weight: 4.5,
+          opacity: 0.97,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(grp);
+      }
+    });
+
+    const stops = activeObj?.s || [];
+    const schedInfo = computeBusScheduleView(activeBusRoute, effDir);
+    stops.forEach((st, idx) => {
+      const name = st[0];
+      const lat = st[1];
+      const lng = st[2];
+      const stopId = st[3] != null ? String(st[3]) : null;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+      const isFirst = idx === 0;
+      const isLast = idx === stops.length - 1;
+      const isFocused = focusedBusStopIdx === idx;
+      const liveEst = stopId && activeBusLiveData?.estByStopId?.[stopId];
+      const sec = liveEst ? liveEst.sec : schedInfo.estimatedStopSec[idx];
+      const eta = formatEtaSec(sec, isZh);
+
+      const popupHtml = `<div class="tw-popup-no-detail" style="min-width:205px;font-family:Inter,'Noto Sans TC',sans-serif;">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+          <span style="background:${strokeColor};color:#fff;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:800;">${escapeHtml(activeBusRoute.ref)}</span>
+          <span style="font-size:11px;font-weight:700;color:#64748b;">#${idx + 1} / ${stops.length} · ${effDir === 1 ? '返程' : '去程'}</span>
+        </div>
+        <div style="font-size:13.5px;font-weight:800;color:#0f172a;">${escapeHtml(name)}</div>
+        <div style="font-size:11.5px;margin-top:4px;color:${liveEst ? '#047857' : '#334155'};font-weight:700;">
+          ${liveEst ? '📡 即時預估到站：' : '🕒 時刻表推估：'}${escapeHtml(eta.text)}
+        </div>
+        <div style="font-size:10.5px;color:#64748b;margin-top:2px;">首末班 ${escapeHtml(schedInfo.firstBus)} – ${escapeHtml(schedInfo.lastBus)}</div>
+      </div>`;
+
+      let marker;
+      if (isFirst || isLast) {
+        const badgeBg = isFirst ? '#16a34a' : '#dc2626';
+        const tagText = isFirst ? (isZh ? `起 · ${name}` : name) : (isZh ? `訖 · ${name}` : name);
+        const shortTag = tagText.length > 10 ? `${tagText.slice(0, 9)}…` : tagText;
+        marker = L.marker([lat, lng], {
+          pane: 'busStopPane',
+          icon: L.divIcon({
+            className: '',
+            iconSize: [90, 24],
+            iconAnchor: [45, 12],
+            html: buildVectorPinHtml({ type: 'bus', bg: badgeBg, label: escapeHtml(shortTag) }),
+          }),
+        }).addTo(grp);
+      } else {
+        marker = L.circleMarker([lat, lng], {
+          pane: 'busStopPane',
+          radius: isFocused ? 8.5 : 5.5,
+          color: isFocused ? '#facc15' : '#ffffff',
+          weight: isFocused ? 3 : 2,
+          fillColor: isFocused ? '#0f172a' : strokeColor,
+          fillOpacity: 0.96,
+        }).addTo(grp);
+      }
+      marker.bindPopup(popupHtml);
+      marker.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        callbacksRef.current.onSelectBusStop?.(idx);
+      });
+      if (isFocused) {
+        marker.openPopup();
+      }
+    });
+
+    // Plot real GPS vehicles (Taipei/NTPC) or schedule-synchronized active vehicle pins
+    const realBuses = (activeBusLiveData?.buses || []).filter(
+      (b) => b.goBack === effDir || b.goBack === 2
+    );
+    const busList = realBuses.length ? realBuses : schedInfo.estimatedBuses;
+    busList.forEach((b) => {
+      if (!Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return;
+      const icon = L.divIcon({
+        className: '',
+        iconSize: [86, 24],
+        iconAnchor: [43, 12],
+        html: buildVectorPinHtml({
+          type: 'bus',
+          bg: b.isRealLive ? '#15803d' : '#0b5cab',
+          pulse: Boolean(b.isRealLive),
+          label: escapeHtml(String(b.plate || 'BUS')),
+        }),
+      });
+      const bm = L.marker([b.lat, b.lng], { icon, pane: 'busLivePane' }).addTo(grp);
+      bm.bindPopup(
+        `<div class="tw-popup-no-detail" style="min-width:190px;">
+          <div style="font-size:11px;font-weight:800;color:${b.isRealLive ? '#15803d' : '#0b5cab'};">
+            ${b.isRealLive ? '📡 公車即時 GPS 動態' : '🕒 依時刻表推估車次'}
+          </div>
+          <div style="font-size:13.5px;font-weight:800;margin:2px 0;">${escapeHtml(activeBusRoute.ref)} · ${escapeHtml(b.plate)}</div>
+          <div style="font-size:11px;color:#475569;">${b.stopName ? `目前位置：${escapeHtml(b.stopName)}` : b.speed > 0 ? `車速約 ${Math.round(b.speed)} km/h` : '行駛執勤中'}</div>
+        </div>`
+      );
+      bm.on('click', (e) => L.DomEvent.stopPropagation(e));
+    });
+  }, [activeBusRoute, activeBusDir, activeBusLiveData, focusedBusStopIdx, isZh]);
+
+  // Fit bounds when a bus route or its direction is switched
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !activeBusRoute) return;
+    const hasBack = Boolean(activeBusRoute.back?.s?.length || activeBusRoute.back?.sh?.length);
+    const effDir = activeBusDir === 1 && hasBack ? 1 : 0;
+    const activeObj = effDir === 1 ? activeBusRoute.back : activeBusRoute.go;
+    const pts = [];
+    (activeObj?.sh || []).forEach((enc) => {
+      decodePolylinePoints(enc).forEach((p) => pts.push(p));
+    });
+    if (pts.length < 2) {
+      (activeObj?.s || []).forEach((st) => pts.push([st[1], st[2]]));
+    }
+    if (pts.length >= 2) {
+      map.fitBounds(L.latLngBounds(pts), { padding: [52, 52], maxZoom: 15 });
+    }
+  }, [activeBusRoute?.id, activeBusDir, busFitTick, activeBusRoute]);
+
   const measureKm = useMemo(() => {
     let total = 0;
     for (let i = 1; i < measurePts.length; i++) {
@@ -1893,8 +2086,8 @@ export default function TWMapCanvas({
         </button>
       </div>
 
-      {/* Stacked Sleek On-Map Rail Selector, Highway Bar & ETC Gantry Strip */}
-      {(anyRailVisible || overlays.highways || overlays.etc_gantries) && (
+      {/* Stacked Sleek On-Map Rail Selector, Highway Bar, ETC Strip & Active Bus HUD */}
+      {(anyRailVisible || overlays.highways || overlays.etc_gantries || activeBusRoute) && (
         <div className="map-selector-stack">
           {anyRailVisible && (
             <>
@@ -2071,6 +2264,53 @@ export default function TWMapCanvas({
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {activeBusRoute && (
+            <div className="trunk-selector-bar">
+              <span
+                className="bus-route-badge"
+                style={{ background: activeBusRoute.col || '#0284c7', fontSize: 10.5, padding: '1px 7px' }}
+              >
+                🚌 {activeBusRoute.ref}
+              </span>
+              <span style={{ fontSize: 11, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                {activeBusRoute.o} ⇄ {activeBusRoute.d}
+              </span>
+              <button
+                type="button"
+                className={`trunk-shield-btn ${activeBusDir === 0 ? 'all-active' : ''}`}
+                onClick={() => onChangeBusDir?.(0)}
+              >
+                {isZh ? '去程' : 'Go'}
+              </button>
+              {(activeBusRoute.back?.s?.length || activeBusRoute.back?.sh?.length) && (
+                <button
+                  type="button"
+                  className={`trunk-shield-btn ${activeBusDir === 1 ? 'all-active' : ''}`}
+                  onClick={() => onChangeBusDir?.(1)}
+                >
+                  {isZh ? '返程' : 'Ret'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="trunk-shield-btn"
+                onClick={onOpenBusDrawer}
+                style={{ color: '#0b5cab', borderColor: '#93c5fd', background: '#eff6ff' }}
+              >
+                {isZh ? '時刻表' : 'Sched'}
+              </button>
+              <button
+                type="button"
+                className="trunk-shield-btn"
+                onClick={onClearBusRoute}
+                style={{ color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2' }}
+                title={isZh ? '清除公車路線圖' : 'Clear bus route'}
+              >
+                ✕
+              </button>
             </div>
           )}
         </div>

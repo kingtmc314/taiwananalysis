@@ -266,6 +266,93 @@ def main():
             errors.append(f"Invalid ETC gantry entry: {bad_g}")
         print(f"[ETC] Verified {len(gantries)} official ETC gantries ({etc_obj.get('counts')})")
 
+    # 5. Verify all-Taiwan Bus Index & 11 Regional Packs
+    def _decode_poly(enc):
+        pts = []
+        idx, lat, lng, n = 0, 0, 0, len(enc)
+        while idx < n:
+            for is_lng in (False, True):
+                shift, res = 0, 0
+                while idx < n:
+                    b = ord(enc[idx]) - 63
+                    idx += 1
+                    res |= (b & 0x1F) << shift
+                    shift += 5
+                    if b < 0x20:
+                        break
+                delta = ~(res >> 1) if (res & 1) else (res >> 1)
+                if is_lng:
+                    lng += delta
+                else:
+                    lat += delta
+            pts.append((lat * 1e-5, lng * 1e-5))
+        return pts
+
+    bus_idx_path = os.path.join(DATA_DIR, "tw-bus-index.json")
+    bus_dir = os.path.join(DATA_DIR, "bus")
+    if not os.path.exists(bus_idx_path):
+        errors.append("Missing tw-bus-index.json")
+    else:
+        bidx = json.load(open(bus_idx_path, "r", encoding="utf-8"))
+        b_routes = bidx.get("routes") or []
+        if len(b_routes) < 2000:
+            errors.append(f"tw-bus-index.json has too few routes: {len(b_routes)}")
+        b_counties = {r.get("c") for r in b_routes}
+        missing_bc = (VALID_COUNTIES | {"intercity"}) - b_counties
+        if missing_bc:
+            errors.append(f"Bus index missing counties: {sorted(missing_bc)}")
+
+        pack_map = {}
+        expected_packs = sorted({r.get("p") for r in b_routes if r.get("p")})
+        for pk in expected_packs:
+            ppath = os.path.join(bus_dir, f"{pk}.json")
+            if not os.path.exists(ppath):
+                errors.append(f"Missing bus pack public/data/bus/{pk}.json")
+                continue
+            if os.path.getsize(ppath) > 4 * 1024 * 1024:
+                errors.append(f"Bus pack {pk}.json exceeds 4.0 MB limit ({os.path.getsize(ppath)} bytes)")
+            pobj = json.load(open(ppath, "r", encoding="utf-8"))
+            pack_map[pk] = pobj.get("routes") or {}
+
+        valid_tt = {"official", "headway", "ref"}
+        bad_bus = []
+        bus_stops_total = 0
+        for r in b_routes:
+            rid = r.get("id")
+            pk = r.get("p")
+            if r.get("tt") not in valid_tt:
+                bad_bus.append((rid, "invalid tt"))
+                break
+            det = (pack_map.get(pk) or {}).get(rid)
+            if not det:
+                bad_bus.append((rid, f"missing detail in pack {pk}"))
+                break
+            go = det.get("go") or {}
+            gstops = go.get("s") or []
+            gshapes = go.get("sh") or []
+            if len(gstops) < 2 and len(gshapes) == 0:
+                bad_bus.append((rid, "empty go stops & shapes"))
+                break
+            bus_stops_total += len(gstops)
+            for st in gstops:
+                if not (len(st) >= 3 and in_tw_bounds(st[1], st[2])):
+                    bad_bus.append((rid, f"bad stop coords {st}"))
+                    break
+            for enc in gshapes:
+                dpts = _decode_poly(enc)
+                if len(dpts) < 2 or not in_tw_bounds(dpts[0][0], dpts[0][1]) or not in_tw_bounds(dpts[-1][0], dpts[-1][1]):
+                    bad_bus.append((rid, "bad decoded polyline"))
+                    break
+            if bad_bus:
+                break
+
+        if bad_bus:
+            errors.append(f"Invalid bus route entry: {bad_bus}")
+        print(
+            f"[Bus] Verified {len(b_routes):,} routes across {len(b_counties)} scopes (22 counties + intercity), "
+            f"{bus_stops_total:,} outbound stops, {len(expected_packs)} regional packs"
+        )
+
     if errors:
         print("\nVERIFICATION FAILED:")
         for e in errors:

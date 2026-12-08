@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Bus,
   Calendar,
   ChevronDown,
   ChevronRight,
@@ -232,6 +233,8 @@ const METRIC_GROUPS = [
 export default function LeftControlPanel({
   lang,
   railTracks,
+  busIndex,
+  onEnsureBusIndex,
   poiPacks,
   eventsData,
   regionFilter,
@@ -254,9 +257,11 @@ export default function LeftControlPanel({
   onSelectRegion,
   onSelectCounty,
   onSelectRailStation,
+  onSelectBusRoute,
   onOpenJourneyPlanner,
   onOpenWeatherDrawer,
   onOpenEtcDrawer,
+  onOpenBusDrawer,
   onOpenEventsDrawer,
   onOpenRunningDrawer,
   onOpenMedicalDrawer,
@@ -277,10 +282,11 @@ export default function LeftControlPanel({
     () =>
       searchLocalTaiwanCatalog(query, {
         railStations: railTracks?.stations,
+        busRoutes: busIndex?.routes,
         poiPacks,
         events: eventsData?.events,
       }),
-    [query, railTracks, poiPacks, eventsData]
+    [query, railTracks, busIndex, poiPacks, eventsData]
   );
 
   const filteredSchools = useMemo(() => {
@@ -324,6 +330,8 @@ export default function LeftControlPanel({
       onSelectCounty?.(item.id);
     } else if (item.type === 'rail') {
       onSelectRailStation?.(item.data || item.id);
+    } else if (item.type === 'bus') {
+      onSelectBusRoute?.(item.data);
     } else if (item.type === 'highway') {
       setOverlays((p) => ({ ...p, highways: true }));
       onFocusLocation?.(item.lat, item.lng, 11, 'highways', item.data);
@@ -350,7 +358,7 @@ export default function LeftControlPanel({
         {/* Universal Taiwan Search */}
         <div className="sidebar-section">
           <div className="section-title">
-            <span>{isZh ? '全台灣地標 / 車站 / 國道搜尋' : 'Search Taiwan'}</span>
+            <span>{isZh ? '全台灣地標 / 車站 / 公車搜尋' : 'Search Taiwan'}</span>
             {sidebarOpen && (
               <button
                 type="button"
@@ -368,14 +376,16 @@ export default function LeftControlPanel({
               type="text"
               className="search-input"
               value={query}
+              onFocus={() => onEnsureBusIndex?.()}
               onChange={(e) => {
+                onEnsureBusIndex?.();
                 setQuery(e.target.value);
                 if (!e.target.value.trim()) setGeoResults([]);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleNominatimSearch();
               }}
-              placeholder={isZh ? '搜尋縣市、十分/多良/高鐵、夜市、國道…' : 'Search city, TRA/THSR, peak, highway…'}
+              placeholder={isZh ? '搜尋縣市、十分、307公車、1818客運、國道…' : 'Search city, TRA/THSR, 307 bus, highway…'}
             />
           </div>
           {query.trim().length >= 2 && (
@@ -404,7 +414,9 @@ export default function LeftControlPanel({
                   onClick={() => handlePickResult(r)}
                 >
                   <span style={{ fontWeight: 600 }}>{isZh ? r.zh : r.en}</span>
-                  <span className="search-tag">{r.type === 'rail' ? '車站' : r.type}</span>
+                  <span className="search-tag">
+                    {r.type === 'rail' ? '車站' : r.type === 'bus' ? '公車' : r.type}
+                  </span>
                 </button>
               ))}
               {geoResults.map((g) => (
@@ -531,25 +543,43 @@ export default function LeftControlPanel({
 
           {/* Contextual Hub Drawer Shortcuts (1–2 per Hub, never bloated) */}
           {activeHub === 'transport' && (
-            <div style={{ display: 'flex', gap: 6, marginTop: 9 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 9 }}>
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={onOpenEtcDrawer}
-                style={{ flex: 1, justifyContent: 'center', fontSize: 11, color: '#0b5cab', borderColor: '#bfdbfe', background: '#eff6ff' }}
+                onClick={() => {
+                  onOpenBusDrawer?.();
+                  if (window.innerWidth <= 820) onCloseSidebar?.();
+                }}
+                style={{ width: '100%', justifyContent: 'center', fontSize: 11, color: '#0369a1', borderColor: '#bae6fd', background: '#f0f9ff', fontWeight: 700 }}
               >
-                <Compass size={12} />
-                <span>{isZh ? 'ETC 費率與門架看板' : 'ETC & Highways'}</span>
+                <Bus size={12} />
+                <span>
+                  {isZh
+                    ? `全台 22 縣市公車路線圖與時刻表 (${busIndex?.totalRoutes?.toLocaleString() || '2,667'}) ›`
+                    : `All-Taiwan Bus Routes & Schedules ›`}
+                </span>
               </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={onOpenJourneyPlanner}
-                style={{ justifyContent: 'center', fontSize: 11 }}
-              >
-                <TrainFront size={12} color="#ea580c" />
-                <span>{isZh ? '車程規劃' : 'Planner'}</span>
-              </button>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={onOpenEtcDrawer}
+                  style={{ flex: 1, justifyContent: 'center', fontSize: 11, color: '#0b5cab', borderColor: '#bfdbfe', background: '#eff6ff' }}
+                >
+                  <Compass size={12} />
+                  <span>{isZh ? 'ETC 費率與門架看板' : 'ETC & Highways'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={onOpenJourneyPlanner}
+                  style={{ justifyContent: 'center', fontSize: 11 }}
+                >
+                  <TrainFront size={12} color="#ea580c" />
+                  <span>{isZh ? '車程規劃' : 'Planner'}</span>
+                </button>
+              </div>
             </div>
           )}
 

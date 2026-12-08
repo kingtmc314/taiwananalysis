@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Layers, Map as MapIcon, Newspaper, Search } from 'lucide-react';
 import AirportDrawer from './components/AirportDrawer';
 import AnalyticsView from './components/AnalyticsView';
+import BusRoutesDrawer from './components/BusRoutesDrawer';
 import ChangelogModal from './components/ChangelogModal';
 import CityAlertsDrawer from './components/CityAlertsDrawer';
 import ComparisonView from './components/ComparisonView';
@@ -28,6 +29,11 @@ import {
   findStationByCode,
 } from './data/twRailData';
 import { fetchAllRealtimeData } from './services/realtimeApi';
+import {
+  fetchBusIndex,
+  fetchBusPack,
+  fetchTaipeiNtpcBusLive,
+} from './services/twBusApi';
 import {
   fetchTwCityLive,
   fetchTwFlightsLive,
@@ -158,7 +164,7 @@ export default function App() {
   const [selectedRailStation, setSelectedRailStation] = useState(null);
   const [selectedPoi, setSelectedPoi] = useState(null);
   const [poiExpanded, setPoiExpanded] = useState(false); // 2-stage invariant: opens drawer ONLY after clicking "詳情 ›"
-  const [activeDrawer, setActiveDrawer] = useState(null); // null | 'alerts' | 'highways' | 'weather' | 'airport' | 'route' | 'journey' | 'nearby'
+  const [activeDrawer, setActiveDrawer] = useState(null); // null | 'alerts' | 'highways' | 'bus' | 'weather' | 'airport' | 'route' | 'journey' | 'nearby'
   const [alertsTab, setAlertsTab] = useState('news');
   const [weatherCountyId, setWeatherCountyId] = useState('tpe');
   const [journeyDest, setJourneyDest] = useState(null);
@@ -166,6 +172,18 @@ export default function App() {
   const [highlightedLineCode, setHighlightedLineCode] = useState(null);
   const [focusTarget, setFocusTarget] = useState(null);
   const [userLocation, setUserLocation] = useState(null);
+
+  // All-Taiwan Bus State (lazy-loaded only on explicit open/search)
+  const [busIndex, setBusIndex] = useState(null);
+  const [busIndexLoading, setBusIndexLoading] = useState(false);
+  const [activeBusRouteMeta, setActiveBusRouteMeta] = useState(null);
+  const [activeBusRouteDetail, setActiveBusRouteDetail] = useState(null);
+  const [activeBusLoading, setActiveBusLoading] = useState(false);
+  const [activeBusDir, setActiveBusDir] = useState(0);
+  const [activeBusLiveData, setActiveBusLiveData] = useState(null);
+  const [focusedBusStopIdx, setFocusedBusStopIdx] = useState(null);
+  const [busFitTick, setBusFitTick] = useState(0);
+  const busIndexStartedRef = useRef(false);
 
   const [compareIds, setCompareIds] = useState(['tpe', 'txg', 'khh']);
   const [changelogModal, setChangelogModal] = useState({ open: false, tab: 'changelog' });
@@ -407,6 +425,50 @@ export default function App() {
     };
   }, [selectedRailStation, railTracks]);
 
+  const ensureBusIndex = useCallback(() => {
+    if (busIndex || busIndexStartedRef.current) return;
+    busIndexStartedRef.current = true;
+    setBusIndexLoading(true);
+    fetchBusIndex()
+      .then((d) => {
+        if (d) setBusIndex(d);
+      })
+      .catch(() => {
+        busIndexStartedRef.current = false;
+      })
+      .finally(() => setBusIndexLoading(false));
+  }, [busIndex]);
+
+  // Live 30s polling for active Taipei / New Taipei bus route
+  useEffect(() => {
+    const feed = activeBusRouteDetail?.live;
+    if (feed !== 'tpe' && feed !== 'ntpc') return undefined;
+    let alive = true;
+    const pull = () => {
+      fetchTaipeiNtpcBusLive(feed, activeBusRouteDetail.liveRid, activeBusRouteDetail.pids)
+        .then((res) => {
+          if (alive && res) setActiveBusLiveData(res);
+        })
+        .catch(() => {});
+    };
+    pull();
+    const timer = setInterval(pull, 30000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [activeBusRouteDetail]);
+
+  const handleRefreshBusLive = useCallback(() => {
+    const feed = activeBusRouteDetail?.live;
+    if (feed !== 'tpe' && feed !== 'ntpc') return;
+    fetchTaipeiNtpcBusLive(feed, activeBusRouteDetail.liveRid, activeBusRouteDetail.pids, true)
+      .then((res) => {
+        if (res) setActiveBusLiveData(res);
+      })
+      .catch(() => {});
+  }, [activeBusRouteDetail]);
+
   const earthquakes = useMemo(
     () => mergeEarthquakes(cityLive?.earthquakes, liveData?.usgsEarthquakes),
     [cityLive, liveData]
@@ -431,6 +493,42 @@ export default function App() {
     setPoiExpanded(false);
   }, []);
 
+  const handleClearBusRoute = useCallback(() => {
+    setActiveBusRouteMeta(null);
+    setActiveBusRouteDetail(null);
+    setActiveBusLiveData(null);
+    setFocusedBusStopIdx(null);
+  }, []);
+
+  const handleOpenBusDrawer = useCallback(() => {
+    closeAllDrawers();
+    ensureBusIndex();
+    setActiveDrawer('bus');
+  }, [closeAllDrawers, ensureBusIndex]);
+
+  const handleSelectBusRoute = useCallback(
+    (routeMeta) => {
+      if (!routeMeta) return;
+      closeAllDrawers();
+      ensureBusIndex();
+      setActiveBusRouteMeta(routeMeta);
+      setActiveBusRouteDetail(null);
+      setActiveBusDir(0);
+      setFocusedBusStopIdx(null);
+      setActiveBusLiveData(null);
+      setActiveDrawer('bus');
+      setActiveBusLoading(true);
+      fetchBusPack(routeMeta.p)
+        .then((pack) => {
+          const detail = pack?.routes?.[routeMeta.id] || null;
+          setActiveBusRouteDetail(detail);
+        })
+        .catch(() => {})
+        .finally(() => setActiveBusLoading(false));
+    },
+    [closeAllDrawers, ensureBusIndex]
+  );
+
   const handleOpenChangelog = useCallback((tab = 'changelog') => {
     setChangelogModal({ open: true, tab });
     setHasUnreadVersion(false);
@@ -451,7 +549,8 @@ export default function App() {
     setHighlightedTrailId(null);
     setHighlightedFerryId(null);
     setActiveJourneyOverlay(null);
-  }, []);
+    handleClearBusRoute();
+  }, [handleClearBusRoute]);
 
   const handleSelectScenario = useCallback((scenarioId) => {
     setActiveScenario(scenarioId);
@@ -709,6 +808,8 @@ export default function App() {
         }}
         onOpenHighwaysDrawer={(tab = 'corridors') => handleOpenHighwaysDrawer(tab)}
         onOpenEtcDrawer={() => handleOpenHighwaysDrawer('etc')}
+        onOpenBusDrawer={handleOpenBusDrawer}
+        busIndex={busIndex}
         onOpenPortsDrawer={() => {
           closeAllDrawers();
           setOverlays((p) => ({ ...p, ports: true }));
@@ -747,6 +848,8 @@ export default function App() {
           <LeftControlPanel
             lang={lang}
             railTracks={railTracks}
+            busIndex={busIndex}
+            onEnsureBusIndex={ensureBusIndex}
             poiPacks={poiPacks}
             eventsData={eventsData}
             regionFilter={regionFilter}
@@ -772,6 +875,7 @@ export default function App() {
               setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
               handleSelectRailStation(c, true);
             }}
+            onSelectBusRoute={handleSelectBusRoute}
             onOpenJourneyPlanner={() => {
               closeAllDrawers();
               setActiveDrawer('journey');
@@ -781,6 +885,7 @@ export default function App() {
               setActiveDrawer('weather');
             }}
             onOpenEtcDrawer={() => handleOpenHighwaysDrawer('etc')}
+            onOpenBusDrawer={handleOpenBusDrawer}
             onOpenEventsDrawer={() => {
               closeAllDrawers();
               setOverlays((p) => ({ ...p, events: true }));
@@ -837,6 +942,21 @@ export default function App() {
             userLocation={userLocation}
             activeJourneyOverlay={activeJourneyOverlay}
             highlightedLineCode={highlightedLineCode}
+            activeBusRoute={activeBusRouteDetail}
+            activeBusDir={activeBusDir}
+            activeBusLiveData={activeBusLiveData}
+            focusedBusStopIdx={focusedBusStopIdx}
+            busFitTick={busFitTick}
+            onChangeBusDir={(d) => {
+              setFocusedBusStopIdx(null);
+              setActiveBusDir(d);
+            }}
+            onOpenBusDrawer={() => {
+              closeAllDrawers();
+              setActiveDrawer('bus');
+            }}
+            onClearBusRoute={handleClearBusRoute}
+            onSelectBusStop={(idx) => setFocusedBusStopIdx(idx)}
             onSelectLine={handleSelectLine}
             onSelectCounty={handleSelectCounty}
             onSelectRailStation={handleSelectRailStation}
@@ -855,6 +975,7 @@ export default function App() {
               setEtcGroupFilter('all');
               setHighlightedTrailId(null);
               setHighlightedFerryId(null);
+              handleClearBusRoute();
               setFocusTarget({ reset: true, t: Date.now() });
             }}
           />
@@ -1037,10 +1158,46 @@ export default function App() {
             />
           )}
 
+          {!poiExpanded && activeDrawer === 'bus' && (
+            <BusRoutesDrawer
+              lang={lang}
+              busIndex={busIndex}
+              busIndexLoading={busIndexLoading}
+              activeRouteMeta={activeBusRouteMeta}
+              activeRouteDetail={activeBusRouteDetail}
+              activeRouteLoading={activeBusLoading}
+              activeDir={activeBusDir}
+              onChangeDir={(d) => {
+                setFocusedBusStopIdx(null);
+                setActiveBusDir(d);
+              }}
+              liveData={activeBusLiveData}
+              railTracks={railTracks}
+              onSelectRoute={handleSelectBusRoute}
+              onBackToBrowse={handleClearBusRoute}
+              onFocusRoute={() => setBusFitTick((t) => t + 1)}
+              onFocusStop={(idx, st) => {
+                setFocusedBusStopIdx(idx);
+                if (st && Number.isFinite(st[1]) && Number.isFinite(st[2])) {
+                  setFocusTarget({ lat: st[1], lng: st[2], zoom: 16, t: Date.now() });
+                }
+              }}
+              onFocusVehicle={(b) => {
+                if (b && Number.isFinite(b.lat) && Number.isFinite(b.lng)) {
+                  setFocusTarget({ lat: b.lat, lng: b.lng, zoom: 16, t: Date.now() });
+                }
+              }}
+              onRefreshLive={handleRefreshBusLive}
+              onClose={() => setActiveDrawer(null)}
+            />
+          )}
+
           {!poiExpanded && activeDrawer === 'route' && (
             <RouteSearchDrawer
               lang={lang}
               railTracks={railTracks}
+              busIndex={busIndex}
+              onEnsureBusIndex={ensureBusIndex}
               onSelectLine={(ln) => {
                 setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
                 setHighlightedLineCode(ln.code);
@@ -1058,6 +1215,7 @@ export default function App() {
                 setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
                 handleSelectRailStation(c, true);
               }}
+              onSelectBusRoute={handleSelectBusRoute}
               onFocusHighway={(h) => {
                 setOverlays((p) => ({ ...p, highways: true }));
                 setSelectedHighwayRoute('all');

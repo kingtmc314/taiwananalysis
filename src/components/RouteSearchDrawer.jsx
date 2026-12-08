@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Search, TrainFront, X } from 'lucide-react';
 import { COUNTY_BY_ID } from '../data/twData';
 import { TW_HIGHWAYS } from '../data/twHighwaysData';
@@ -7,14 +7,21 @@ import { ALL_RAIL_LINES, RAIL_LINE_BY_CODE, RAIL_STATION_LIST } from '../data/tw
 export default function RouteSearchDrawer({
   lang,
   railTracks,
+  busIndex,
+  onEnsureBusIndex,
   onSelectLine,
   onSelectRailStation,
   onFocusHighway,
+  onSelectBusRoute,
   onClose,
 }) {
   const isZh = lang === 'zh';
   const [query, setQuery] = useState('');
-  const [mode, setMode] = useState('all'); // 'all' | 'rail' | 'highway'
+  const [mode, setMode] = useState('all'); // 'all' | 'rail' | 'bus' | 'highway'
+
+  useEffect(() => {
+    onEnsureBusIndex?.();
+  }, [onEnsureBusIndex]);
 
   const allStations = useMemo(() => {
     const map = new Map();
@@ -34,6 +41,8 @@ export default function RouteSearchDrawer({
     });
     return cnt;
   }, [allStations]);
+
+  const busRoutes = useMemo(() => busIndex?.routes || [], [busIndex]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -74,6 +83,34 @@ export default function RouteSearchDrawer({
       }
     }
 
+    if (mode === 'bus' || (mode === 'all' && q.length >= 1)) {
+      const matched = [];
+      for (let i = 0; i < busRoutes.length; i++) {
+        const b = busRoutes[i];
+        const refL = String(b.ref || '').toLowerCase();
+        if (!q || `${b.ref} ${b.zh} ${b.en || ''} ${b.o || ''} ${b.d || ''} ${b.op || ''}`.toLowerCase().includes(q)) {
+          const rank = !q ? 2 : refL === q ? 0 : refL.startsWith(q) ? 1 : 2;
+          matched.push({ rank, b });
+          if (!q && matched.length >= 40) break;
+        }
+      }
+      matched
+        .sort((a, b) => a.rank - b.rank)
+        .slice(0, mode === 'bus' ? 50 : 25)
+        .forEach(({ b }) => {
+          const cLabel = b.c === 'intercity' ? '國道公路' : COUNTY_BY_ID[b.c]?.name_zh?.slice(0, 3) || b.c;
+          list.push({
+            type: 'bus',
+            id: b.id,
+            color: b.col || '#0284c7',
+            zh: `🚌 ${b.zh}`,
+            en: b.en || b.ref,
+            sub: `${cLabel} · ${b.op} · ${b.sc}站 · ${b.fb}-${b.lb}`,
+            data: b,
+          });
+        });
+    }
+
     if (mode === 'all' || mode === 'highway') {
       TW_HIGHWAYS.forEach((h) => {
         if (!q || `${h.zh} ${h.en} ${h.routeNum} ${h.connectsZh}`.toLowerCase().includes(q)) {
@@ -91,15 +128,15 @@ export default function RouteSearchDrawer({
     }
 
     return list.slice(0, 75);
-  }, [query, mode, allStations, lineStationCounts]);
+  }, [query, mode, allStations, lineStationCounts, busRoutes]);
 
   return (
-    <aside className="inspector" aria-label="Search Taiwan Rail & Highways">
+    <aside className="inspector" aria-label="Search Taiwan Rail, Bus & Highways">
       <div className="inspector-header">
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 800 }}>
             <TrainFront size={13} />
-            {isZh ? `全台 512 車站、23 軌道線及 54 國道搜尋` : 'Search 512 Stations, 23 Lines & 54 Hwys'}
+            {isZh ? `全台車站、2,600+公車及 54國道搜尋` : 'Search Rail, Buses & Hwys'}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />
@@ -113,23 +150,24 @@ export default function RouteSearchDrawer({
             className="search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isZh ? '搜尋十分、集集、多良、高鐵、板南線、國道5號…' : 'Search Shifen, Jiji, Duoliang, THSR, Freeway 5…'}
+            placeholder={isZh ? '搜尋高鐵、板南線、307公車、1818客運、國5…' : 'Search THSR, 307 bus, 1818 coach, N5…'}
             style={{ paddingLeft: 28, fontSize: 12.5 }}
           />
         </div>
 
-        <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 7 }}>
           {[
             { id: 'all', zh: '全部路線', en: 'All' },
-            { id: 'rail', zh: '軌道系統 (23線/512站)', en: 'Rail' },
-            { id: 'highway', zh: '國道省道 (54段)', en: 'Highways' },
+            { id: 'rail', zh: '軌道 (512站)', en: 'Rail' },
+            { id: 'bus', zh: `公車客運 (${busRoutes.length || '2.6k+'})`, en: 'Buses' },
+            { id: 'highway', zh: '國道 (54段)', en: 'Highways' },
           ].map((t) => (
             <button
               key={t.id}
               type="button"
               className={`pill-btn ${mode === t.id ? 'active' : ''}`}
               onClick={() => setMode(t.id)}
-              style={{ fontSize: 11, padding: '3px 9px' }}
+              style={{ fontSize: 10.5, padding: '3px 8px' }}
             >
               {isZh ? t.zh : t.en}
             </button>
@@ -146,6 +184,7 @@ export default function RouteSearchDrawer({
               onClick={() => {
                 if (r.type === 'rail_line') onSelectLine?.(r.data);
                 else if (r.type === 'station') onSelectRailStation?.(r.data);
+                else if (r.type === 'bus') onSelectBusRoute?.(r.data);
                 else onFocusHighway?.(r.data);
               }}
               style={{ cursor: 'pointer', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}
