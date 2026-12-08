@@ -201,8 +201,12 @@ def main():
 
     poi_files = [
         ("tw-transport-pois.json", ["petrol_stations", "ev_chargers", "bus_terminals", "traffic_cctv"]),
-        ("tw-places-pois.json", ["attractions", "malls", "gov_orgs", "commercial", "restaurants", "religious", "welfare"]),
-        ("tw-fitness-pois.json", ["peaks", "camping_bbq", "sports_facilities", "fitness_gyms", "toilets", "supply_stations", "drinking_water"]),
+        ("tw-places-pois.json", ["attractions", "malls", "gov_orgs", "commercial", "religious", "welfare"]),
+        ("tw-hotels-pois.json", ["hotels"]),
+        ("tw-convenience-pois.json", ["supply_stations"]),
+        ("tw-restaurants-pois.json", ["restaurants"]),
+        ("tw-cafes-pois.json", ["cafes"]),
+        ("tw-fitness-pois.json", ["peaks", "camping_bbq", "sports_facilities", "fitness_gyms", "toilets", "drinking_water"]),
         ("tw-schools.json", ["schools"]),
         ("tw-medical.json", ["hospitals", "clinics", "pharmacies", "aed"]),
         ("tw-civic.json", ["banks", "libraries", "markets", "post_offices", "recycling", "weather_cams"]),

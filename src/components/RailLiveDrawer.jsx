@@ -198,7 +198,9 @@ export default function RailLiveDrawer({
     const pools = [
       ...(TW_HOSPITALS || []).map((x) => ({ ...x, _layer: 'hospitals', _tag: '急救醫院' })),
       ...(TW_NIGHT_MARKETS || []).map((x) => ({ ...x, _layer: 'night_markets', _tag: '商圈夜市' })),
-      ...(poiPacks?.fitness?.supply_stations || []).map((x) => ({ ...x, _layer: 'supply_stations', _tag: '24h超商' })),
+      ...(poiPacks?.convenience?.supply_stations || poiPacks?.fitness?.supply_stations || []).map((x) => ({ ...x, _layer: 'supply_stations', _tag: '便利超商' })),
+      ...(poiPacks?.hotels?.hotels || []).map((x) => ({ ...x, _layer: 'hotels', _tag: x.cat || '酒店旅宿' })),
+      ...(poiPacks?.places?.malls || []).map((x) => ({ ...x, _layer: 'malls', _tag: x.cat || '百貨商場' })),
       ...(poiPacks?.medical?.hospitals || []).map((x) => ({ ...x, _layer: 'hospitals', _tag: '醫療院所' })),
       ...(poiPacks?.schools?.schools || []).map((x) => ({ ...x, _layer: 'schools', _tag: '校區' })),
     ];

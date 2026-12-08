@@ -61,6 +61,7 @@ import {
   computeParallelRailTracks,
   computeParallelStationShift,
 } from '../utils/parallelTrackOffset';
+import { buildPoiPopupSummaryHtml } from '../utils/poiFormatters';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -115,16 +116,18 @@ const OSM_POI_SPECS = [
   { key: 'bus_terminals', pack: 'transport', field: 'bus_terminals', glyph: 'bus', color: '#2563eb', zhLabel: '客運/公車轉運站' },
   { key: 'traffic_cctv', pack: 'transport', field: 'traffic_cctv', glyph: 'cctv', color: '#334155', zhLabel: '交通即時影像', alwaysPin: true },
   { key: 'malls', pack: 'places', field: 'malls', glyph: 'mall', color: '#db2777', zhLabel: '百貨商場' },
+  { key: 'hotels', pack: 'hotels', field: 'hotels', glyph: 'hotel', color: '#4f46e5', zhLabel: '飯店 / 酒店旅宿' },
   { key: 'gov_orgs', pack: 'places', field: 'gov_orgs', glyph: 'gov', color: '#475569', zhLabel: '政府機關/警消' },
   { key: 'commercial', pack: 'places', field: 'commercial', glyph: 'office', color: '#1d4ed8', zhLabel: '企業商辦/超市' },
-  { key: 'restaurants', pack: 'places', field: 'restaurants', glyph: 'restaurant', color: '#ea580c', zhLabel: '餐飲美食' },
+  { key: 'restaurants', pack: 'restaurants', field: 'restaurants', glyph: 'restaurant', color: '#ea580c', zhLabel: '餐廳 / 在地美食' },
+  { key: 'cafes', pack: 'cafes', field: 'cafes', glyph: 'cafe', color: '#92400e', zhLabel: '咖啡廳 / 茶飲烘焙' },
   { key: 'religious', pack: 'places', field: 'religious', glyph: 'temple', color: '#b45309', zhLabel: '宮廟教堂' },
   { key: 'welfare', pack: 'places', field: 'welfare', glyph: 'welfare', color: '#0d9488', zhLabel: '社福/社區中心' },
   { key: 'camping_bbq', pack: 'fitness', field: 'camping_bbq', glyph: 'camp', color: '#15803d', zhLabel: '露營野餐區' },
   { key: 'sports_facilities', pack: 'fitness', field: 'sports_facilities', glyph: 'sport', color: '#0284c7', zhLabel: '運動場館' },
   { key: 'fitness_gyms', pack: 'fitness', field: 'fitness_gyms', glyph: 'gym', color: '#7c3aed', zhLabel: '健身中心' },
   { key: 'toilets', pack: 'fitness', field: 'toilets', glyph: 'toilet', color: '#0d9488', zhLabel: '公共廁所' },
-  { key: 'supply_stations', pack: 'fitness', field: 'supply_stations', glyph: 'store', color: '#d97706', zhLabel: '24h 超商補給' },
+  { key: 'supply_stations', pack: 'convenience', field: 'supply_stations', glyph: 'store', color: '#d97706', zhLabel: '24h 便利商店' },
   { key: 'drinking_water', pack: 'fitness', field: 'drinking_water', glyph: 'water_tap', color: '#0ea5e9', zhLabel: '飲水補給台' },
   { key: 'clinics', pack: 'medical', field: 'clinics', glyph: 'clinic', color: '#e11d48', zhLabel: '診所醫療站' },
   { key: 'pharmacies', pack: 'medical', field: 'pharmacies', glyph: 'pharmacy', color: '#059669', zhLabel: '健保藥局' },
@@ -1833,23 +1836,70 @@ export default function TWMapCanvas({
     if (!poiPacks || !mapRef.current) return;
 
     const bounds = mapRef.current.getBounds()?.pad(0.18);
+    const north = bounds?.getNorth?.();
+    const south = bounds?.getSouth?.();
+    const east = bounds?.getEast?.();
+    const west = bounds?.getWest?.();
+
     const drawLayerItems = (layerKey, rawItems, glyph, bg, zhLabel, alwaysPin = false) => {
       if (!rawItems?.length) return;
-      const inView = bounds ? rawItems.filter((it) => Number.isFinite(it.lat) && Number.isFinite(it.lng) && bounds.contains([it.lat, it.lng])) : rawItems;
+      const inView = bounds
+        ? rawItems.filter(
+            (it) =>
+              Number.isFinite(it.lat) &&
+              Number.isFinite(it.lng) &&
+              it.lat >= south &&
+              it.lat <= north &&
+              it.lng >= west &&
+              it.lng <= east
+          )
+        : rawItems;
       if (!inView.length) return;
-      const useVectorPins = alwaysPin || (zoomLevel >= 12 && inView.length <= 140);
-      const shown = inView.length > 900 ? inView.slice(0, 900) : inView;
+
+      const useVectorPins =
+        alwaysPin || (zoomLevel >= 14 && inView.length <= 160) || (zoomLevel >= 12 && inView.length <= 90);
+
+      let shown = inView;
+      if (inView.length > 480) {
+        const latSpan = Math.max(0.005, (north ?? 26) - (south ?? 21.8));
+        const lngSpan = Math.max(0.005, (east ?? 122.2) - (west ?? 118.2));
+        const gridN = 24;
+        const cells = new Map();
+        const itemRichScore = (x) =>
+          (x.address ? 2 : 0) +
+          (x.phone ? 1 : 0) +
+          (x.hours ? 1 : 0) +
+          (x.stars || 0) +
+          (x.kw ? 2 : 0);
+
+        for (let i = 0; i < inView.length; i++) {
+          const it = inView[i];
+          const r = Math.min(gridN - 1, Math.max(0, Math.floor(((it.lat - south) / latSpan) * gridN)));
+          const c = Math.min(gridN - 1, Math.max(0, Math.floor(((it.lng - west) / lngSpan) * gridN)));
+          const ck = r * gridN + c;
+          let list = cells.get(ck);
+          if (!list) {
+            list = [];
+            cells.set(ck, list);
+          }
+          if (list.length < 2) {
+            list.push(it);
+          } else if (itemRichScore(it) > itemRichScore(list[1])) {
+            list[1] = it;
+          }
+        }
+        const sampled = [];
+        for (const bucket of cells.values()) {
+          for (let j = 0; j < bucket.length; j++) {
+            sampled.push(bucket[j]);
+            if (sampled.length >= 520) break;
+          }
+          if (sampled.length >= 520) break;
+        }
+        shown = sampled;
+      }
 
       shown.forEach((it) => {
-        const subParts = [];
-        if (it.level) subParts.push(it.level === 'university' ? '大專院校' : it.level === 'high' ? '高中職' : it.level === 'junior' ? '國中' : it.level === 'primary' ? '國小' : it.level);
-        if (it.elevM) subParts.push(`海拔 ${it.elevM}m`);
-        if (it.brand) subParts.push(it.brand);
-        if (it.route) subParts.push(it.route);
-        if (it.cat) subParts.push(it.cat);
-        if (it.address) subParts.push(it.address);
-        const subStr = subParts.join(' · ');
-
         const m = useVectorPins
           ? L.marker([it.lat, it.lng], {
               pane: 'poiBadgePane',
@@ -1869,14 +1919,12 @@ export default function TWMapCanvas({
               fillOpacity: 0.92,
             }).addTo(grp);
 
-        m.bindPopup(
-          `<div style="min-width:195px;">
-            <div style="font-size:10.5px;font-weight:800;color:${bg};">${escapeHtml(zhLabel)}${it.countyId && COUNTY_BY_ID[it.countyId] ? ` · ${escapeHtml(COUNTY_BY_ID[it.countyId].name_zh)}` : ''}</div>
-            <div style="font-size:13.5px;font-weight:800;margin:2px 0;">${escapeHtml(it.zh)}</div>
-            ${it.en && it.en !== it.zh ? `<div style="font-size:11px;color:#64748b;">${escapeHtml(it.en)}</div>` : ''}
-            ${subStr ? `<div style="font-size:11.5px;color:#334155;margin-top:4px;">${escapeHtml(subStr)}</div>` : ''}
-          </div>`
-        );
+        const countyZh = it.countyId && COUNTY_BY_ID[it.countyId] ? COUNTY_BY_ID[it.countyId].name_zh : '';
+        m.bindPopup(buildPoiPopupSummaryHtml(it, layerKey, bg, zhLabel, countyZh, escapeHtml), {
+          maxWidth: 315,
+          autoPanPaddingTopLeft: L.point(12, 165),
+          autoPanPaddingBottomRight: L.point(12, 64),
+        });
         m.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           triggerSelectPoi({ layer: layerKey, ...it });

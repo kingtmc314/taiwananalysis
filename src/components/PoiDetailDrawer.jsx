@@ -22,6 +22,7 @@ import {
 } from '../data/twHighwaysData';
 import { wmoCodeLabel } from '../services/realtimeApi';
 import { getAqiBadgeStyle, haversineKm } from '../utils/metrics';
+import { formatOpeningHoursZh, formatStarsLabel } from '../utils/poiFormatters';
 
 const LAYER_META = {
   earthquakes: { zh: '即時地震報告', en: 'Earthquake Report', color: '#dc2626' },
@@ -59,9 +60,11 @@ const LAYER_META = {
   ferries: { zh: '離島／港灣渡輪航線', en: 'Ferry Route', color: '#0891b2' },
   events: { zh: '大型盛事與地方祭典', en: 'Major Event / Festival', color: '#db2777' },
   malls: { zh: '百貨與大型購物商場', en: 'Shopping Mall', color: '#db2777' },
+  hotels: { zh: '飯店・酒店與民宿旅宿', en: 'Hotel & Accommodation', color: '#4f46e5' },
   gov_orgs: { zh: '政府機關 / 警消單位', en: 'Government & Emergency', color: '#475569' },
   commercial: { zh: '企業商辦與大型超市', en: 'Commercial & Retail', color: '#1d4ed8' },
   restaurants: { zh: '餐廳與在地美食', en: 'Restaurant & Dining', color: '#ea580c' },
+  cafes: { zh: '咖啡廳・手搖飲與烘焙', en: 'Cafe, Tea & Bakery', color: '#92400e' },
   religious: { zh: '宮廟宇與宗教建築', en: 'Temple / Church', color: '#b45309' },
   welfare: { zh: '社區關懷與社福據點', en: 'Welfare & Community', color: '#0d9488' },
   trails: { zh: '慢跑 / 自行車 / 登山步道', en: 'Run / Bike / Hike Trail', color: '#ea580c' },
@@ -150,10 +153,10 @@ export default function PoiDetailDrawer({
               </a>
             </>
           )}
-          {(poi.url || poi.link) && (
-            <a className="btn btn-sm" href={poi.url || poi.link} target="_blank" rel="noreferrer">
+          {(poi.url || poi.link || poi.website) && (
+            <a className="btn btn-sm" href={poi.url || poi.link || poi.website} target="_blank" rel="noreferrer">
               <ExternalLink size={12} />
-              <span>{isZh ? '官方來源' : 'Source'}</span>
+              <span>{poi.website && !poi.url && !poi.link ? (isZh ? '官方網站' : 'Website') : isZh ? '官方來源' : 'Source'}</span>
             </a>
           )}
         </div>
@@ -319,6 +322,122 @@ export default function PoiDetailDrawer({
           </div>
         )}
 
+        {poi.layer === 'hotels' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              <span className="etc-pill" style={{ background: '#eef2ff', color: '#4338ca', borderColor: '#c7d2fe' }}>
+                {poi.cat || (isZh ? '飯店 / 酒店旅宿' : 'Hotel')}
+              </span>
+              {poi.stars && (
+                <span style={{ fontSize: 12, fontWeight: 800, color: '#b45309' }}>
+                  {formatStarsLabel(poi.stars, isZh)}
+                </span>
+              )}
+              {poi.rooms && (
+                <span className="num" style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>
+                  {poi.rooms} {isZh ? '間客房' : 'rooms'}
+                </span>
+              )}
+            </div>
+            {Array.isArray(poi.tags) && poi.tags.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {poi.tags.map((tg) => (
+                  <span key={tg} className="tw-rail-class-pill" style={{ background: '#f8fafc', color: '#334155', border: '1px solid #cbd5e1' }}>
+                    {tg}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {poi.layer === 'petrol_stations' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              <span className="etc-pill" style={{ background: '#fff7ed', color: '#c2410c', borderColor: '#fed7aa' }}>
+                {poi.brand || (isZh ? '加油站' : 'Petrol Station')}
+              </span>
+              {poi.hours && (
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#0f766e' }}>
+                  {formatOpeningHoursZh(poi.hours, isZh)}
+                </span>
+              )}
+            </div>
+            {Array.isArray(poi.fuels) && poi.fuels.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
+                {poi.fuels.map((f) => (
+                  <span key={f} className="tw-rail-class-pill" style={{ background: '#ffedd5', color: '#9a3412', border: '1px solid #fdba74' }}>
+                    {f}
+                  </span>
+                ))}
+              </div>
+            )}
+            {Array.isArray(poi.tags) && poi.tags.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
+                {poi.tags.map((tg) => (
+                  <span key={tg} className="tw-rail-class-pill" style={{ background: '#f8fafc', color: '#334155', border: '1px solid #cbd5e1' }}>
+                    {tg}
+                  </span>
+                ))}
+              </div>
+            )}
+            {cityLive?.fuelPrices?.products && (
+              <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed var(--border-light)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 5 }}>
+                  <span>⛽ {isZh ? '台灣中油本週參考油價' : 'CPC Live Fuel Prices'}</span>
+                  <span className="num">{cityLive.fuelPrices.effectiveDate || ''}</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 5 }}>
+                  {Object.entries(cityLive.fuelPrices.products).map(([name, info]) => (
+                    <div key={name} style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 6, padding: '5px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#334155' }}>{name.replace('無鉛汽油', '')}</span>
+                      <span className="num" style={{ fontSize: 12.5, fontWeight: 900, color: '#ea580c' }}>NT${info.price}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {poi.layer === 'ev_chargers' && (
+          <div className="stat-card" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              <span className="etc-pill" style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0' }}>
+                {poi.network || poi.brand || (isZh ? 'EV 充電／換電站' : 'EV Charging')}
+              </span>
+              {poi.veh && (
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#0f172a' }}>{poi.veh}</span>
+              )}
+            </div>
+            {(poi.kw || poi.cap || poi.fee) && (
+              <div className="stat-grid" style={{ marginBottom: 6 }}>
+                <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 6, padding: '5px 8px' }}>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{isZh ? '最大功率 / 計費' : 'Power / Fee'}</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#059669' }} className="num">
+                    {poi.kw || poi.fee || '—'}{poi.kw && poi.fee ? ` · ${poi.fee}` : ''}
+                  </div>
+                </div>
+                <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 6, padding: '5px 8px' }}>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{isZh ? '車位 / 電池格數' : 'Capacity'}</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }} className="num">
+                    {poi.cap ? `${poi.cap} ${isZh ? '席/格' : 'ports'}` : '—'}
+                  </div>
+                </div>
+              </div>
+            )}
+            {Array.isArray(poi.sockets) && poi.sockets.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {poi.sockets.map((sk) => (
+                  <span key={sk} className="tw-rail-class-pill" style={{ background: '#d1fae5', color: '#065f46', border: '1px solid #6ee7b7' }}>
+                    ⚡ {sk}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {(poi.desc || poi.summary || poi.highlights || poi.signature || poi.chargers || poi.routes || poi.supplyZh || poi.level) && (
           <div className="stat-card" style={{ marginBottom: 12 }}>
             <div style={{ fontSize: 12.5, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
@@ -336,16 +455,78 @@ export default function PoiDetailDrawer({
             )}
             {poi.elevM && (
               <div style={{ fontSize: 11.5, color: '#0f766e', fontWeight: 700, marginTop: 5 }}>
-                海拔高度：{poi.elevM} m · {poi.diff}
-              </div>
-            )}
-            {poi.phone && (
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
-                聯絡電話：{poi.phone}
+                海拔高度：{poi.elevM} m{poi.diff ? ` · ${poi.diff}` : ''}
               </div>
             )}
           </div>
         )}
+
+        {poi.layer !== 'schools' &&
+          (poi.address || poi.hours || poi.phone || poi.website || poi.brand || poi.cat || poi.levels || (Array.isArray(poi.tags) && poi.tags.length > 0)) && (
+            <div className="stat-card" style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: meta.color, marginBottom: 6 }}>
+                {isZh ? '據點詳細營業資訊' : 'Place Details & Services'}
+              </div>
+              {(poi.brand || poi.cat || poi.levels) && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
+                  {poi.brand && poi.brand !== title && (
+                    <span className="tw-rail-class-pill" style={{ background: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1' }}>
+                      {poi.brand}
+                    </span>
+                  )}
+                  {poi.cat && poi.layer !== 'hotels' && (
+                    <span className="tw-rail-class-pill" style={{ background: `${meta.color}18`, color: '#0f172a', border: `1px solid ${meta.color}44` }}>
+                      {poi.cat}
+                    </span>
+                  )}
+                  {poi.levels && (
+                    <span className="tw-rail-class-pill" style={{ background: '#fdf2f8', color: '#be185d', border: '1px solid #fbcfe8' }}>
+                      {poi.levels} {isZh ? '層樓' : 'Floors'}
+                    </span>
+                  )}
+                </div>
+              )}
+              {poi.layer !== 'hotels' && poi.layer !== 'petrol_stations' && Array.isArray(poi.tags) && poi.tags.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 7 }}>
+                  {poi.tags.map((tg) => (
+                    <span key={tg} className="tw-rail-class-pill" style={{ background: '#f8fafc', color: '#334155', border: '1px solid #cbd5e1' }}>
+                      {tg}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                {poi.address && (
+                  <div>
+                    <b style={{ color: '#0f172a' }}>📍 {isZh ? '地址：' : 'Address: '}</b>
+                    <span>{poi.address}</span>
+                  </div>
+                )}
+                {poi.hours && poi.layer !== 'petrol_stations' && (
+                  <div>
+                    <b style={{ color: '#0f172a' }}>🕒 {isZh ? '營業時間：' : 'Hours: '}</b>
+                    <span>{formatOpeningHoursZh(poi.hours, isZh)}</span>
+                  </div>
+                )}
+                {poi.phone && (
+                  <div>
+                    <b style={{ color: '#0f172a' }}>☎ {isZh ? '聯絡電話：' : 'Phone: '}</b>
+                    <a href={`tel:${poi.phone}`} style={{ color: '#0b5cab', fontWeight: 700, textDecoration: 'none' }} className="num">
+                      {poi.phone}
+                    </a>
+                  </div>
+                )}
+                {poi.website && (
+                  <div style={{ overflowWrap: 'anywhere' }}>
+                    <b style={{ color: '#0f172a' }}>🌐 {isZh ? '網站：' : 'Website: '}</b>
+                    <a href={poi.website} target="_blank" rel="noreferrer" style={{ color: '#0b5cab', fontWeight: 600 }}>
+                      {poi.website}
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
         {(poi.layer === 'traffic_cctv' || poi.layer === 'weather_cams') && (
           <div className="stat-card" style={{ marginBottom: 10 }}>

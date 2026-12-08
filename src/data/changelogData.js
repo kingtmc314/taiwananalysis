@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.6.0';
+export const APP_VERSION = 'v2.7.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.7.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.7.0 — 全台商場百貨・酒店旅宿・便利店・油站・充電站與餐廳完整資料版',
+    title_en: 'TW InfoMap Pro v2.7.0 — Complete All-Taiwan Malls, Hotels, Convenience Stores, Petrol, EV Chargers & Dining Packs',
+    highlights_zh: [
+      '全面擴充並獨立懶載全台商業與生活 POI 資料庫（合計 83,999 筆圖資・22 縣市全覆蓋）：收錄全台 458 座百貨公司與大型商場、4,362 間飯店／酒店與旅宿、13,588 間 24h 便利超商（7-11／全家／萊爾富／OK）、2,370 座加油站、336 座 EV 充電／Gogoro 換電站、25,000 間餐廳美食與 10,937 間咖啡茶飲烘焙。',
+      '全面顯示結構化詳細營業資訊：點擊地圖圖標彈窗與右／底部「PoiDetailDrawer」皆顯示地址、營業時間（如 24 小時／每日時段）、電話（一鍵撥號）、官網、品牌標籤、酒店星級／客房數、加油站油品與即時中油 92/95/98/柴油油價、充電站規格（CCS1/CCS2/Type 2/Tesla/Gogoro/Ionex、最大 kW、車位與收費），以及料理種類／外帶／Wi-Fi／ATM／無障礙等服務標籤。',
+      '升級 24×24 空間網格平衡取樣繪圖與潔淨預設（圖層按需載入，最大檔依舊低於 4.5 MB）並於圖層面板新增「🛍️ 商圈旅宿」一鍵情境模式與搜尋支援。',
+    ],
+    highlights_en: [
+      'Expanded and split on-demand all-Taiwan OSM POI packs (83,999 items across all 22 counties): 458 malls/department stores, 4,362 hotels/stays, 13,588 convenience stores, 2,370 petrol stations, 336 EV chargers/battery-swap stations, 25,000 restaurants, and 10,937 cafes/tea/bakeries.',
+      'Added rich structured popups and dedicated PoiDetailDrawer cards showing addresses, opening hours, clickable phone links, websites, hotel stars/rooms, petrol grades + live CPC fuel prices, EV socket specs/kW/capacity, cuisines, and amenity tags.',
+      'Upgraded viewport renderer with 24x24 grid spatial sampling and added a 1-tap "Shop/Stay" scenario preset plus full POI search support.',
+    ],
+  },
   {
     version: 'v2.6.0',
     date: '2026-12-08',

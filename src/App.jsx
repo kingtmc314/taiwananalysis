@@ -79,9 +79,11 @@ const DEFAULT_OVERLAYS = {
   night_markets: false,
   events: false,
   malls: false,
+  hotels: false,
   gov_orgs: false,
   commercial: false,
   restaurants: false,
+  cafes: false,
   religious: false,
   welfare: false,
   reservoirs: false,
@@ -270,9 +272,10 @@ export default function App() {
       overlays.bus_terminals ||
       overlays.traffic_cctv ||
       activeDrawer === 'highways' ||
+      activeDrawer === 'nearby' ||
       railDrawerOpen
     ) {
-      loadOnce('pack_transport', './data/tw-transport-pois.json?v=2', (d) =>
+      loadOnce('pack_transport', './data/tw-transport-pois.json?v=3', (d) =>
         setPoiPacks((p) => ({ ...p, transport: d }))
       );
     }
@@ -281,13 +284,37 @@ export default function App() {
       overlays.malls ||
       overlays.gov_orgs ||
       overlays.commercial ||
-      overlays.restaurants ||
       overlays.religious ||
       overlays.welfare ||
       railDrawerOpen
     ) {
-      loadOnce('pack_places', './data/tw-places-pois.json?v=2', (d) =>
+      loadOnce('pack_places', './data/tw-places-pois.json?v=3', (d) =>
         setPoiPacks((p) => ({ ...p, places: d }))
+      );
+    }
+    if (overlays.hotels || activeDrawer === 'nearby' || railDrawerOpen) {
+      loadOnce('pack_hotels', './data/tw-hotels-pois.json?v=3', (d) =>
+        setPoiPacks((p) => ({ ...p, hotels: d }))
+      );
+    }
+    if (
+      overlays.supply_stations ||
+      activeDrawer === 'running' ||
+      activeDrawer === 'nearby' ||
+      railDrawerOpen
+    ) {
+      loadOnce('pack_convenience', './data/tw-convenience-pois.json?v=3', (d) =>
+        setPoiPacks((p) => ({ ...p, convenience: d }))
+      );
+    }
+    if (overlays.restaurants) {
+      loadOnce('pack_restaurants', './data/tw-restaurants-pois.json?v=3', (d) =>
+        setPoiPacks((p) => ({ ...p, restaurants: d }))
+      );
+    }
+    if (overlays.cafes) {
+      loadOnce('pack_cafes', './data/tw-cafes-pois.json?v=3', (d) =>
+        setPoiPacks((p) => ({ ...p, cafes: d }))
       );
     }
     if (
@@ -296,18 +323,16 @@ export default function App() {
       overlays.sports_facilities ||
       overlays.fitness_gyms ||
       overlays.toilets ||
-      overlays.supply_stations ||
       overlays.drinking_water ||
       activeDrawer === 'running' ||
-      activeDrawer === 'nearby' ||
-      railDrawerOpen
+      activeDrawer === 'nearby'
     ) {
-      loadOnce('pack_fitness', './data/tw-fitness-pois.json?v=2', (d) =>
+      loadOnce('pack_fitness', './data/tw-fitness-pois.json?v=3', (d) =>
         setPoiPacks((p) => ({ ...p, fitness: d }))
       );
     }
     if (overlays.schools || leftHub === 'schools' || railDrawerOpen) {
-      loadOnce('pack_schools', './data/tw-schools.json?v=2', (d) =>
+      loadOnce('pack_schools', './data/tw-schools.json?v=3', (d) =>
         setPoiPacks((p) => ({ ...p, schools: d }))
       );
     }
@@ -320,7 +345,7 @@ export default function App() {
       activeDrawer === 'nearby' ||
       railDrawerOpen
     ) {
-      loadOnce('pack_medical', './data/tw-medical.json?v=2', (d) =>
+      loadOnce('pack_medical', './data/tw-medical.json?v=3', (d) =>
         setPoiPacks((p) => ({ ...p, medical: d }))
       );
     }
@@ -333,7 +358,7 @@ export default function App() {
       overlays.weather_cams ||
       activeDrawer === 'weather'
     ) {
-      loadOnce('pack_civic', './data/tw-civic.json?v=2', (d) =>
+      loadOnce('pack_civic', './data/tw-civic.json?v=3', (d) =>
         setPoiPacks((p) => ({ ...p, civic: d }))
       );
     }
@@ -621,6 +646,14 @@ export default function App() {
       next.night_markets = true;
       next.events = true;
       next.attractions = true;
+      setLeftHub('places');
+    } else if (scenarioId === 'lifestyle') {
+      next.malls = true;
+      next.hotels = true;
+      next.supply_stations = true;
+      next.restaurants = true;
+      next.petrol_stations = true;
+      next.ev_chargers = true;
       setLeftHub('places');
     } else if (scenarioId === 'civic') {
       next.hospitals = true;

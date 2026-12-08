@@ -124,6 +124,10 @@ const SVG_GLYPHS = {
     '<path d="M10 2.5L12 4l2-1.5M12 4v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="5" y="6" width="14" height="12.5" rx="2.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 8.5h9v4.2h-9V8.5Z" fill="currentColor" opacity="0.82"/><circle cx="8.5" cy="15.5" r="1.05" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.05" fill="currentColor"/><path d="M6.5 21h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   ferry_ship:
     '<path d="M4.5 14.5L6.5 8.5h11l2 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 8.5V5h6v3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 18c2 1.4 4 1.4 6 0s4-1.4 6 0 3 1.2 5 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  hotel:
+    '<path d="M3 18v-8a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v8M3 14h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="10" r="1.4" fill="currentColor"/><path d="M11 14v-3.5A1.5 1.5 0 0 1 12.5 9H18a2 2 0 0 1 2 2v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  cafe:
+    '<path d="M5 10h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5v-4ZM16 11h1.8a2.2 2.2 0 0 1 0 4.4H16M8 6.5c0-1 .8-1.5.8-2.5M12 6.5c0-1 .8-1.5.8-2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 
 export function renderSvgGlyph(type = 'notice', size = 14) {

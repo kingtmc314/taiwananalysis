@@ -151,6 +151,13 @@ export function searchLocalTaiwanCatalog(query, extra = {}) {
     ['attractions', [...TW_ATTRACTIONS, ...(packs.places?.attractions || [])]],
     ['schools', packs.schools?.schools || []],
     ['malls', packs.places?.malls || []],
+    ['commercial', packs.places?.commercial || []],
+    ['hotels', packs.hotels?.hotels || []],
+    ['supply_stations', packs.convenience?.supply_stations || packs.fitness?.supply_stations || []],
+    ['petrol_stations', packs.transport?.petrol_stations || []],
+    ['ev_chargers', packs.transport?.ev_chargers || []],
+    ['restaurants', packs.restaurants?.restaurants || packs.places?.restaurants || []],
+    ['cafes', packs.cafes?.cafes || []],
     ['events', extra.events || []],
   ];
   const seenPoi = new Set();
@@ -159,7 +166,7 @@ export function searchLocalTaiwanCatalog(query, extra = {}) {
       if (!p?.zh) return;
       const key = `${layer}-${p.zh}-${Math.round((p.lat || 0) * 500)}`;
       if (seenPoi.has(key)) return;
-      if (`${p.zh} ${p.en || ''} ${p.venueZh || ''}`.toLowerCase().includes(q)) {
+      if (`${p.zh} ${p.en || ''} ${p.brand || ''} ${p.address || ''} ${p.venueZh || ''}`.toLowerCase().includes(q)) {
         seenPoi.add(key);
         results.push({ type: 'poi', layer, id: p.id || key, zh: p.zh, en: p.en || p.zh, lat: p.lat, lng: p.lng, data: p });
       }

@@ -40,7 +40,10 @@ export default function NearbyLocationDrawer({
     if (!userLocation || !poiPacks) return [];
     const groups = [
       { key: 'toilets', zh: '公廁', en: 'Toilet', items: poiPacks.fitness?.toilets || [] },
-      { key: 'supply_stations', zh: '超商補給', en: 'Supply', items: poiPacks.fitness?.supply_stations || [] },
+      { key: 'supply_stations', zh: '便利超商', en: 'Store', items: poiPacks.convenience?.supply_stations || poiPacks.fitness?.supply_stations || [] },
+      { key: 'hotels', zh: '酒店旅宿', en: 'Hotel', items: poiPacks.hotels?.hotels || [] },
+      { key: 'petrol_stations', zh: '加油站', en: 'Fuel', items: poiPacks.transport?.petrol_stations || [] },
+      { key: 'ev_chargers', zh: '充電站', en: 'EV', items: poiPacks.transport?.ev_chargers || [] },
       { key: 'drinking_water', zh: '飲水台', en: 'Water', items: poiPacks.fitness?.drinking_water || [] },
       { key: 'aed', zh: 'AED急救', en: 'AED', items: poiPacks.medical?.aed || [] },
       { key: 'pharmacies', zh: '藥局', en: 'Pharmacy', items: poiPacks.medical?.pharmacies || [] },

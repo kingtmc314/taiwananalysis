@@ -47,7 +47,7 @@ export default function SmartRunningDrawer({
 
     return {
       toilets: nearAny(poiPacks?.fitness?.toilets),
-      stores: nearAny(poiPacks?.fitness?.supply_stations),
+      stores: nearAny(poiPacks?.convenience?.supply_stations || poiPacks?.fitness?.supply_stations),
       water: nearAny(poiPacks?.fitness?.drinking_water),
     };
   }, [activeTrail, poiPacks]);
