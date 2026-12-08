@@ -38,10 +38,14 @@ const QUICK_SUPER_HUB_IDS = [
   'hub_formosa',
 ];
 
-function formatSourceTag(source, isZh) {
-  if (source === 'tra-live') return isZh ? '台鐵即時' : 'TRA Live';
-  if (source === 'metro-live') return isZh ? '捷運即時' : 'Metro Live';
-  if (source === 'official-tt') return isZh ? '官方時刻' : 'Official TT';
+function formatSourceTag(source, system, isZh) {
+  if (source === 'tdx_live' || source === 'tra-live' || source === 'metro-live') {
+    if (system === 'tra') return isZh ? '台鐵即時' : 'TRA Live';
+    return isZh ? '即時看板' : 'Live Board';
+  }
+  if (source === 'tdx_official' || source === 'official-tt') {
+    return isZh ? '官方時刻' : 'Official TT';
+  }
   return isZh ? '班距推算' : 'Headway';
 }
 
@@ -489,7 +493,7 @@ export default function RailInterchangeDrawer({
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {formatSourceTag(line.source, isZh)}
+                    {formatSourceTag(line.source, line.system, isZh)}
                   </span>
                 </header>
 
