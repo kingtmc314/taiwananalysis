@@ -18,6 +18,7 @@ import { RAIL_INTERCHANGE_HUBS } from '../data/twRailInterchange';
 import { getRailTextColor, RAIL_LINE_SHORT, resolveRailPlatform } from './railPlatform';
 import { calcTraFare2025, estimateMetroHopMin } from './railTrainDetail';
 import { haversineKm } from './metrics';
+import { matchRealTrackLeg } from './twVehicleEstimator';
 
 export const NORIKAE_LANDMARKS = [
   { id: 'lm-tpe101', zh: '台北 101', en: 'Taipei 101', lat: 25.0339, lng: 121.5645, tag: '地標' },
@@ -650,41 +651,44 @@ export async function fetchOsrmDrivingRoute(origin, dest) {
   }
 }
 
-function sliceRealRailTrack(lineCode, fromStn, toStn, railTracks) {
-  const trackLines = railTracks?.lines?.[lineCode]?.lines;
-  if (!Array.isArray(trackLines) || !trackLines.length || !fromStn || !toStn) return null;
+function sliceRealRailTrack(leg, railTracks) {
+  if (!leg || !railTracks) return null;
+  const stopCodes =
+    Array.isArray(leg.stops) && leg.stops.length >= 2
+      ? leg.stops
+      : leg.fromCode && leg.toCode
+        ? [leg.fromCode, leg.toCode]
+        : [];
+  if (stopCodes.length < 2) return null;
 
-  let bestPts = null;
-  let bestScore = Infinity;
-  for (const pts of trackLines) {
-    if (!Array.isArray(pts) || pts.length < 2) continue;
-    let iFrom = 0;
-    let dFrom = Infinity;
-    let iTo = 0;
-    let dTo = Infinity;
-    for (let i = 0; i < pts.length; i++) {
-      const df = haversineKm([fromStn.lat, fromStn.lng], pts[i]);
-      if (df < dFrom) {
-        dFrom = df;
-        iFrom = i;
-      }
-      const dt = haversineKm([toStn.lat, toStn.lng], pts[i]);
-      if (dt < dTo) {
-        dTo = dt;
-        iTo = i;
-      }
-    }
-    const sumD = dFrom + dTo;
-    if (dFrom <= 3.0 && dTo <= 3.0 && sumD < bestScore) {
-      bestScore = sumD;
-      const sliced =
-        iFrom <= iTo
-          ? pts.slice(iFrom, iTo + 1)
-          : pts.slice(iTo, iFrom + 1).reverse();
-      bestPts = [[fromStn.lat, fromStn.lng], ...sliced, [toStn.lat, toStn.lng]];
+  const out = [];
+  const pushPt = (pt) => {
+    if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) return;
+    const last = out[out.length - 1];
+    if (last && Math.abs(last[0] - pt[0]) < 1e-6 && Math.abs(last[1] - pt[1]) < 1e-6) return;
+    out.push(pt);
+  };
+
+  for (let i = 0; i < stopCodes.length - 1; i++) {
+    const sA = RAIL_STATIONS[stopCodes[i]];
+    const sB = RAIL_STATIONS[stopCodes[i + 1]];
+    if (!sA || !sB) continue;
+    const matchedPts = matchRealTrackLeg(railTracks, {
+      system: leg.mode,
+      lineCode: leg.lineCode,
+      stnA: sA,
+      stnB: sB,
+      sidA: sA.ref || '',
+      sidB: sB.ref || '',
+    });
+    if (Array.isArray(matchedPts) && matchedPts.length >= 2) {
+      matchedPts.forEach(pushPt);
+    } else {
+      pushPt([sA.lat, sA.lng]);
+      pushPt([sB.lat, sB.lng]);
     }
   }
-  return bestPts;
+  return out.length >= 2 ? out : null;
 }
 
 export async function planTaiwanJourneys(origin, dest, railTracks = null, options = {}) {
@@ -829,11 +833,9 @@ export async function planTaiwanJourneys(origin, dest, railTracks = null, option
 
     const polyline = [[origin.lat, origin.lng]];
     graphPath.legs.forEach((leg) => {
-      const fStn = RAIL_STATIONS[leg.fromCode];
-      const tStn = RAIL_STATIONS[leg.toCode];
       const realSlice =
         leg.lineCode && leg.mode !== 'walk_xfer'
-          ? sliceRealRailTrack(leg.lineCode, fStn, tStn, railTracks)
+          ? sliceRealRailTrack(leg, railTracks)
           : null;
       if (realSlice && realSlice.length >= 2) {
         realSlice.forEach((pt) => polyline.push(pt));

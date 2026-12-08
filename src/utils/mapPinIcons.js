@@ -189,12 +189,13 @@ export function buildLiveVehicleIconHtml(
     v.delayMin > 0
       ? `<span class="tw-veh-delay">+${v.delayMin}</span>`
       : '';
+  const dwellHtml = v.dwelling ? '<span class="tw-veh-dwell">停靠</span>' : '';
 
   return `<div class="tw-veh-wrap">
-    <div class="tw-veh-pod${selected ? ' is-selected' : ''}" style="background:${bg};color:${textColor};--veh-color:${bg};">
+    <div class="tw-veh-pod${selected ? ' is-selected' : ''}${v.dwelling ? ' is-dwelling' : ''}" style="background:${bg};color:${textColor};--veh-color:${bg};">
       <span class="tw-veh-heading" style="transform:rotate(${bearing}deg);border-bottom-color:${bg};"></span>
       ${renderSvgGlyph(glyphType, 14)}
     </div>
-    <span class="tw-veh-tag" style="border-left-color:${bg};">${escapeBadgeHtml(badgeTxt)}${delayHtml}</span>
+    <span class="tw-veh-tag" style="border-left-color:${bg};">${escapeBadgeHtml(badgeTxt)}${dwellHtml}${delayHtml}</span>
   </div>`;
 }

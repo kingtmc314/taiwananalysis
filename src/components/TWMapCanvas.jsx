@@ -56,7 +56,10 @@ import {
   getEarthquakeColor,
   haversineKm,
 } from '../utils/metrics';
-import { estimateLiveTaiwanVehicles } from '../utils/twVehicleEstimator';
+import {
+  buildRealTrainTrackPolyline,
+  estimateLiveTaiwanVehicles,
+} from '../utils/twVehicleEstimator';
 import {
   computeParallelRailTracks,
   computeParallelStationShift,
@@ -248,6 +251,7 @@ export default function TWMapCanvas({
   const mapElRef = useRef(null);
   const mapRef = useRef(null);
   const tileRef = useRef(null);
+  const fallbackTileRef = useRef(null);
   const labelTileRef = useRef(null);
   const layerRefs = useRef({});
   const activeDetailCallbackRef = useRef(null);
@@ -513,21 +517,124 @@ export default function TWMapCanvas({
     };
   }, [isZh]);
 
-  // 2. Basemap switcher (NLSC EMAP / Light / Topo / Satellite + OSM fallback)
+  // 2. Basemap switcher (Fast CDN underlay + NLSC EMAP / Light / Topo / Satellite + per-tile retry)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (tileRef.current) {
-      map.removeLayer(tileRef.current);
-      tileRef.current = null;
-    }
-    if (labelTileRef.current) {
-      map.removeLayer(labelTileRef.current);
-      labelTileRef.current = null;
-    }
+
+    const cleanupLayers = () => {
+      if (tileRef.current) {
+        map.removeLayer(tileRef.current);
+        tileRef.current = null;
+      }
+      if (fallbackTileRef.current) {
+        map.removeLayer(fallbackTileRef.current);
+        fallbackTileRef.current = null;
+      }
+      if (labelTileRef.current) {
+        map.removeLayer(labelTileRef.current);
+        labelTileRef.current = null;
+      }
+    };
+    cleanupLayers();
+
+    const timers = new Set();
+    let disposed = false;
+
+    const attachTileResilience = (layer, { hasUnderlay = true } = {}) => {
+      const clearWatchdog = (img) => {
+        if (img?._stallTimer) {
+          clearTimeout(img._stallTimer);
+          timers.delete(img._stallTimer);
+          img._stallTimer = null;
+        }
+      };
+
+      layer.on('tileloadstart', (ev) => {
+        const img = ev?.tile;
+        if (!img) return;
+        const baseSrc = img.dataset.baseSrc || String(img.src || '').split('?')[0];
+        if (!baseSrc) return;
+        img.dataset.baseSrc = baseSrc;
+        clearWatchdog(img);
+        const tid = setTimeout(() => {
+          timers.delete(tid);
+          if (disposed || !img.isConnected) return;
+          if (img.complete && img.naturalWidth > 0) return;
+          if (Number(img.dataset.stallRetry || 0) === 0) {
+            img.dataset.stallRetry = '1';
+            img.src = `${baseSrc}${baseSrc.includes('?') ? '&' : '?'}rt=1`;
+          }
+        }, 6500);
+        img._stallTimer = tid;
+        timers.add(tid);
+      });
+
+      layer.on('tileload', (ev) => {
+        const img = ev?.tile;
+        if (!img) return;
+        clearWatchdog(img);
+        img.style.opacity = '';
+      });
+
+      layer.on('tileunload', (ev) => {
+        clearWatchdog(ev?.tile);
+      });
+
+      layer.on('tileerror', (ev) => {
+        const img = ev?.tile;
+        if (!img) return;
+        clearWatchdog(img);
+        const baseSrc = img.dataset.baseSrc || String(img.src || '').split('?')[0];
+        if (!baseSrc) {
+          if (hasUnderlay) img.style.opacity = '0';
+          return;
+        }
+        img.dataset.baseSrc = baseSrc;
+        const tries = Number(img.dataset.retry || 0);
+        if (tries < 2) {
+          img.dataset.retry = String(tries + 1);
+          const delayMs = (tries === 0 ? 700 : 1800) + Math.round(Math.random() * 400);
+          const tid = setTimeout(() => {
+            timers.delete(tid);
+            if (disposed || !img.isConnected) return;
+            img.src = `${baseSrc}${baseSrc.includes('?') ? '&' : '?'}r=${tries + 1}`;
+          }, delayMs);
+          timers.add(tid);
+        } else if (hasUnderlay) {
+          img.style.opacity = '0';
+        }
+      });
+    };
 
     const nlscAttr = '© <a href="https://maps.nlsc.gov.tw/" target="_blank">國土測繪中心 NLSC</a>';
     const osmAttr = '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+
+    // Always mount a fast global CDN underlay so zooming/panning never reveals bare gray gaps
+    const underlayLayer =
+      basemap === 'nlsc_sat'
+        ? L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            {
+              attribution: '© Esri World Imagery',
+              maxNativeZoom: 18,
+              maxZoom: 19,
+              keepBuffer: 4,
+              updateWhenZooming: false,
+              zIndex: 1,
+            }
+          )
+        : L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
+            subdomains: 'abcd',
+            attribution: '© OpenStreetMap / CARTO',
+            maxNativeZoom: 19,
+            maxZoom: 19,
+            keepBuffer: 6,
+            updateWhenZooming: false,
+            zIndex: 1,
+          });
+    underlayLayer.addTo(map);
+    fallbackTileRef.current = underlayLayer;
 
     let url = 'https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}';
     let attr = nlscAttr;
@@ -542,25 +649,42 @@ export default function TWMapCanvas({
       attr = osmAttr;
     }
 
-    const baseLayer = L.tileLayer(url, { attribution: attr, maxZoom: 19, crossOrigin: true });
-    let switchedFallback = false;
-    baseLayer.on('tileerror', () => {
-      if (!switchedFallback && basemap !== 'osm') {
-        switchedFallback = true;
-        baseLayer.setUrl('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png');
-      }
+    const baseLayer = L.tileLayer(url, {
+      attribution: attr,
+      maxZoom: 19,
+      maxNativeZoom: 19,
+      keepBuffer: basemap === 'osm' ? 6 : 8,
+      updateWhenZooming: false,
+      updateWhenIdle: false,
+      zIndex: 2,
     });
+    attachTileResilience(baseLayer, { hasUnderlay: true });
     baseLayer.addTo(map);
     tileRef.current = baseLayer;
 
     if (basemap === 'nlsc_sat') {
       const lbl = L.tileLayer(
         'https://wmts.nlsc.gov.tw/wmts/EMAP2/default/GoogleMapsCompatible/{z}/{y}/{x}',
-        { opacity: 0.68, maxZoom: 19, crossOrigin: true }
+        {
+          opacity: 0.68,
+          maxZoom: 19,
+          maxNativeZoom: 19,
+          keepBuffer: 6,
+          updateWhenZooming: false,
+          zIndex: 3,
+        }
       );
+      attachTileResilience(lbl, { hasUnderlay: true });
       lbl.addTo(map);
       labelTileRef.current = lbl;
     }
+
+    return () => {
+      disposed = true;
+      timers.forEach((tid) => clearTimeout(tid));
+      timers.clear();
+      cleanupLayers();
+    };
   }, [basemap]);
 
   // 3. Focus map when parent triggers a jump / reset
@@ -1339,7 +1463,7 @@ export default function TWMapCanvas({
           ? `<div style="font-size:10.5px;color:#64748b;margin-top:2px;">全線時刻：${escapeHtml(v.originDepTime)} 發 → ${escapeHtml(v.finalArrTime)} 抵 · ${v.speedKmh} km/h</div>`
           : `<div style="font-size:10.5px;color:#64748b;margin-top:2px;">推估時速 ~${v.speedKmh} km/h · 航向 ${Math.round(v.bearing)}°</div>`;
       const atRow = v.dwelling && v.atStationZh
-        ? `<div>進站停靠：<b>${escapeHtml(v.atStationZh)}</b></div>`
+        ? `<div>進站停靠：<b>${escapeHtml(v.atStationZh)}</b>${v.dwellRemSec ? ` · <span style="color:#15803d;font-weight:700;">約 ${v.dwellRemSec} 秒後發車</span>` : ''}</div>`
         : '';
 
       const wrapClass = v.kind === 'FERRY' ? ' class="tw-popup-no-detail"' : '';
@@ -2155,43 +2279,78 @@ export default function TWMapCanvas({
     }).addTo(grp);
   }, [activeInterchangeHub]);
 
-  // 14c. Active Selected Train Calling Stops & Route Overlay
+  // 14c. Active Selected Train Calling Stops & Real Curved Track Route Overlay
   useEffect(() => {
     const grp = layerRefs.current.trainRoute;
     if (!grp) return;
     grp.clearLayers();
     if (!activeTrainDetail?.stops?.length) return;
 
-    const coords = activeTrainDetail.stops
-      .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
-      .map((s) => [s.lat, s.lng]);
+    const lineClr = activeTrainDetail.color || '#0b5cab';
+    const trackGeom = buildRealTrainTrackPolyline(activeTrainDetail, railTracks);
+    const fullCoords =
+      trackGeom.fullCoords.length >= 2
+        ? trackGeom.fullCoords
+        : activeTrainDetail.stops
+            .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
+            .map((s) => [s.lat, s.lng]);
 
-    if (coords.length >= 2) {
-      L.polyline(coords, {
+    if (fullCoords.length >= 2) {
+      L.polyline(fullCoords, {
         color: '#ffffff',
-        weight: 8,
-        opacity: 0.72,
+        weight: 9,
+        opacity: 0.88,
+        lineCap: 'round',
+        lineJoin: 'round',
+        smoothFactor: 0.2,
         pane: 'journeyPane',
         interactive: false,
       }).addTo(grp);
-      L.polyline(coords, {
-        color: activeTrainDetail.color || '#0b5cab',
-        weight: 4,
-        opacity: 0.92,
-        dashArray: '8 5',
-        pane: 'journeyPane',
-        interactive: false,
-      }).addTo(grp);
+
+      if (trackGeom.passedCoords.length >= 2 && trackGeom.remainingCoords.length >= 2) {
+        L.polyline(trackGeom.passedCoords, {
+          color: lineClr,
+          weight: 4.5,
+          opacity: 0.48,
+          lineCap: 'round',
+          lineJoin: 'round',
+          smoothFactor: 0.2,
+          pane: 'journeyPane',
+          interactive: false,
+        }).addTo(grp);
+        L.polyline(trackGeom.remainingCoords, {
+          color: lineClr,
+          weight: 5,
+          opacity: 0.98,
+          lineCap: 'round',
+          lineJoin: 'round',
+          smoothFactor: 0.2,
+          pane: 'journeyPane',
+          interactive: false,
+        }).addTo(grp);
+      } else {
+        L.polyline(fullCoords, {
+          color: lineClr,
+          weight: 4.8,
+          opacity: 0.96,
+          lineCap: 'round',
+          lineJoin: 'round',
+          smoothFactor: 0.2,
+          pane: 'journeyPane',
+          interactive: false,
+        }).addTo(grp);
+      }
     }
 
     activeTrainDetail.stops.forEach((st) => {
       if (!Number.isFinite(st.lat) || !Number.isFinite(st.lng)) return;
-      const isHighlight = st.status === 'current' || st.status === 'next' || st.isFocused;
+      const isActive =
+        st.status === 'current' || st.status === 'arriving' || st.status === 'next' || st.isFocused;
+      const isPrev = st.status === 'prev';
       const isPassed = st.status === 'passed';
-      const dotPx = isHighlight ? 16 : 12;
-      const borderPx = isHighlight ? 3 : 2.2;
-      const lineClr = activeTrainDetail.color || '#0b5cab';
-      const fillClr = isHighlight ? '#22c55e' : isPassed ? '#cbd5e1' : '#ffffff';
+      const dotPx = isActive ? 16 : isPrev ? 14 : isPassed ? 11 : 12;
+      const borderPx = isActive ? 3 : isPrev ? 2.5 : isPassed ? 2 : 2.2;
+      const fillClr = isActive ? '#22c55e' : isPrev ? '#f59e0b' : isPassed ? '#cbd5e1' : '#ffffff';
       const icon = L.divIcon({
         className: 'tw-stn-hit-wrap',
         iconSize: [36, 36],
@@ -2202,7 +2361,7 @@ export default function TWMapCanvas({
       L.marker([st.lat, st.lng], {
         icon,
         pane: 'journeyPane',
-        zIndexOffset: isHighlight ? 400 : 100,
+        zIndexOffset: isActive ? 400 : isPrev ? 300 : 100,
       })
         .bindTooltip(
           `<b>${escapeHtml(st.nameZh)}</b> · ${escapeHtml(st.depTime)} (${escapeHtml(st.platform || st.trackShort)})`,
@@ -2210,7 +2369,7 @@ export default function TWMapCanvas({
         )
         .addTo(grp);
     });
-  }, [activeTrainDetail]);
+  }, [activeTrainDetail, railTracks]);
 
   // 15. Active Taiwan Bus Route Map, Ordered Stops & Live Buses
   useEffect(() => {

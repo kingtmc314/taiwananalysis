@@ -8,6 +8,7 @@ import {
 } from '../data/twRailData';
 import { RAIL_LINE_SHORT, getRailTextColor, resolveRailPlatform } from './railPlatform';
 import { haversineKm } from './metrics';
+import { resolveStopDwellWindow } from './twVehicleEstimator';
 
 export const THSR_STATION_META = {
   '01': {
@@ -547,8 +548,11 @@ export function lookupTrainDetail(
     const lastArrM = rawStops[rawStops.length - 1]?.[1] ?? rawStops[rawStops.length - 1]?.[2] ?? firstDepM;
     const totalDurationMin = Math.max(1, lastArrM - firstDepM);
 
+    const thsrWins = rawStops.map((_, i) => resolveStopDwellWindow(rawStops, i, 1.2, 0));
+    const firstWinArr = thsrWins[0]?.effArr ?? firstDepM - 1;
+    const lastWinDep = thsrWins[rawStops.length - 1]?.effDep ?? lastArrM + 1;
     const effNowThsr =
-      curMin < firstDepM - 2 && curMin + 1440 >= firstDepM - 2 && curMin + 1440 <= lastArrM + 1
+      curMin < firstWinArr && curMin + 1440 >= firstWinArr && curMin + 1440 <= lastWinDep
         ? curMin + 1440
         : curMin;
     let isRunning = false;
@@ -558,41 +562,29 @@ export function lookupTrainDetail(
     let nextIdx = -1;
     let progressPct = 0;
 
-    if (effNowThsr >= firstDepM - 2 && effNowThsr <= lastArrM + 1) {
+    if (effNowThsr >= firstWinArr && effNowThsr <= lastWinDep) {
       isRunning = true;
-      if (effNowThsr <= firstDepM) {
-        dwellingIdx = 0;
-        prevIdx = -1;
-        nextIdx = rawStops.length > 1 ? 1 : -1;
-        livePhase = 'dwelling';
-      } else {
+      for (let i = 0; i < rawStops.length; i++) {
+        if (effNowThsr >= thsrWins[i].effArr && effNowThsr <= thsrWins[i].effDep) {
+          dwellingIdx = i;
+          prevIdx = i > 0 ? i - 1 : -1;
+          nextIdx = i < rawStops.length - 1 ? i + 1 : -1;
+          livePhase = 'dwelling';
+          break;
+        }
+      }
+      if (dwellingIdx === -1) {
         for (let i = 0; i < rawStops.length - 1; i++) {
-          const a = rawStops[i];
-          const b = rawStops[i + 1];
-          if (effNowThsr >= a[1] - 0.15 && effNowThsr <= a[2] + 0.35) {
-            dwellingIdx = i;
-            prevIdx = i > 0 ? i - 1 : -1;
-            nextIdx = i + 1;
-            livePhase = 'dwelling';
-            break;
-          }
-          if (effNowThsr > a[2] + 0.35 && effNowThsr <= b[1]) {
+          if (effNowThsr > thsrWins[i].effDep && effNowThsr < thsrWins[i + 1].effArr) {
             prevIdx = i;
             nextIdx = i + 1;
-            livePhase = b[1] - effNowThsr <= 1.2 ? 'arriving' : 'enroute';
+            livePhase = rawStops[i + 1][1] - effNowThsr <= 1.2 ? 'arriving' : 'enroute';
             break;
           }
         }
       }
-      const lastArr = rawStops[rawStops.length - 1][1];
-      if (dwellingIdx === -1 && prevIdx === -1 && effNowThsr >= lastArr - 0.5) {
-        dwellingIdx = rawStops.length - 1;
-        prevIdx = Math.max(0, rawStops.length - 2);
-        nextIdx = -1;
-        livePhase = 'dwelling';
-      }
       progressPct = Math.max(0, Math.min(100, Math.round(((effNowThsr - firstDepM) / totalDurationMin) * 100)));
-    } else if (effNowThsr > lastArrM + 1) {
+    } else if (effNowThsr > lastWinDep) {
       livePhase = 'finished';
       progressPct = 100;
     } else {
@@ -716,8 +708,11 @@ export function lookupTrainDetail(
     const lastArrM = (rawStops[rawStops.length - 1]?.[1] ?? rawStops[rawStops.length - 1]?.[2] ?? firstDepM) + delayMin;
     const totalDurationMin = Math.max(1, (rawStops[rawStops.length - 1]?.[1] ?? 0) - (rawStops[0]?.[2] ?? 0));
 
+    const traWins = rawStops.map((_, i) => resolveStopDwellWindow(rawStops, i, 0.75, delayMin));
+    const firstWinArr = traWins[0]?.effArr ?? firstDepM - 1;
+    const lastWinDep = traWins[rawStops.length - 1]?.effDep ?? lastArrM + 1;
     const effNowTra =
-      curMin < firstDepM - 2 && curMin + 1440 >= firstDepM - 2 && curMin + 1440 <= lastArrM + 1
+      curMin < firstWinArr && curMin + 1440 >= firstWinArr && curMin + 1440 <= lastWinDep
         ? curMin + 1440
         : curMin;
     let isRunning = false;
@@ -727,42 +722,30 @@ export function lookupTrainDetail(
     let nextIdx = -1;
     let progressPct = 0;
 
-    if (effNowTra >= firstDepM - 2 && effNowTra <= lastArrM + 1) {
+    if (effNowTra >= firstWinArr && effNowTra <= lastWinDep) {
       isRunning = true;
-      if (effNowTra <= firstDepM) {
-        dwellingIdx = 0;
-        prevIdx = -1;
-        nextIdx = rawStops.length > 1 ? 1 : -1;
-        livePhase = 'dwelling';
-      } else {
+      for (let i = 0; i < rawStops.length; i++) {
+        if (effNowTra >= traWins[i].effArr && effNowTra <= traWins[i].effDep) {
+          dwellingIdx = i;
+          prevIdx = i > 0 ? i - 1 : -1;
+          nextIdx = i < rawStops.length - 1 ? i + 1 : -1;
+          livePhase = 'dwelling';
+          break;
+        }
+      }
+      if (dwellingIdx === -1) {
         for (let i = 0; i < rawStops.length - 1; i++) {
-          const aArr = rawStops[i][1] + delayMin;
-          const aDep = rawStops[i][2] + delayMin;
-          const bArr = rawStops[i + 1][1] + delayMin;
-          if (effNowTra >= aArr - 0.15 && effNowTra <= aDep + 0.35) {
-            dwellingIdx = i;
-            prevIdx = i > 0 ? i - 1 : -1;
-            nextIdx = i + 1;
-            livePhase = 'dwelling';
-            break;
-          }
-          if (effNowTra > aDep + 0.35 && effNowTra <= bArr) {
+          if (effNowTra > traWins[i].effDep && effNowTra < traWins[i + 1].effArr) {
             prevIdx = i;
             nextIdx = i + 1;
+            const bArr = rawStops[i + 1][1] + delayMin;
             livePhase = bArr - effNowTra <= 1.2 ? 'arriving' : 'enroute';
             break;
           }
         }
       }
-      const lastArr = rawStops[rawStops.length - 1][1] + delayMin;
-      if (dwellingIdx === -1 && prevIdx === -1 && effNowTra >= lastArr - 0.5) {
-        dwellingIdx = rawStops.length - 1;
-        prevIdx = Math.max(0, rawStops.length - 2);
-        nextIdx = -1;
-        livePhase = 'dwelling';
-      }
       progressPct = Math.max(0, Math.min(100, Math.round(((effNowTra - firstDepM) / Math.max(1, lastArrM - firstDepM)) * 100)));
-    } else if (effNowTra > lastArrM + 1) {
+    } else if (effNowTra > lastWinDep) {
       livePhase = 'finished';
       progressPct = 100;
     } else {
@@ -834,6 +817,7 @@ export function lookupTrainDetail(
       trainNo: `${trainNo}次`,
       rawTrainNo: trainNo,
       serviceClass: typeZh || '區間車',
+      tripLine: tripLine || 0,
       tripLineTag,
       dirKey: dKey,
       directionZh: `${dirLabel}${tripLineTag ? ` (${tripLineTag})` : ''} · ${startZh} ➔ ${endZh}`,
@@ -877,24 +861,71 @@ export function lookupTrainDetail(
 
   let lineStations = [];
   const lineOsmStations = pool.filter((s) => (s.lines || []).includes(lineCode));
-  const rawTrackSeg = railTracks?.lines?.[lineCode]?.lines?.[0];
-  if (lineOsmStations.length > stnCodes.length && Array.isArray(rawTrackSeg) && rawTrackSeg.length >= 2) {
-    lineStations = lineOsmStations
+  const rawTrackSegs = railTracks?.lines?.[lineCode]?.lines || [];
+  let sortSeg = rawTrackSegs[0];
+  let stationPool = lineOsmStations;
+  let maxDegSq = Infinity;
+
+  if (lineCode === 'TY_AIR' && rawTrackSegs.length >= 2) {
+    sortSeg = [...rawTrackSegs[0], ...rawTrackSegs[1].slice(1)];
+  } else if (lineCode === 'TPE_R') {
+    const wantXinbeitou = /新北投/.test(`${focusNorm}${destNorm}${trainRef.originZh || ''}`);
+    if (wantXinbeitou && rawTrackSegs.length >= 2) {
+      sortSeg = rawTrackSegs[1];
+      stationPool = lineOsmStations.filter((s) => /北投|新北投/.test(s.name_zh));
+    } else if (Array.isArray(rawTrackSegs[0])) {
+      sortSeg = rawTrackSegs[0];
+      maxDegSq = 0.0035 ** 2;
+    }
+  } else if (lineCode === 'TPE_G') {
+    const wantXiaobitan = /小碧潭/.test(`${focusNorm}${destNorm}${trainRef.originZh || ''}`);
+    if (wantXiaobitan && rawTrackSegs.length >= 2) {
+      sortSeg = rawTrackSegs[1];
+      stationPool = lineOsmStations.filter((s) => /七張|小碧潭/.test(s.name_zh));
+    } else if (Array.isArray(rawTrackSegs[0])) {
+      sortSeg = rawTrackSegs[0];
+      maxDegSq = 0.0035 ** 2;
+    }
+  } else if (lineCode === 'TPE_DLRT') {
+    const wantBlueOcean = /漁人碼頭|沙崙|海洋大學|藍海/.test(`${focusNorm}${destNorm}${trainRef.originZh || ''}`);
+    if (wantBlueOcean && rawTrackSegs.length >= 2) {
+      let joinIdx = 0;
+      let bestJoinD = Infinity;
+      const pJoin = rawTrackSegs[1][0];
+      for (let i = 0; i < rawTrackSegs[0].length; i++) {
+        const d = (rawTrackSegs[0][i][0] - pJoin[0]) ** 2 + (rawTrackSegs[0][i][1] - pJoin[1]) ** 2;
+        if (d < bestJoinD) {
+          bestJoinD = d;
+          joinIdx = i;
+        }
+      }
+      sortSeg = [...rawTrackSegs[0].slice(0, joinIdx + 1), ...rawTrackSegs[1]];
+      maxDegSq = 0.0035 ** 2;
+    } else if (Array.isArray(rawTrackSegs[0])) {
+      sortSeg = rawTrackSegs[0];
+      maxDegSq = 0.0035 ** 2;
+    }
+  }
+
+  if (lineOsmStations.length >= stnCodes.length && Array.isArray(sortSeg) && sortSeg.length >= 2 && stationPool.length >= 2) {
+    lineStations = stationPool
       .map((s) => {
         let bestI = 0;
         let bestD = Infinity;
-        for (let i = 0; i < rawTrackSeg.length; i++) {
-          const d = (s.lat - rawTrackSeg[i][0]) ** 2 + (s.lng - rawTrackSeg[i][1]) ** 2;
+        for (let i = 0; i < sortSeg.length; i++) {
+          const d = (s.lat - sortSeg[i][0]) ** 2 + (s.lng - sortSeg[i][1]) ** 2;
           if (d < bestD) {
             bestD = d;
             bestI = i;
           }
         }
-        return { s, bestI };
+        return { s, bestI, bestD };
       })
+      .filter((x) => x.bestD <= maxDegSq)
       .sort((a, b) => a.bestI - b.bestI)
       .map((x) => x.s);
-  } else {
+  }
+  if (lineStations.length < 2) {
     lineStations = stnCodes
       .map((sc) => RAIL_STATIONS[sc] || pool.find((s) => s.code === sc || s.ref === sc))
       .filter(Boolean);
@@ -942,7 +973,12 @@ export function lookupTrainDetail(
     const pLiveIdx = trainRef.prevStationZh ? matchStopIdx(filteredStations, trainRef.prevStationZh) : -1;
     const nLiveIdx = trainRef.nextStationZh ? matchStopIdx(filteredStations, trainRef.nextStationZh) : -1;
     if (pLiveIdx !== -1 && nLiveIdx !== -1 && pLiveIdx !== nLiveIdx) {
-      if (pLiveIdx > nLiveIdx) filteredStations.reverse();
+      const half = filteredStations.length / 2;
+      const isWrapForward = lineCode === 'KHH_LRT' && pLiveIdx - nLiveIdx > half;
+      const isWrapBackward = lineCode === 'KHH_LRT' && nLiveIdx - pLiveIdx > half;
+      if ((pLiveIdx > nLiveIdx && !isWrapForward) || isWrapBackward) {
+        filteredStations.reverse();
+      }
     } else if (destNorm) {
       const destIdx = filteredStations.findIndex(
         (s) => normClean(s.name_zh).includes(destNorm) || destNorm.includes(normClean(s.name_zh))
@@ -978,13 +1014,19 @@ export function lookupTrainDetail(
     const pIdx = trainRef.prevStationZh ? matchStopIdx(filteredStations, trainRef.prevStationZh) : -1;
     if (atIdx !== -1) {
       anchorFinalIdx = atIdx;
-      anchorMin = Number.isFinite(trainRef.anchorArrMin) ? trainRef.anchorArrMin : curMin;
-    } else if (nIdx !== -1) {
+      anchorMin =
+        atIdx > 0 && atIdx < filteredStations.length - 1 && Number.isFinite(trainRef.anchorArrMin)
+          ? trainRef.anchorArrMin
+          : curMin;
+    } else if (nIdx > 0) {
       anchorFinalIdx = nIdx;
-      anchorMin = Number.isFinite(trainRef.anchorArrMin) ? trainRef.anchorArrMin : (curMin + (trainRef.etaMin ?? 1));
+      anchorMin = Number.isFinite(trainRef.anchorArrMin) ? trainRef.anchorArrMin : curMin + (trainRef.etaMin ?? 1);
     } else if (pIdx !== -1) {
       anchorFinalIdx = pIdx;
-      anchorMin = curMin - 1;
+      anchorMin = curMin - 0.5;
+    } else if (nIdx === 0) {
+      anchorFinalIdx = 0;
+      anchorMin = curMin;
     }
   }
 

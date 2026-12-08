@@ -35,7 +35,8 @@ function indexPolyline(path) {
   for (let i = 0; i < path.length - 1; i++) {
     cum.push(cum[cum.length - 1] + haversineKm(path[i], path[i + 1]) * 1000);
   }
-  return { path, cum, totalLenM: cum[cum.length - 1] };
+  const isClosedLoop = path.length >= 4 && haversineKm(path[0], path[path.length - 1]) < 0.25;
+  return { path, cum, totalLenM: cum[cum.length - 1], isClosedLoop };
 }
 
 function sampleIndexedPath(seg, targetDistM) {
@@ -178,7 +179,7 @@ function getTrackIndex(railTracks) {
     stations.forEach((s) => {
       if (!(s.lines || []).includes(lineCode)) return;
       const proj = projectPointOnIndexedSeg(mainSeg, s.lat, s.lng);
-      if (proj.offsetM < 1200) {
+      if (proj.offsetM < 320) {
         const norm = normalizeTwStationName(s.name_zh);
         const stopRec = {
           code: s.code,
@@ -195,13 +196,33 @@ function getTrackIndex(railTracks) {
     });
     lineStops.sort((a, b) => a.distM - b.distM);
 
+    const compositeSegs = [];
+    if (rawSegs.length >= 2) {
+      if (lineCode === 'TY_AIR') {
+        const stitched = stitchPaths(rawSegs[0], rawSegs[1]);
+        if (stitched.length >= 2) compositeSegs.push(indexPolyline(stitched));
+      } else if (lineCode === 'TPE_DLRT') {
+        const joinIdx = closestVertexIdx(rawSegs[0], rawSegs[1][0]);
+        const stitched = stitchPaths(rawSegs[0].slice(0, joinIdx + 1), rawSegs[1]);
+        if (stitched.length >= 2) compositeSegs.push(indexPolyline(stitched));
+      } else if (lineCode === 'TPE_R' || lineCode === 'TPE_G') {
+        const joinIdx = closestVertexIdx(rawSegs[0], rawSegs[1][0]);
+        const st1 = stitchPaths(rawSegs[0].slice(0, joinIdx + 1), rawSegs[1]);
+        if (st1.length >= 2) compositeSegs.push(indexPolyline(st1));
+        const st2 = stitchPaths([...rawSegs[0].slice(joinIdx)].reverse(), rawSegs[1]);
+        if (st2.length >= 2) compositeSegs.push(indexPolyline(st2));
+      }
+    }
+
     lines[lineCode] = {
       lineCode,
       system: obj.system,
       mainSeg,
       segs: indexedSegs,
+      compositeSegs,
       stops: lineStops,
       thsrDistByNorm,
+      stopGoCache: new Map(),
     };
   });
 
@@ -328,6 +349,107 @@ function getTrackIndex(railTracks) {
   return idx;
 }
 
+function sliceIndexedSegPoints(seg, distA, distB) {
+  if (!seg || !Array.isArray(seg.path) || seg.path.length < 2) return [];
+  const pushPt = (out, pt) => {
+    if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) return;
+    const last = out[out.length - 1];
+    if (last && Math.abs(last[0] - pt[0]) < 1e-6 && Math.abs(last[1] - pt[1]) < 1e-6) return;
+    out.push(pt);
+  };
+  const sliceLinear = (dStart, dEnd) => {
+    const res = [];
+    const p0 = sampleIndexedPath(seg, dStart);
+    if (p0) pushPt(res, [p0.lat, p0.lng]);
+    if (dStart <= dEnd) {
+      for (let k = 0; k < seg.path.length; k++) {
+        if (seg.cum[k] > dStart && seg.cum[k] < dEnd) pushPt(res, seg.path[k]);
+      }
+    } else {
+      for (let k = seg.path.length - 1; k >= 0; k--) {
+        if (seg.cum[k] < dStart && seg.cum[k] > dEnd) pushPt(res, seg.path[k]);
+      }
+    }
+    const p1 = sampleIndexedPath(seg, dEnd);
+    if (p1) pushPt(res, [p1.lat, p1.lng]);
+    return res;
+  };
+  if (seg.isClosedLoop && seg.totalLenM > 100) {
+    const L = seg.totalLenM;
+    const fwdM = (((distB - distA) % L) + L) % L;
+    const bwdM = (((distA - distB) % L) + L) % L;
+    if (fwdM <= bwdM) {
+      if (distB >= distA) return sliceLinear(distA, distB);
+      const out = [];
+      sliceLinear(distA, L).forEach((p) => pushPt(out, p));
+      sliceLinear(0, distB).forEach((p) => pushPt(out, p));
+      return out;
+    }
+    if (distA >= distB) return sliceLinear(distA, distB);
+    const out = [];
+    sliceLinear(distA, 0).forEach((p) => pushPt(out, p));
+    sliceLinear(L, distB).forEach((p) => pushPt(out, p));
+    return out;
+  }
+  return sliceLinear(distA, distB);
+}
+
+function matchBestTraSegment(trackIdx, tripLine, sidA, sidB, stnA, stnB) {
+  if (!trackIdx || !stnA || !stnB) return null;
+  const kA = sidA ? String(sidA) : `${stnA.lat.toFixed(4)},${stnA.lng.toFixed(4)}`;
+  const kB = sidB ? String(sidB) : `${stnB.lat.toFixed(4)},${stnB.lng.toFixed(4)}`;
+  const cKey = `${tripLine || 0}:${kA}:${kB}`;
+  if (trackIdx.traLegCache.has(cKey)) return trackIdx.traLegCache.get(cKey);
+
+  const straightM = haversineKm([stnA.lat, stnA.lng], [stnB.lat, stnB.lng]) * 1000;
+  const maxTrackM = Math.max(25000, straightM * 2.8);
+  let best = null;
+  let bestScore = Infinity;
+
+  const candidates = [];
+  (trackIdx.traCompositeRoutes || []).forEach((cr) => {
+    candidates.push({ id: cr.id, lineCode: cr.lineCode, seg: cr.seg, isComposite: true });
+  });
+  ['TRA_COAST', 'TRA_EAST', 'TRA_SOUTH', 'TRA_PINGXI', 'TRA_NEIWAN', 'TRA_JIJI', 'TRA_SHALUN'].forEach((lc) => {
+    const lObj = trackIdx.lines[lc];
+    if (!lObj) return;
+    lObj.segs.forEach((seg, si) => {
+      candidates.push({ id: `${lc}_${si}`, lineCode: lc, seg, isComposite: false });
+    });
+  });
+
+  for (const cand of candidates) {
+    const rA = projectPointOnIndexedSeg(cand.seg, stnA.lat, stnA.lng);
+    const rB = projectPointOnIndexedSeg(cand.seg, stnB.lat, stnB.lng);
+    const trackDistM = Math.abs(rB.distM - rA.distM);
+    if (rA.offsetM >= 1500 || rB.offsetM >= 1500 || trackDistM <= 80 || trackDistM > maxTrackM) continue;
+
+    let penalty = cand.isComposite ? 0 : -1500;
+    if (tripLine === 1) {
+      if (cand.lineCode === 'TRA_COAST' || cand.id === 'coast_full' || cand.id === 'east_coast_full') {
+        penalty += 500000;
+      }
+    } else if (tripLine === 2) {
+      if (cand.id === 'mtn_full' || cand.id === 'east_mtn_full') {
+        penalty += 500000;
+      }
+    } else if (tripLine === 3) {
+      if (cand.id.startsWith('chengzhui')) {
+        penalty -= 20000;
+      }
+    }
+
+    const score = penalty + trackDistM + (rA.offsetM + rB.offsetM) * 3;
+    if (score < bestScore) {
+      bestScore = score;
+      best = { seg: cand.seg, lineCode: cand.lineCode, prevD: rA.distM, nextD: rB.distM };
+    }
+  }
+
+  trackIdx.traLegCache.set(cKey, best);
+  return best;
+}
+
 function traColorByClass(typeZh) {
   const s = String(typeZh || '');
   if (s.includes('3000') || s.includes('普悠瑪') || s.includes('太魯閣')) return '#b91c1c';
@@ -337,61 +459,92 @@ function traColorByClass(typeZh) {
   return '#1e3a8a';
 }
 
-function findActiveLeg(stops, curMin) {
+export function resolveStopDwellWindow(stops, idx, defaultDwellMin = 0.75, delayMin = 0) {
+  const s = stops[idx];
+  const rawArr = (s[1] ?? s[2] ?? 0) + delayMin;
+  const rawDep = (s[2] ?? s[1] ?? 0) + delayMin;
+  if (idx === 0) {
+    return { effArr: rawArr - 1.0, effDep: Math.max(rawDep, rawArr + 0.15) };
+  }
+  if (idx === stops.length - 1) {
+    return { effArr: rawArr - 0.25, effDep: rawArr + 1.0 };
+  }
+  if (rawDep > rawArr) {
+    return { effArr: rawArr, effDep: rawDep };
+  }
+  const prevDep = (stops[idx - 1][2] ?? stops[idx - 1][1] ?? rawArr - 2) + delayMin;
+  const nextArr = (stops[idx + 1][1] ?? stops[idx + 1][2] ?? rawDep + 2) + delayMin;
+  const lead = Math.min(defaultDwellMin * 0.78, Math.max(0.15, (rawArr - prevDep) * 0.28));
+  const trail = Math.min(defaultDwellMin * 0.22, Math.max(0.08, (nextArr - rawDep) * 0.15));
+  return { effArr: rawArr - lead, effDep: rawDep + trail };
+}
+
+function easeTrapezoid(u) {
+  const x = Math.max(0, Math.min(1, u));
+  const a = 0.18;
+  const inv = 1 / (1 - a);
+  if (x < a) return (0.5 * inv * x * x) / a;
+  if (x > 1 - a) {
+    const r = 1 - x;
+    return 1 - (0.5 * inv * r * r) / a;
+  }
+  return inv * (x - 0.5 * a);
+}
+
+function trapezoidVelFactor(u) {
+  const x = Math.max(0, Math.min(1, u));
+  const a = 0.18;
+  if (x < a) return x / a;
+  if (x > 1 - a) return (1 - x) / a;
+  return 1;
+}
+
+function findActiveLeg(stops, curMin, defaultDwellMin = 0.75) {
   if (!Array.isArray(stops) || stops.length < 2) return null;
+  const wins = stops.map((_, i) => resolveStopDwellWindow(stops, i, defaultDwellMin, 0));
   for (const offset of [0, 1440]) {
     const t = curMin + offset;
-    if (t < stops[0][2] - 1 || t > stops[stops.length - 1][1] + 1) continue;
-    for (let i = 0; i < stops.length - 1; i++) {
-      const a = stops[i];
-      const b = stops[i + 1];
-      if (t >= a[1] && t <= a[2]) {
-        const prev = i > 0 ? stops[i - 1] : stops[0];
-        const next = stops[i + 1];
+    if (t < wins[0].effArr || t > wins[wins.length - 1].effDep) continue;
+    // Pass 1: check all station dwell windows before enroute segments
+    for (let i = 0; i < stops.length; i++) {
+      if (t >= wins[i].effArr && t <= wins[i].effDep) {
         return {
-          at: a,
-          prev,
-          next,
+          at: stops[i],
+          prev: i > 0 ? stops[i - 1] : stops[0],
+          next: i < stops.length - 1 ? stops[i + 1] : stops[i],
           atIdx: i,
           prevIdx: Math.max(0, i - 1),
-          nextIdx: i + 1,
+          nextIdx: Math.min(stops.length - 1, i + 1),
           t,
           frac: 0,
+          rawFrac: 0,
           dwelling: true,
-          atStation: a[0],
+          dwellRemSec: Math.max(5, Math.round((wins[i].effDep - t) * 60)),
+          atStation: stops[i][0],
         };
       }
-      if (t >= a[2] && t <= b[1]) {
-        const dur = Math.max(0.25, b[1] - a[2]);
-        const frac = Math.max(0, Math.min(1, (t - a[2]) / dur));
+    }
+    // Pass 2: enroute between stop i and stop i + 1 with smooth acceleration/braking
+    for (let i = 0; i < stops.length - 1; i++) {
+      if (t > wins[i].effDep && t < wins[i + 1].effArr) {
+        const dur = Math.max(0.2, wins[i + 1].effArr - wins[i].effDep);
+        const rawFrac = Math.max(0, Math.min(1, (t - wins[i].effDep) / dur));
+        const frac = easeTrapezoid(rawFrac);
         return {
           at: null,
-          prev: a,
-          next: b,
+          prev: stops[i],
+          next: stops[i + 1],
           atIdx: -1,
           prevIdx: i,
           nextIdx: i + 1,
           t,
           frac,
+          rawFrac,
           dwelling: false,
+          dwellRemSec: 0,
           atStation: null,
         };
       }
-    }
-    const last = stops[stops.length - 1];
-    if (t >= last[1] && t <= last[1] + 1) {
-      return {
-        at: last,
-        prev: stops[stops.length - 2],
-        next: last,
-        atIdx: stops.length - 1,
-        prevIdx: stops.length - 2,
-        nextIdx: stops.length - 1,
-        t,
-        frac: 0,
-        dwelling: true,
-        atStation: last[0],
-      };
     }
   }
   return null;
@@ -450,7 +603,7 @@ export function estimateLiveTaiwanVehicles({
     railSchedule.thsr.forEach((rec) => {
       const [trainNo, dir, startZh, endZh, serviceClass, stops] = rec;
       if (seenNos.has(trainNo)) return;
-      const leg = findActiveLeg(stops, curMin);
+      const leg = findActiveLeg(stops, curMin, 1.2);
       if (!leg) return;
 
       const prevName = stnNames[leg.prev[0]] || startZh;
@@ -518,7 +671,8 @@ export function estimateLiveTaiwanVehicles({
         hasLiveBoard: false,
         isOfficial: true,
         dwelling: leg.dwelling,
-        arriving: !leg.dwelling && etaMin <= 1,
+        dwellRemSec: leg.dwellRemSec || 0,
+        arriving: !leg.dwelling && leg.next[1] - leg.t <= 1.2,
         progressPct,
         speedKmh: leg.dwelling ? 0 : serviceClass === '直達車' ? 285 : 245,
         label: trainNo,
@@ -553,59 +707,6 @@ export function estimateLiveTaiwanVehicles({
       return trackIdx.osmByNorm.get(`tra:${normalizeTwStationName(nm)}`) || null;
     };
 
-    const matchBestTraSegment = (tripLine, sidA, sidB, stnA, stnB) => {
-      const cKey = `${tripLine || 0}:${sidA}:${sidB}`;
-      if (trackIdx.traLegCache.has(cKey)) return trackIdx.traLegCache.get(cKey);
-
-      const straightM = haversineKm([stnA.lat, stnA.lng], [stnB.lat, stnB.lng]) * 1000;
-      const maxTrackM = Math.max(25000, straightM * 2.8);
-      let best = null;
-      let bestScore = Infinity;
-
-      const candidates = [];
-      (trackIdx.traCompositeRoutes || []).forEach((cr) => {
-        candidates.push({ id: cr.id, lineCode: cr.lineCode, seg: cr.seg, isComposite: true });
-      });
-      ['TRA_COAST', 'TRA_EAST', 'TRA_SOUTH', 'TRA_PINGXI', 'TRA_NEIWAN', 'TRA_JIJI', 'TRA_SHALUN'].forEach((lc) => {
-        const lObj = trackIdx.lines[lc];
-        if (!lObj) return;
-        lObj.segs.forEach((seg, si) => {
-          candidates.push({ id: `${lc}_${si}`, lineCode: lc, seg, isComposite: false });
-        });
-      });
-
-      for (const cand of candidates) {
-        const rA = projectPointOnIndexedSeg(cand.seg, stnA.lat, stnA.lng);
-        const rB = projectPointOnIndexedSeg(cand.seg, stnB.lat, stnB.lng);
-        const trackDistM = Math.abs(rB.distM - rA.distM);
-        if (rA.offsetM >= 1500 || rB.offsetM >= 1500 || trackDistM <= 80 || trackDistM > maxTrackM) continue;
-
-        let penalty = cand.isComposite ? 0 : -1500;
-        if (tripLine === 1) {
-          if (cand.lineCode === 'TRA_COAST' || cand.id === 'coast_full' || cand.id === 'east_coast_full') {
-            penalty += 500000;
-          }
-        } else if (tripLine === 2) {
-          if (cand.id === 'mtn_full' || cand.id === 'east_mtn_full') {
-            penalty += 500000;
-          }
-        } else if (tripLine === 3) {
-          if (cand.id.startsWith('chengzhui')) {
-            penalty -= 20000;
-          }
-        }
-
-        const score = penalty + trackDistM + (rA.offsetM + rB.offsetM) * 3;
-        if (score < bestScore) {
-          bestScore = score;
-          best = { seg: cand.seg, lineCode: cand.lineCode, prevD: rA.distM, nextD: rB.distM };
-        }
-      }
-
-      trackIdx.traLegCache.set(cKey, best);
-      return best;
-    };
-
     railSchedule.tra.forEach((rec) => {
       const [trainNo, dir, typeZh, tripLine, startZh, endZh, stops] = rec;
       if (seenTraNos.has(trainNo)) return;
@@ -613,7 +714,7 @@ export function estimateLiveTaiwanVehicles({
       const delayMin = liveInfo ? liveInfo.delayMin || 0 : 0;
       const effCurMin = curMin - delayMin;
 
-      const leg = findActiveLeg(stops, effCurMin);
+      const leg = findActiveLeg(stops, effCurMin, 0.75);
       if (!leg) return;
 
       const isTermDwell = leg.dwelling && leg.atIdx === stops.length - 1;
@@ -623,7 +724,7 @@ export function estimateLiveTaiwanVehicles({
       const nOsm = findOsmTraStation(posEndStop[0]);
       if (!pOsm || !nOsm) return;
 
-      const matched = matchBestTraSegment(tripLine, posStartStop[0], posEndStop[0], pOsm, nOsm);
+      const matched = matchBestTraSegment(trackIdx, tripLine, posStartStop[0], posEndStop[0], pOsm, nOsm);
       const segFrac = leg.dwelling ? (isTermDwell ? 1 : 0) : leg.frac;
       let bestLineCode = matched?.lineCode || 'TRA_WEST';
       let lat;
@@ -648,7 +749,7 @@ export function estimateLiveTaiwanVehicles({
       const comp = compassDirFromDelta(nOsm.lat - pOsm.lat, nOsm.lng - pOsm.lng);
       const railDirZh = dir === 1 ? '逆行' : '順行';
       const tripLineTag = tripLine === 1 ? '山線' : tripLine === 2 ? '海線' : tripLine === 3 ? '成追線' : '';
-      const etaMin = Math.max(0, Math.round(leg.next[1] + delayMin - curMin));
+      const etaMin = Math.max(0, Math.round(leg.next[1] - leg.t));
       const isExpress =
         typeZh.includes('自強') ||
         typeZh.includes('普悠瑪') ||
@@ -706,7 +807,8 @@ export function estimateLiveTaiwanVehicles({
         hasLiveBoard: Boolean(liveInfo),
         isOfficial: true,
         dwelling: leg.dwelling,
-        arriving: !leg.dwelling && etaMin <= 1,
+        dwellRemSec: leg.dwellRemSec || 0,
+        arriving: !leg.dwelling && leg.next[1] - leg.t <= 1.2,
         progressPct,
         speedKmh: leg.dwelling ? 0 : isExpress ? 110 : 75,
         label: trainNo,
@@ -720,7 +822,65 @@ export function estimateLiveTaiwanVehicles({
     if (addedTra > 0) coveredSystems.add('tra');
   }
 
-  // 3. MRT, LRT, and Fallback THSR/TRA (if overnight/offline) along oriented OSM polylines
+  // 3. MRT, LRT, and Fallback THSR/TRA (if overnight/offline) along oriented OSM polylines with true stop-and-go dwelling
+  const buildMetroStopGoProfile = (stops, maxLen, cruiseMps, dwellSec, termDwellSec, isClosedLoop, dir) => {
+    const ord = dir === 0 ? stops : [...stops].reverse();
+    const segments = [];
+    let cursor = 0;
+    for (let i = 0; i < ord.length; i++) {
+      const isEnd = !isClosedLoop && (i === 0 || i === ord.length - 1);
+      const dSec = isEnd ? termDwellSec : dwellSec;
+      const prevStop = i > 0 ? ord[i - 1] : isClosedLoop ? ord[ord.length - 1] : ord[0];
+      const nextStop = i < ord.length - 1 ? ord[i + 1] : isClosedLoop ? ord[0] : ord[ord.length - 1];
+      segments.push({
+        type: 'dwell',
+        ordIdx: i,
+        stop: ord[i],
+        prevStop,
+        nextStop,
+        distM: ord[i].distM,
+        startSec: cursor,
+        endSec: cursor + dSec,
+      });
+      cursor += dSec;
+
+      if (i < ord.length - 1 || isClosedLoop) {
+        const nxtIdx = (i + 1) % ord.length;
+        const fromD = ord[i].distM;
+        const toD = ord[nxtIdx].distM;
+        let legDistM;
+        let targetD;
+        if (isClosedLoop) {
+          if (dir === 0) {
+            legDistM = (((toD - fromD) % maxLen) + maxLen) % maxLen;
+            targetD = fromD + legDistM;
+          } else {
+            legDistM = (((fromD - toD) % maxLen) + maxLen) % maxLen;
+            targetD = fromD - legDistM;
+          }
+        } else {
+          legDistM = Math.abs(toD - fromD);
+          targetD = toD;
+        }
+        const runSec = Math.max(35, Math.round(legDistM / cruiseMps + 12));
+        segments.push({
+          type: 'run',
+          fromIdx: i,
+          toIdx: nxtIdx,
+          fromStop: ord[i],
+          toStop: ord[nxtIdx],
+          fromDistM: fromD,
+          targetDistM: targetD,
+          legDistM,
+          startSec: cursor,
+          endSec: cursor + runSec,
+        });
+        cursor += runSec;
+      }
+    }
+    return { segments, cycleSec: cursor, ord };
+  };
+
   if (twHour >= 0 && twHour < 5) {
     // Metro & LRT shut down 00:00-05:00 unless overnight THSR/TRA matched above
   } else {
@@ -736,20 +896,22 @@ export function estimateLiveTaiwanVehicles({
       const maxLen = mainSeg.totalLenM;
       const stops = lineIdx.stops;
 
-      const speedMps =
+      const cruiseMps =
         ln.system === 'thsr'
           ? 68
           : ln.system === 'tra'
             ? 24
             : ln.code === 'TY_AIR'
-              ? 20
+              ? 23
               : ln.code === 'TY_COM'
-                ? 13
+                ? 14
                 : ln.system === 'lrt'
-                  ? 8
-                  : 13;
+                  ? 9.5
+                  : 14.5;
+      const dwellSec = ln.code === 'TY_AIR' ? 35 : ln.system === 'lrt' ? 25 : 30;
+      const termDwellSec = 45;
       const countPerDir = ln.system === 'thsr' ? 5 : ln.system === 'tra' ? 4 : 3;
-      const cycleSec = maxLen / speedMps;
+      const fallbackCycleSec = maxLen / cruiseMps;
       const lineShort = ln.code
         .replace('TPE_', '')
         .replace('KHH_', '')
@@ -757,82 +919,79 @@ export function estimateLiveTaiwanVehicles({
         .replace('TY_COM', 'A普');
 
       for (let dir = 0; dir < 2; dir++) {
-        for (let k = 0; k < countPerDir; k++) {
-          const phase = ((tSec / cycleSec) + k / countPerDir + dir * 0.17) % 1;
-          const dist = dir === 0 ? phase * maxLen : (1 - phase) * maxLen;
-          const pos = sampleIndexedPath(mainSeg, dist);
-          if (!pos) continue;
+        let profile = null;
+        if (stops.length >= 2) {
+          const cacheKey = `${dir}`;
+          profile = lineIdx.stopGoCache?.get(cacheKey);
+          if (!profile) {
+            profile = buildMetroStopGoProfile(stops, maxLen, cruiseMps, dwellSec, termDwellSec, mainSeg.isClosedLoop, dir);
+            lineIdx.stopGoCache?.set(cacheKey, profile);
+          }
+        }
 
-          // Compute exact prev/at/next OSM station along mainSeg
+        for (let k = 0; k < countPerDir; k++) {
+          let dist = 0;
           let prevStn = stops[0]?.name_zh || meta?.startDestZh || '';
           let nextStn = stops[stops.length - 1]?.name_zh || meta?.endDestZh || '';
           let atStationZh = '';
           let dwelling = false;
           let arriving = false;
-          let etaMin = Math.max(1, Math.round((maxLen * 0.15) / speedMps / 60));
-          let anchorArrMin = curMin + etaMin;
-          const progressPct = Math.max(0, Math.min(100, Math.round(phase * 100)));
+          let dwellRemSec = 0;
+          let etaMin = 1;
+          let anchorArrMin = curMin + 1;
+          let progressPct = 0;
+          let speedKmh = Math.round(cruiseMps * 3.6);
 
-          if (stops.length >= 2) {
-            const step = dir === 0 ? 1 : -1;
-            let prevIdx = 0;
-            let nextIdx = stops.length - 1;
-            if (dir === 0) {
-              const ni = stops.findIndex((s) => s.distM >= dist);
-              if (ni === -1) {
-                prevIdx = stops.length - 2;
-                nextIdx = stops.length - 1;
-              } else if (ni === 0) {
-                prevIdx = 0;
-                nextIdx = Math.min(1, stops.length - 1);
-              } else {
-                prevIdx = ni - 1;
-                nextIdx = ni;
-              }
-            } else {
-              let ni = -1;
-              for (let sIdx = stops.length - 1; sIdx >= 0; sIdx--) {
-                if (stops[sIdx].distM <= dist) {
-                  ni = sIdx;
-                  break;
-                }
-              }
-              if (ni === -1) {
-                prevIdx = Math.min(1, stops.length - 1);
-                nextIdx = 0;
-              } else if (ni === stops.length - 1) {
-                prevIdx = stops.length - 1;
-                nextIdx = Math.max(0, stops.length - 2);
-              } else {
-                prevIdx = ni + 1;
-                nextIdx = ni;
+          if (profile && profile.segments.length > 0 && profile.cycleSec > 0) {
+            const cSec = profile.cycleSec;
+            const localT = (((tSec + (k / countPerDir + dir * 0.17) * cSec) % cSec) + cSec) % cSec;
+            let seg = profile.segments[profile.segments.length - 1];
+            for (let si = 0; si < profile.segments.length; si++) {
+              const s = profile.segments[si];
+              if (localT >= s.startSec && localT < s.endSec) {
+                seg = s;
+                break;
               }
             }
+            progressPct = Math.max(0, Math.min(100, Math.round((localT / cSec) * 100)));
 
-            const distToPrevM = Math.abs(dist - stops[prevIdx].distM);
-            const distToNextM = Math.abs(stops[nextIdx].distM - dist);
-            const nearNext = distToNextM < 130;
-            const nearPrev = distToPrevM < 90;
-            if (nearNext || nearPrev) {
+            if (seg.type === 'dwell') {
+              dist = seg.distM;
               dwelling = true;
-              const atIdx = nearNext ? nextIdx : prevIdx;
-              atStationZh = stops[atIdx].name_zh;
-              const adjPrevIdx = Math.max(0, Math.min(stops.length - 1, atIdx - step));
-              const adjNextIdx = Math.max(0, Math.min(stops.length - 1, atIdx + step));
-              prevStn = stops[adjPrevIdx].name_zh;
-              nextStn = stops[adjNextIdx].name_zh;
-              const hopM = Math.abs(stops[adjNextIdx].distM - stops[atIdx].distM);
-              etaMin = Math.max(0, Math.round(hopM / speedMps / 60));
+              arriving = false;
+              dwellRemSec = Math.max(3, Math.round(seg.endSec - localT));
+              atStationZh = seg.stop.name_zh;
+              prevStn = seg.prevStop.name_zh;
+              nextStn = seg.nextStop.name_zh;
+              etaMin = 0;
               anchorArrMin = curMin;
+              speedKmh = 0;
             } else {
-              prevStn = stops[prevIdx].name_zh;
-              nextStn = stops[nextIdx].name_zh;
-              const minToNext = distToNextM / speedMps / 60;
-              etaMin = Math.max(0, Math.round(minToNext));
-              arriving = distToNextM < 420 || etaMin <= 1;
-              anchorArrMin = curMin + minToNext;
+              const u = (localT - seg.startSec) / Math.max(1, seg.endSec - seg.startSec);
+              const rawDist = seg.fromDistM + (seg.targetDistM - seg.fromDistM) * easeTrapezoid(u);
+              dist = mainSeg.isClosedLoop
+                ? ((rawDist % maxLen) + maxLen) % maxLen
+                : Math.max(0, Math.min(maxLen, rawDist));
+              const remSec = Math.max(0, seg.endSec - localT);
+              dwelling = false;
+              arriving = remSec <= 30;
+              dwellRemSec = 0;
+              prevStn = seg.fromStop.name_zh;
+              nextStn = seg.toStop.name_zh;
+              etaMin = Math.max(0, Math.round(remSec / 60));
+              anchorArrMin = curMin + remSec / 60;
+              speedKmh = Math.max(8, Math.round(cruiseMps * 3.6 * Math.max(0.25, trapezoidVelFactor(u))));
             }
+          } else {
+            const phase = ((tSec / fallbackCycleSec) + k / countPerDir + dir * 0.17) % 1;
+            dist = dir === 0 ? phase * maxLen : (1 - phase) * maxLen;
+            progressPct = Math.max(0, Math.min(100, Math.round(phase * 100)));
+            etaMin = Math.max(1, Math.round((maxLen * 0.15) / cruiseMps / 60));
+            anchorArrMin = curMin + etaMin;
           }
+
+          const pos = sampleIndexedPath(mainSeg, dist);
+          if (!pos) continue;
 
           const numBase = (ln.code === 'TY_AIR' ? 200 : 100) + ((twHour * 10 + k * 4 + dir) % 88);
           const trainNo =
@@ -910,10 +1069,11 @@ export function estimateLiveTaiwanVehicles({
             hasLiveBoard: false,
             isOfficial: false,
             dwelling,
+            dwellRemSec,
             arriving,
             progressPct,
             anchorArrMin,
-            speedKmh: dwelling ? 0 : Math.round(speedMps * 3.6),
+            speedKmh,
             label: lineShort,
             color: ln.color,
             lat: vLat,
@@ -976,3 +1136,168 @@ export function estimateLiveTaiwanVehicles({
 
   return vehicles;
 }
+
+export function matchRealTrackLeg(
+  railTracks,
+  { system, lineCode, tripLine = 0, stnA, stnB, sidA = '', sidB = '' } = {}
+) {
+  if (
+    !railTracks ||
+    !stnA ||
+    !stnB ||
+    !Number.isFinite(stnA.lat) ||
+    !Number.isFinite(stnA.lng) ||
+    !Number.isFinite(stnB.lat) ||
+    !Number.isFinite(stnB.lng)
+  ) {
+    return null;
+  }
+  const straightM = haversineKm([stnA.lat, stnA.lng], [stnB.lat, stnB.lng]) * 1000;
+  if (straightM < 15) {
+    return [
+      [stnA.lat, stnA.lng],
+      [stnB.lat, stnB.lng],
+    ];
+  }
+  const trackIdx = getTrackIndex(railTracks);
+  if (!trackIdx) return null;
+
+  if (system === 'tra' || String(lineCode || '').startsWith('TRA_')) {
+    const matched = matchBestTraSegment(trackIdx, tripLine, sidA, sidB, stnA, stnB);
+    if (matched) return sliceIndexedSegPoints(matched.seg, matched.prevD, matched.nextD);
+    return null;
+  }
+
+  const candidates = [];
+  const seenSegs = new Set();
+  const pushCand = (seg, bonus) => {
+    if (!seg || seenSegs.has(seg)) return;
+    seenSegs.add(seg);
+    candidates.push({ seg, bonus });
+  };
+
+  if (lineCode && trackIdx.lines[lineCode]) {
+    (trackIdx.lines[lineCode].segs || []).forEach((seg) => pushCand(seg, -2000));
+    (trackIdx.lines[lineCode].compositeSegs || []).forEach((seg) => pushCand(seg, -1500));
+  }
+  if (lineCode === 'TY_AIR' && trackIdx.lines.TY_COM) {
+    (trackIdx.lines.TY_COM.segs || []).forEach((seg) => pushCand(seg, -1000));
+  }
+  if (lineCode === 'TY_COM' && trackIdx.lines.TY_AIR) {
+    (trackIdx.lines.TY_AIR.compositeSegs || []).forEach((seg) => pushCand(seg, -500));
+  }
+  Object.values(trackIdx.lines).forEach((lObj) => {
+    if (system && lObj.system !== system) return;
+    (lObj.segs || []).forEach((seg) => pushCand(seg, 0));
+    (lObj.compositeSegs || []).forEach((seg) => pushCand(seg, 200));
+  });
+
+  const maxTrackM = Math.max(25000, straightM * 2.8);
+  let best = null;
+  let bestScore = Infinity;
+  for (const cand of candidates) {
+    const rA = projectPointOnIndexedSeg(cand.seg, stnA.lat, stnA.lng);
+    const rB = projectPointOnIndexedSeg(cand.seg, stnB.lat, stnB.lng);
+    let trackDistM;
+    if (cand.seg.isClosedLoop && cand.seg.totalLenM > 100) {
+      const L = cand.seg.totalLenM;
+      const fwdM = (((rB.distM - rA.distM) % L) + L) % L;
+      const bwdM = (((rA.distM - rB.distM) % L) + L) % L;
+      trackDistM = Math.min(fwdM, bwdM);
+    } else {
+      trackDistM = Math.abs(rB.distM - rA.distM);
+    }
+    if (rA.offsetM >= 1500 || rB.offsetM >= 1500 || trackDistM <= 30 || trackDistM > maxTrackM) continue;
+    const score = cand.bonus + trackDistM + (rA.offsetM + rB.offsetM) * 4;
+    if (score < bestScore) {
+      bestScore = score;
+      best = { seg: cand.seg, prevD: rA.distM, nextD: rB.distM };
+    }
+  }
+
+  if (best) return sliceIndexedSegPoints(best.seg, best.prevD, best.nextD);
+  return null;
+}
+
+export function buildRealTrainTrackPolyline(trainDetail, railTracks) {
+  const validStops = (trainDetail?.stops || []).filter(
+    (s) => Number.isFinite(s.lat) && Number.isFinite(s.lng)
+  );
+  if (validStops.length < 2) {
+    return {
+      fullCoords: [],
+      passedCoords: [],
+      remainingCoords: [],
+      legCount: 0,
+      matchedLegs: 0,
+      isRealTrack: false,
+    };
+  }
+
+  const tripLine =
+    Number.isFinite(trainDetail.tripLine) && trainDetail.tripLine > 0
+      ? trainDetail.tripLine
+      : trainDetail.tripLineTag === '山線'
+        ? 1
+        : trainDetail.tripLineTag === '海線'
+          ? 2
+          : trainDetail.tripLineTag === '成追線'
+            ? 3
+            : 0;
+
+  const dwellIdx = trainDetail.isRunning ? validStops.findIndex((s) => s.status === 'current') : -1;
+  const prevIdx = trainDetail.isRunning ? validStops.findIndex((s) => s.status === 'prev') : -1;
+  const activeSplitIdx = dwellIdx >= 0 ? dwellIdx : prevIdx >= 0 ? prevIdx : -1;
+
+  const fullCoords = [];
+  const passedCoords = [];
+  const remainingCoords = [];
+  let matchedLegs = 0;
+
+  const appendPts = (dst, pts) => {
+    for (let k = 0; k < pts.length; k++) {
+      const pt = pts[k];
+      if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
+      const last = dst[dst.length - 1];
+      if (last && Math.abs(last[0] - pt[0]) < 1e-6 && Math.abs(last[1] - pt[1]) < 1e-6) continue;
+      dst.push(pt);
+    }
+  };
+
+  for (let i = 0; i < validStops.length - 1; i++) {
+    const sA = validStops[i];
+    const sB = validStops[i + 1];
+    let legPts = matchRealTrackLeg(railTracks, {
+      system: trainDetail.system,
+      lineCode: trainDetail.lineCode,
+      tripLine,
+      stnA: sA,
+      stnB: sB,
+      sidA: sA.sid,
+      sidB: sB.sid,
+    });
+    if (legPts && legPts.length >= 2) {
+      matchedLegs += 1;
+    } else {
+      legPts = [
+        [sA.lat, sA.lng],
+        [sB.lat, sB.lng],
+      ];
+    }
+    appendPts(fullCoords, legPts);
+    if (activeSplitIdx >= 0) {
+      if (i < activeSplitIdx) appendPts(passedCoords, legPts);
+      else appendPts(remainingCoords, legPts);
+    }
+  }
+
+  return {
+    fullCoords,
+    passedCoords,
+    remainingCoords,
+    legCount: validStops.length - 1,
+    matchedLegs,
+    isRealTrack: matchedLegs === validStops.length - 1,
+  };
+}
+

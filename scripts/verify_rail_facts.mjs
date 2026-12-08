@@ -21,7 +21,11 @@ import {
   lookupTrainDetail,
 } from '../src/utils/railTrainDetail.js';
 import { planTaiwanJourneys } from '../src/utils/twJourneyPlanner.js';
-import { estimateLiveTaiwanVehicles } from '../src/utils/twVehicleEstimator.js';
+import {
+  buildRealTrainTrackPolyline,
+  estimateLiveTaiwanVehicles,
+  matchRealTrackLeg,
+} from '../src/utils/twVehicleEstimator.js';
 import { haversineKm } from '../src/utils/metrics.js';
 
 const tracksPath = path.resolve(process.cwd(), 'public/data/tw-rail-tracks.json');
@@ -463,6 +467,221 @@ await check('Station departure boards emit livePrevZh/liveNextZh/livePhase acros
   const thsrDeps = estimateLiveRailDepartures(RAIL_STATIONS.THSR_TXG, daytime, railTracks, { railSchedule });
   const thsrTrain = thsrDeps[0]?.directions?.[0]?.trains?.[0];
   assert.ok(thsrTrain && thsrTrain.livePhase, 'THSR departure has livePhase');
+});
+
+await check('THSR inspected routes lock onto real curved THSR track (no straight chords)', async () => {
+  const expRec = railSchedule.thsr.find((r) => r[2] === '南港' && r[3] === '左營' && r[5].length <= 6);
+  assert.ok(expRec, 'Found THSR full-corridor express train <=6 stops');
+  for (const no of ['0857', expRec[0]]) {
+    const detail = lookupTrainDetail(
+      { trainNo: `${no}次`, lineCode: 'THSR', system: 'thsr' },
+      daytime,
+      railSchedule,
+      null,
+      railTracks
+    );
+    assert.ok(detail && detail.stops.length >= 2, `THSR ${no} detail resolved`);
+    const geom = buildRealTrainTrackPolyline(detail, railTracks);
+    assert.equal(geom.isRealTrack, true, `THSR ${no} full real-track matched (${geom.matchedLegs}/${geom.legCount})`);
+    assert.ok(geom.fullCoords.length >= 1000, `THSR ${no} dense curved coords (${geom.fullCoords.length})`);
+    for (let i = 0; i < geom.fullCoords.length; i += 3) {
+      const pt = geom.fullCoords[i];
+      const { dM } = minTrackDistM(pt[0], pt[1], 'thsr');
+      assert.ok(dM <= 120, `THSR ${no} vertex #${i} off-track dM=${dM}m`);
+    }
+  }
+});
+
+await check('ALL 906 daily TRA trains trace 100% along real curved TRA tracks', async () => {
+  let unmatchedTrains = [];
+  let maxOffTrackM = 0;
+  for (const rec of railSchedule.tra) {
+    const [trainNo] = rec;
+    const detail = lookupTrainDetail(
+      { trainNo: `${trainNo}次`, lineCode: 'TRA_WEST', system: 'tra' },
+      daytime,
+      railSchedule,
+      null,
+      railTracks
+    );
+    assert.ok(detail && detail.stops.length >= 2, `TRA ${trainNo} has stops`);
+    const geom = buildRealTrainTrackPolyline(detail, railTracks);
+    if (!geom.isRealTrack) {
+      unmatchedTrains.push(`${trainNo}(${geom.matchedLegs}/${geom.legCount})`);
+      continue;
+    }
+    const lastIdx = geom.fullCoords.length - 1;
+    for (let i = 0; i <= lastIdx; i += 10) {
+      const pt = geom.fullCoords[i];
+      const { dM } = minTrackDistM(pt[0], pt[1], 'tra');
+      if (dM > maxOffTrackM) maxOffTrackM = dM;
+      assert.ok(dM <= 150, `TRA ${trainNo} pt[${i}] off-track dM=${dM}m`);
+    }
+  }
+  assert.equal(
+    unmatchedTrains.length,
+    0,
+    `Unmatched TRA train routes: ${unmatchedTrains.slice(0, 8).join(', ')}`
+  );
+  assert.ok(railSchedule.tra.length >= 900, `Evaluated all ${railSchedule.tra.length} daily TRA trains (max dM=${maxOffTrackM}m)`);
+});
+
+await check('ALL 15 Metro & LRT lines (plus Xinbeitou/Xiaobitan/BlueOcean/TY_AIR A21 branches & KHH_LRT loop) trace real tracks', async () => {
+  const cases = [
+    { lineCode: 'TPE_BL', system: 'tpe_mrt' },
+    { lineCode: 'TPE_R', system: 'tpe_mrt', destZh: '象山', exclude: '新北投' },
+    { lineCode: 'TPE_R', system: 'tpe_mrt', focusStationZh: '新北投', destZh: '新北投', mustInclude: '新北投' },
+    { lineCode: 'TPE_G', system: 'tpe_mrt', destZh: '松山', exclude: '小碧潭' },
+    { lineCode: 'TPE_G', system: 'tpe_mrt', focusStationZh: '小碧潭', destZh: '小碧潭', mustInclude: '小碧潭' },
+    { lineCode: 'TPE_O', system: 'tpe_mrt' },
+    { lineCode: 'TPE_O2', system: 'tpe_mrt' },
+    { lineCode: 'TPE_BR', system: 'tpe_mrt' },
+    { lineCode: 'TPE_Y', system: 'tpe_mrt' },
+    { lineCode: 'TY_AIR', system: 'ty_mrt', serviceClass: '直達車', destZh: '環北' },
+    { lineCode: 'TY_COM', system: 'ty_mrt', serviceClass: '普通車', destZh: '中壢' },
+    { lineCode: 'TXG_G', system: 'txg_mrt' },
+    { lineCode: 'KHH_R', system: 'khh_mrt' },
+    { lineCode: 'KHH_O', system: 'khh_mrt' },
+    { lineCode: 'KHH_LRT', system: 'lrt' },
+    { lineCode: 'TPE_DLRT', system: 'lrt', exclude: '漁人碼頭' },
+    { lineCode: 'TPE_DLRT', system: 'lrt', destZh: '淡水漁人碼頭', mustInclude: '漁人碼頭' },
+    { lineCode: 'TPE_KLRT', system: 'lrt' },
+  ];
+  for (const tc of cases) {
+    const d = lookupTrainDetail(
+      {
+        trainNo: `${tc.lineCode}-101次`,
+        lineCode: tc.lineCode,
+        system: tc.system,
+        serviceClass: tc.serviceClass,
+        destZh: tc.destZh,
+        focusStationZh: tc.focusStationZh,
+      },
+      daytime,
+      railSchedule,
+      null,
+      railTracks
+    );
+    assert.ok(d && d.stops.length >= 2, `${tc.lineCode} stops resolved`);
+    if (tc.exclude) {
+      assert.equal(
+        d.stops.some((s) => s.nameZh.includes(tc.exclude)),
+        false,
+        `${tc.lineCode} main excluded branch station ${tc.exclude}`
+      );
+    }
+    if (tc.mustInclude) {
+      assert.equal(
+        d.stops.some((s) => s.nameZh.includes(tc.mustInclude)),
+        true,
+        `${tc.lineCode} branch includes ${tc.mustInclude}`
+      );
+    }
+    if (tc.lineCode === 'TY_AIR') {
+      const a18 = d.stops.findIndex((s) => s.nameZh.includes('高鐵桃園'));
+      const a21 = d.stops.findIndex((s) => s.nameZh.includes('環北'));
+      assert.ok(a18 > 0 && a21 > a18, `TY_AIR A18(${a18}) ordered strictly before A21(${a21})`);
+    }
+    const geom = buildRealTrainTrackPolyline(d, railTracks);
+    assert.equal(geom.isRealTrack, true, `${tc.lineCode} (${tc.destZh || 'main'}) real-track (${geom.matchedLegs}/${geom.legCount})`);
+    assert.ok(geom.fullCoords.length >= 15, `${tc.lineCode} curved vertices (${geom.fullCoords.length})`);
+    for (let i = 0; i < geom.fullCoords.length; i += 2) {
+      const pt = geom.fullCoords[i];
+      const { dM } = minTrackDistM(pt[0], pt[1], d.system);
+      assert.ok(dM <= 150, `${tc.lineCode} vertex #${i} off-track dM=${dM}m`);
+    }
+  }
+  // Verify direct leg match for KHH_LRT across C37->C1 loop seam
+  const c1 = RAIL_STATIONS.LRT_C1;
+  const c36 = railTracks.stations.find((s) => s.lines?.includes('KHH_LRT') && s.name_zh.includes('凱旋公園'));
+  if (c1 && c36) {
+    const wrapPts = matchRealTrackLeg(railTracks, { system: 'lrt', lineCode: 'KHH_LRT', stnA: c36, stnB: c1 });
+    assert.ok(Array.isArray(wrapPts) && wrapPts.length >= 5 && wrapPts.length <= 40, `KHH_LRT wrap C36->C1 short arc (${wrapPts?.length} pts)`);
+  }
+});
+
+await check('Journey Planner rail legs produce dense curved real-track polylines', async () => {
+  const thsrPlan = await planTaiwanJourneys(
+    { zh: '台北車站', lat: RAIL_STATIONS.THSR_TPE.lat, lng: RAIL_STATIONS.THSR_TPE.lng },
+    { zh: '左營', lat: RAIL_STATIONS.THSR_ZUY.lat, lng: RAIL_STATIONS.THSR_ZUY.lng },
+    railTracks,
+    { useDriving: false, useThsr: true, railSchedule }
+  );
+  const railRoute1 = thsrPlan.find((p) => p.isRail && p.legs.some((l) => l.mode === 'thsr'));
+  assert.ok(railRoute1 && railRoute1.polyline.length >= 800, `Taipei->Zuoying THSR curved polyline (${railRoute1?.polyline?.length} pts)`);
+
+  const airPlan = await planTaiwanJourneys(
+    { zh: '台北車站', lat: RAIL_STATIONS.TY_A1.lat, lng: RAIL_STATIONS.TY_A1.lng },
+    { zh: '機場第二航廈', lat: RAIL_STATIONS.TY_A13.lat, lng: RAIL_STATIONS.TY_A13.lng },
+    railTracks,
+    { useDriving: false, useThsr: false, useExpress: true, railSchedule }
+  );
+  const railRoute2 = airPlan.find((p) => p.isRail);
+  assert.ok(railRoute2 && railRoute2.polyline.length >= 120, `Taipei->T2 Airport MRT curved polyline (${railRoute2?.polyline?.length} pts)`);
+});
+
+await check('Physical stopping & dwelling across THSR, TRA, MRT, and LRT (zero moving-through-stops, 0 detailNotRunning)', async () => {
+  // 1. THSR 0857 at 21:54:40 Taipei (just before 21:55 Chiayi departure) -> stopped at Chiayi!
+  const tChiayi = Date.parse('2026-12-08T13:54:40Z');
+  const vehsChy = estimateLiveTaiwanVehicles({
+    railTracks,
+    railSchedule,
+    traLiveBoard: null,
+    ferryRoutesData: null,
+    overlays: { thsr: true, live_vehicles: true },
+    selectedRailSystems: ['thsr'],
+    nowMs: tChiayi,
+  });
+  const v0857 = vehsChy.find((v) => v.shortNo === '0857');
+  assert.ok(v0857, 'THSR 0857 active at 21:54:40 Taipei');
+  assert.equal(v0857.dwelling, true, 'THSR 0857 physically dwelling at 21:54:40');
+  assert.equal(v0857.speedKmh, 0, 'THSR 0857 speedKmh=0 while dwelling');
+  assert.ok(v0857.atStationZh.includes('嘉義'), `THSR 0857 at Chiayi (got ${v0857.atStationZh})`);
+  const d0857 = lookupTrainDetail(v0857, new Date(tChiayi), railSchedule, null, railTracks);
+  assert.equal(d0857.livePhase, 'dwelling', 'TrainDetailDrawer synced livePhase=dwelling for THSR 0857');
+  assert.ok(d0857.atStationZh.includes('嘉義'), `TrainDetailDrawer at Chiayi (${d0857.atStationZh})`);
+
+  // 2. Across all 7 rail systems at 22:02 Taipei, zero detailNotRunning and real dwelling stops
+  const t2202 = Date.parse('2026-12-08T14:02:00Z');
+  const allSys = ['thsr', 'tra', 'tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt'];
+  const vehs2202 = estimateLiveTaiwanVehicles({
+    railTracks,
+    railSchedule,
+    traLiveBoard: null,
+    ferryRoutesData: null,
+    overlays: { thsr: true, tra: true, mrt: true, lrt: true, live_vehicles: true },
+    selectedRailSystems: allSys,
+    nowMs: t2202,
+  });
+  let mrtLrtDwell = null;
+  let mrtDwellCount = 0;
+  let traDwellCount = 0;
+  for (const v of vehs2202) {
+    if (v.dwelling && v.system === 'tra') traDwellCount += 1;
+    if (v.dwelling && ['tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt'].includes(v.system)) {
+      mrtDwellCount += 1;
+      if (!mrtLrtDwell && v.dwellRemSec >= 10) mrtLrtDwell = v;
+    }
+    const d = lookupTrainDetail(v, new Date(t2202), railSchedule, null, railTracks);
+    assert.ok(d && d.isRunning, `Live ${v.id} (${v.trainNo}) detail isRunning=true (got phase=${d?.livePhase})`);
+  }
+  assert.ok(traDwellCount >= 5, `Multiple TRA trains dwelling (${traDwellCount})`);
+  assert.ok(mrtDwellCount >= 5 && mrtLrtDwell, `Multiple MRT/LRT trains physically dwelling (${mrtDwellCount})`);
+
+  // 3. Confirm dwelling MRT/LRT train has 0m physical movement across 5 seconds
+  const vehsPlus5s = estimateLiveTaiwanVehicles({
+    railTracks,
+    railSchedule,
+    traLiveBoard: null,
+    ferryRoutesData: null,
+    overlays: { thsr: true, tra: true, mrt: true, lrt: true, live_vehicles: true },
+    selectedRailSystems: allSys,
+    nowMs: t2202 + 5000,
+  });
+  const movedDwell = vehsPlus5s.find((v) => v.id === mrtLrtDwell.id);
+  assert.ok(movedDwell && movedDwell.dwelling && movedDwell.speedKmh === 0, `${mrtLrtDwell.id} still dwelling 5s later`);
+  const dispM = haversineKm([mrtLrtDwell.lat, mrtLrtDwell.lng], [movedDwell.lat, movedDwell.lng]) * 1000;
+  assert.ok(dispM < 0.1, `Dwelling ${mrtLrtDwell.id} stationary on platform (moved ${dispM.toFixed(3)}m)`);
 });
 
 console.log(`ALL ${passed} RAIL FACT VERIFICATION CHECKS PASSED!`);

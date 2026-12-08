@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.9.1';
+export const APP_VERSION = 'v2.9.2';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.9.2',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.9.2 — 全鐵路檢視路線貼合實軌・全車種真實停站・雙層極速地圖載入',
+    title_en: 'TW InfoMap Pro v2.9.2 — Real-Track Route Inspection, True Station Stops & Fast Tile Loading',
+    highlights_zh: [
+      '徹底修正檢視高鐵／台鐵／捷運／輕軌車次及規劃乘換路線時出現直線穿田走位的問題：新增統一實軌擷取引擎，無論高鐵各站/直達車、台鐵 906 班山海成追花東南迴支線、機捷延伸段（A18/A21 正確排序）、北捷新北投／小碧潭支線、淡海藍海線與高雄環狀輕軌，沿途軌跡 100% 貼合真實曲折路網，並區分已行駛段與前方路段。',
+      '全面實作「真實進站停車與加減速」：針對高鐵及台鐵時刻表到發同時（0 分停等）的中間站自動建立合理進站停靠窗口（高鐵 ~1.2 分、台鐵 ~0.75 分），並將全臺捷運與輕軌從等速連續滑行改為真實「月台停靠 25–45 秒＋站間平滑加減速」；地圖列車圖標同步顯示綠色「停靠」徽章與發車秒數倒數。',
+      '解決地圖放大／平移時部分底圖載入不及顯示灰底的問題：於 NLSC 測繪圖層下方常駐全球 CDN 底圖緩衝層（Voyager / Esri），配合 8 格邊緣預載與單格逾時 6.5 秒自動重試機制，拖曳縮放流暢不留白。',
+    ],
+    highlights_en: [
+      'Fixed straight stop-to-stop chords when inspecting THSR, TRA, MRT, LRT trains or journey plans: unified OSM rail-track geometry slicing now renders every route strictly along curved real tracks across all 906 TRA trips, THSR expresses, Airport MRT A1–A21 ordering, MRT/DLRT branches, and Kaohsiung Circular LRT.',
+      'Implemented realistic station stopping and dwelling across all rail systems: official THSR/TRA zero-dwell timestamps receive realistic platform stop windows synced with TrainDetailDrawer, and all MRT/LRT lines run true stop-and-go dwell cycles with trapezoidal acceleration/braking and live green 停靠 badges.',
+      'Eliminated blank gray tiles during fast panning/zooming by mounting an instant global CDN underlay beneath NLSC WMTS with keepBuffer=8, stall watchdogs, and per-tile backoff retries.',
+    ],
+  },
   {
     version: 'v2.9.1',
     date: '2026-12-08',
