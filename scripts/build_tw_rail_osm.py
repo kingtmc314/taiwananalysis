@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Build ALL 23 Taiwan OSM curved rail tracks + ALL 530+ stations (incl. ALL 244+ TRA stations) into public/data/tw-rail-tracks.json."""
+"""Build ALL 23 Taiwan OSM curved rail tracks (~2m precision, zero-gap single-centerline) + all 512 stations."""
 
+import heapq
 import json
 import math
 import os
 import re
 import time
+from collections import defaultdict
 
 RAIL_GEO_PATH = "/tmp/tw-rail.geojsonseq"
 RAIL_RELS_PATH = "/tmp/tw-rail-rels.opl"
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_PATH = os.path.join(ROOT_DIR, "public", "data", "tw-rail-tracks.json")
+DATA_DIR = os.path.join(ROOT_DIR, "public", "data")
+OUT_PATH = os.path.join(DATA_DIR, "tw-rail-tracks.json")
+COUNTIES_GEO = os.path.join(DATA_DIR, "tw-22-counties.geojson")
 RAIL_JS_PATH = os.path.join(ROOT_DIR, "src", "data", "twRailData.js")
 
 COUNTY_CENTERS = {
@@ -24,10 +28,10 @@ COUNTY_CENTERS = {
     "lie": (26.1505, 119.9289),
 }
 
-# Exact OSM relation IDs per line code (single mainline direction per line to keep tracks crisp & non-doubled)
+# Single directional relation where dual relations would otherwise double tracks
 LINE_REL_MAP = {
     "THSR": ["r10986140"],
-    "TRA_WEST": ["r5867233", "r5571202"],  # 縱貫線(北上)+臺中線(山線) 基隆-山線-高雄
+    "TRA_WEST": ["r5867233", "r5571202"],  # 縱貫線(北上)+臺中線(山線)
     "TRA_COAST": ["r1827334"],             # 竹南-海線-追分-彰化
     "TRA_EAST": ["r5867232", "r5867230", "r5571509"],  # 宜蘭線+北迴線+臺東線
     "TRA_SOUTH": ["r1827336", "r5571467"], # 屏東線+南迴線
@@ -35,10 +39,10 @@ LINE_REL_MAP = {
     "TRA_NEIWAN": ["r5207992", "r5224214"],# 內灣線+六家線
     "TRA_JIJI": ["r5224252"],              # 集集線
     "TRA_SHALUN": ["r4252440"],            # 沙崙線
-    "TPE_BL": ["r199038"],                 # 板南線 (補充頂埔-永寧段於後)
+    "TPE_BL": ["r199038"],                 # 板南線
     "TPE_R": ["r5633242", "r2665129"],     # 淡水信義線+新北投
     "TPE_G": ["r4250357", "r4250381"],     # 松山新店線+小碧潭
-    "TPE_O": ["r4250355", "r4250353"],     # 中和新蘆線 (南勢角-迴龍)
+    "TPE_O": ["r4250355"],                 # 中和新蘆線 (單向 南勢角-迴龍; avoiding opposite-dir double loop)
     "TPE_O2": ["r4250352"],                # 蘆洲支線 (大橋頭-蘆洲)
     "TPE_BR": ["r447449"],                 # 文湖線
     "TPE_Y": ["r3322093"],                 # 環狀線
@@ -62,10 +66,6 @@ LINE_SYSTEM = {
 }
 
 
-def decode_opl(s):
-    return re.sub(r"%([0-9a-fA-F]+)%", lambda m: chr(int(m.group(1), 16)), s)
-
-
 def haversine_m(a, b):
     R = 6371000.0
     la1, lo1 = math.radians(a[0]), math.radians(a[1])
@@ -74,7 +74,11 @@ def haversine_m(a, b):
     return 2 * R * math.asin(math.sqrt(min(1.0, x)))
 
 
-def dp_simplify(pts, tol=0.00008):
+def poly_len_m(pts):
+    return sum(haversine_m(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
+
+
+def dp_simplify(pts, tol=0.000018):
     if len(pts) <= 2:
         return pts
     stack = [(0, len(pts) - 1)]
@@ -125,75 +129,61 @@ def subdivide_chords(pts, max_step_m=240.0):
     return out
 
 
-def stitch_ways(way_list, max_snap_m=80.0):
-    """Merge ways that share endpoints (exact or within max_snap_m)."""
-    pool = [[[round(p[0], 5), round(p[1], 5)] for p in w] for w in way_list if len(w) >= 2]
-    if not pool:
-        return []
-    used = [False] * len(pool)
-    chains = []
+def point_in_ring(lng, lat, ring):
+    inside = False
+    n = len(ring)
+    j = n - 1
+    for i in range(n):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        if ((yi > lat) != (yj > lat)) and (
+            lng < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi
+        ):
+            inside = not inside
+        j = i
+    return inside
 
-    for i in range(len(pool)):
-        if used[i]:
-            continue
-        used[i] = True
-        chain = list(pool[i])
 
-        # Greedy connect forward & backward within max_snap_m
-        changed = True
-        while changed:
-            changed = False
-            best_f = None
-            best_fd = max_snap_m
-            best_b = None
-            best_bd = max_snap_m
-            for j in range(len(pool)):
-                if used[j]:
+class CountyClassifier:
+    def __init__(self, geojson_path):
+        self.counties = []
+        if not os.path.exists(geojson_path):
+            return
+        with open(geojson_path, "r", encoding="utf-8") as f:
+            fc = json.load(f)
+        for ft in fc.get("features", []):
+            cid = ft["properties"]["id"]
+            g = ft["geometry"]
+            polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+            poly_entries = []
+            for poly in polys:
+                if not poly or not poly[0]:
                     continue
-                cand = pool[j]
-                d_ts = haversine_m(chain[-1], cand[0])
-                d_te = haversine_m(chain[-1], cand[-1])
-                if d_ts < best_fd:
-                    best_fd = d_ts
-                    best_f = (j, False)
-                if d_te < best_fd:
-                    best_fd = d_te
-                    best_f = (j, True)
+                outer = poly[0]
+                xs = [p[0] for p in outer]
+                ys = [p[1] for p in outer]
+                poly_entries.append(((min(xs), min(ys), max(xs), max(ys)), poly))
+            self.counties.append((cid, poly_entries))
 
-                d_hs = haversine_m(chain[0], cand[-1])
-                d_he = haversine_m(chain[0], cand[0])
-                if d_hs < best_bd:
-                    best_bd = d_hs
-                    best_b = (j, False)
-                if d_he < best_bd:
-                    best_bd = d_he
-                    best_b = (j, True)
-
-            if best_f is not None:
-                j, rev = best_f
-                used[j] = True
-                seg = list(reversed(pool[j])) if rev else pool[j]
-                if haversine_m(chain[-1], seg[0]) < 1.0:
-                    chain.extend(seg[1:])
-                else:
-                    chain.extend(seg)
-                changed = True
-            elif best_b is not None:
-                j, rev = best_b
-                used[j] = True
-                seg = list(reversed(pool[j])) if rev else pool[j]
-                if haversine_m(seg[-1], chain[0]) < 1.0:
-                    chain = seg[:-1] + chain
-                else:
-                    chain = seg + chain
-                changed = True
-
-        chains.append(subdivide_chords(dp_simplify(chain, 0.00008), 240.0))
-    return chains
+    def classify(self, lat, lng):
+        for cid, poly_entries in self.counties:
+            for (minx, miny, maxx, maxy), rings in poly_entries:
+                if lng < minx or lng > maxx or lat < miny or lat > maxy:
+                    continue
+                if point_in_ring(lng, lat, rings[0]):
+                    if not any(point_in_ring(lng, lat, hole) for hole in rings[1:]):
+                        return cid
+        best_id = "tpe"
+        best_d = float("inf")
+        for cid, (clat, clng) in COUNTY_CENTERS.items():
+            d = (lat - clat) ** 2 + (lng - clng) ** 2
+            if d < best_d:
+                best_d = d
+                best_id = cid
+        return best_id
 
 
 def closest_point_on_tracks(pt, track_lines):
-    """Find closest point on polylines (checking segments too) and distance in meters."""
     best_d = float("inf")
     best_pt = pt
     lat0, lng0 = pt
@@ -201,7 +191,10 @@ def closest_point_on_tracks(pt, track_lines):
     for ln in track_lines:
         for i in range(len(ln) - 1):
             a, b = ln[i], ln[i + 1]
-            # Project in scaled local Euclidean space
+            if max(a[0], b[0]) + 0.02 < lat0 or min(a[0], b[0]) - 0.02 > lat0:
+                continue
+            if max(a[1], b[1]) + 0.02 < lng0 or min(a[1], b[1]) - 0.02 > lng0:
+                continue
             ax, ay = a[0], a[1] * cos_lat
             bx, by = b[0], b[1] * cos_lat
             px, py = lat0, lng0 * cos_lat
@@ -216,18 +209,388 @@ def closest_point_on_tracks(pt, track_lines):
     return best_pt, best_d
 
 
-def nearest_county(lat, lng):
-    best_id = "tpe"
-    best_d = float("inf")
-    for cid, (clat, clng) in COUNTY_CENTERS.items():
-        d = (lat - clat) ** 2 + (lng - clng) ** 2
-        if d < best_d:
-            best_d = d
-            best_id = cid
-    return best_id
+def _vec_end(pts, at_end=True, span_m=45.0):
+    """Unit vector pointing along direction leaving tail (at_end=True) or entering head (at_end=False)."""
+    if len(pts) < 2:
+        return None
+    if at_end:
+        p1 = pts[-1]
+        p0 = pts[0]
+        acc = 0.0
+        for i in range(len(pts) - 2, -1, -1):
+            acc += haversine_m(pts[i], pts[i + 1])
+            p0 = pts[i]
+            if acc >= span_m:
+                break
+        dx, dy = p1[0] - p0[0], (p1[1] - p0[1]) * math.cos(math.radians(p1[0]))
+    else:
+        p0 = pts[0]
+        p1 = pts[-1]
+        acc = 0.0
+        for i in range(len(pts) - 1):
+            acc += haversine_m(pts[i], pts[i + 1])
+            p1 = pts[i + 1]
+            if acc >= span_m:
+                break
+        dx, dy = p1[0] - p0[0], (p1[1] - p0[1]) * math.cos(math.radians(p0[0]))
+    mag = math.hypot(dx, dy)
+    if mag < 1e-10:
+        return None
+    return (dx / mag, dy / mag)
+
+
+def turn_cos_at_join(first_pts, second_pts):
+    """Cosine of angle between outgoing direction of first_pts and incoming direction of second_pts."""
+    v1 = _vec_end(first_pts, at_end=True)
+    v2 = _vec_end(second_pts, at_end=False)
+    if v1 is None or v2 is None:
+        return 1.0
+    return max(-1.0, min(1.0, v1[0] * v2[0] + v1[1] * v2[1]))
+
+
+def sample_polyline_fractions(pts, fracs=(0.05, 0.15, 0.25, 0.37, 0.50, 0.63, 0.75, 0.85, 0.95)):
+    """Sample interior arc-length coordinates along pts so short ways never collapse to endpoints."""
+    if len(pts) < 2:
+        return list(pts)
+    cum = [0.0]
+    for i in range(len(pts) - 1):
+        cum.append(cum[-1] + haversine_m(pts[i], pts[i + 1]))
+    total = cum[-1]
+    if total < 1e-6:
+        return [pts[0]]
+    samples = []
+    idx = 0
+    for f in fracs:
+        target = total * f
+        while idx < len(cum) - 2 and cum[idx + 1] < target:
+            idx += 1
+        seg_len = cum[idx + 1] - cum[idx]
+        t = 0.0 if seg_len < 1e-6 else max(0.0, min(1.0, (target - cum[idx]) / seg_len))
+        a, b = pts[idx], pts[idx + 1]
+        samples.append([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])])
+    return samples
+
+
+def dedup_parallel_chains(chains, tol_m=65.0):
+    """Deduplicate parallel double-track stitched chains to a single crisp centerline."""
+    if len(chains) <= 1:
+        return chains
+    ordered = sorted(chains, key=poly_len_m, reverse=True)
+    grid = defaultdict(list)
+
+    def cell(pt):
+        return (int(pt[0] / 0.01), int(pt[1] / 0.01))
+
+    kept = []
+    for ch in ordered:
+        samples = sample_polyline_fractions(ch)
+        dists = []
+        for sp in samples:
+            cx, cy = cell(sp)
+            cand_segs = []
+            seen_ids = set()
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for k_idx in grid.get((cx + dx, cy + dy), []):
+                        if k_idx not in seen_ids:
+                            seen_ids.add(k_idx)
+                            cand_segs.append(kept[k_idx])
+            if not cand_segs:
+                dists.append(float("inf"))
+                continue
+            _, d = closest_point_on_tracks(sp, cand_segs)
+            dists.append(d)
+        near_cnt = sum(1 for d in dists if d <= tol_m)
+        max_d = max(dists) if dists else float("inf")
+        if max_d <= tol_m or (near_cnt >= len(samples) - 2 and max_d <= 220.0):
+            continue
+        k_idx = len(kept)
+        kept.append(ch)
+        seen_cells = set()
+        for i, pt in enumerate(ch):
+            c = cell(pt)
+            if c not in seen_cells:
+                seen_cells.add(c)
+                grid[c].append(k_idx)
+            if i + 1 < len(ch):
+                nxt = ch[i + 1]
+                steps = max(1, int(max(abs(nxt[0] - pt[0]), abs(nxt[1] - pt[1])) / 0.008) + 1)
+                for s in range(1, steps):
+                    t = s / steps
+                    c2 = cell((pt[0] + t * (nxt[0] - pt[0]), pt[1] + t * (nxt[1] - pt[1])))
+                    if c2 not in seen_cells:
+                        seen_cells.add(c2)
+                        grid[c2].append(k_idx)
+    return kept
+
+
+def stitch_ways(way_list, max_snap_m=60.0, min_turn_cos=-0.60):
+    """Merge ways smoothly within max_snap_m without 180-degree loop U-turns."""
+    pool = [[[round(p[0], 5), round(p[1], 5)] for p in w] for w in way_list if len(w) >= 2]
+    if not pool:
+        return []
+    used = [False] * len(pool)
+    chains = []
+
+    for i in range(len(pool)):
+        if used[i]:
+            continue
+        used[i] = True
+        chain = list(pool[i])
+
+        changed = True
+        while changed:
+            changed = False
+            best_f = None
+            best_fd = max_snap_m
+            best_b = None
+            best_bd = max_snap_m
+            for j in range(len(pool)):
+                if used[j]:
+                    continue
+                cand = pool[j]
+                d_ts = haversine_m(chain[-1], cand[0])
+                if d_ts < best_fd and turn_cos_at_join(chain, cand) >= min_turn_cos:
+                    best_fd = d_ts
+                    best_f = (j, False)
+                d_te = haversine_m(chain[-1], cand[-1])
+                if d_te < best_fd and turn_cos_at_join(chain, list(reversed(cand))) >= min_turn_cos:
+                    best_fd = d_te
+                    best_f = (j, True)
+
+                d_hs = haversine_m(chain[0], cand[-1])
+                if d_hs < best_bd and turn_cos_at_join(cand, chain) >= min_turn_cos:
+                    best_bd = d_hs
+                    best_b = (j, False)
+                d_he = haversine_m(chain[0], cand[0])
+                if d_he < best_bd and turn_cos_at_join(list(reversed(cand)), chain) >= min_turn_cos:
+                    best_bd = d_he
+                    best_b = (j, True)
+
+            if best_f is not None:
+                j, rev = best_f
+                used[j] = True
+                seg = list(reversed(pool[j])) if rev else pool[j]
+                if haversine_m(chain[-1], seg[0]) < 1.5:
+                    chain.extend(seg[1:])
+                else:
+                    chain.extend(seg)
+                changed = True
+            elif best_b is not None:
+                j, rev = best_b
+                used[j] = True
+                seg = list(reversed(pool[j])) if rev else pool[j]
+                if haversine_m(seg[-1], chain[0]) < 1.5:
+                    chain = seg[:-1] + chain
+                else:
+                    chain = seg + chain
+                changed = True
+
+        chains.append(chain)
+    return chains
+
+
+class OsmRailGraph:
+    """Spatial graph over OSM railway ways to bridge missing relation ways along real curved tracks."""
+
+    def __init__(self, way_records):
+        # way_records: list of (wid, rw, hs_tag, pts)
+        self.ways = way_records
+        self.adj_by_cat = {}  # cat -> (node_coords, adj_list, node_grid)
+
+    def _build_cat(self, cat):
+        if cat in self.adj_by_cat:
+            return self.adj_by_cat[cat]
+        # Filter ways matching railway category
+        selected = []
+        for wid, rw, hs, pts in self.ways:
+            if cat == "thsr":
+                if rw == "rail" and hs == "yes":
+                    selected.append(pts)
+            elif cat == "tra":
+                if rw == "rail" and hs != "yes":
+                    selected.append(pts)
+            elif cat == "mrt":
+                if rw in ("subway", "monorail", "light_rail") and hs != "yes":
+                    selected.append(pts)
+            elif cat == "lrt":
+                if rw in ("light_rail", "tram", "subway"):
+                    selected.append(pts)
+
+        # Cluster endpoints within ~22m
+        nodes = []
+        ep_bucket = defaultdict(list)
+
+        def get_node(pt):
+            bx, by = int(pt[0] / 0.00025), int(pt[1] / 0.00025)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for nid in ep_bucket.get((bx + dx, by + dy), []):
+                        if haversine_m(pt, nodes[nid]) <= 28.0:
+                            return nid
+            nid = len(nodes)
+            nodes.append(pt)
+            ep_bucket[(bx, by)].append(nid)
+            return nid
+
+        adj = defaultdict(list)
+        for pts in selected:
+            u = get_node(pts[0])
+            v = get_node(pts[-1])
+            wlen = poly_len_m(pts)
+            adj[u].append((v, wlen, pts))
+            adj[v].append((u, wlen, list(reversed(pts))))
+
+        # Spatial bucket for querying nearest graph node to an arbitrary coordinate
+        node_grid = defaultdict(list)
+        for nid, pt in enumerate(nodes):
+            node_grid[(int(pt[0] / 0.005), int(pt[1] / 0.005))].append(nid)
+
+        self.adj_by_cat[cat] = (nodes, adj, node_grid)
+        return self.adj_by_cat[cat]
+
+    def find_bridge(self, cat, pt_a, pt_b, existing_chains, max_detour_ratio=2.35):
+        nodes, adj, node_grid = self._build_cat(cat)
+        straight_d = haversine_m(pt_a, pt_b)
+        max_len = max(2500.0, straight_d * max_detour_ratio + 1500.0)
+
+        def near_nodes(pt, rad_m=220.0):
+            bx, by = int(pt[0] / 0.005), int(pt[1] / 0.005)
+            hits = []
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for nid in node_grid.get((bx + dx, by + dy), []):
+                        d = haversine_m(pt, nodes[nid])
+                        if d <= rad_m:
+                            hits.append((d, nid))
+            hits.sort()
+            return [nid for _, nid in hits[:6]]
+
+        starts = near_nodes(pt_a, 240.0)
+        targets = set(near_nodes(pt_b, 240.0))
+        if not starts or not targets:
+            return None
+
+        lat_lo = min(pt_a[0], pt_b[0]) - 0.12
+        lat_hi = max(pt_a[0], pt_b[0]) + 0.12
+        lng_lo = min(pt_a[1], pt_b[1]) - 0.12
+        lng_hi = max(pt_a[1], pt_b[1]) + 0.12
+
+        pq = []
+        best = {}
+        prev = {}
+        for s in starts:
+            d0 = haversine_m(pt_a, nodes[s])
+            best[s] = d0
+            heapq.heappush(pq, (d0, s))
+
+        goal = None
+        while pq:
+            cost, u = heapq.heappop(pq)
+            if cost > best.get(u, float("inf")) or cost > max_len:
+                continue
+            if u in targets:
+                goal = u
+                break
+            for v, wlen, edge_pts in adj.get(u, []):
+                npt = nodes[v]
+                if not (lat_lo <= npt[0] <= lat_hi and lng_lo <= npt[1] <= lng_hi):
+                    continue
+                # Heavy penalty if midpoint already overlaps an existing chain in this line (prevents terminal U-turn backtracking)
+                mid = edge_pts[len(edge_pts) // 2]
+                _, ov_d = closest_point_on_tracks(mid, existing_chains)
+                penalty = 20000.0 if ov_d < 35.0 else 0.0
+                nc = cost + wlen + penalty
+                if nc < best.get(v, float("inf")) and nc <= max_len:
+                    best[v] = nc
+                    prev[v] = (u, edge_pts)
+                    heapq.heappush(pq, (nc, v))
+
+        if goal is None:
+            return None
+
+        segs = []
+        cur = goal
+        while cur in prev:
+            pu, epts = prev[cur]
+            segs.append(epts)
+            cur = pu
+        segs.reverse()
+        if not segs:
+            return None
+        merged = list(segs[0])
+        for s in segs[1:]:
+            if haversine_m(merged[-1], s[0]) < 3.0:
+                merged.extend(s[1:])
+            else:
+                merged.extend(s)
+        return merged
+
+
+def bridge_chain_gaps(chains, cat, graph):
+    """Bridge interior gaps between disjoint chain endpoints using real OSM railway paths."""
+    if len(chains) <= 1:
+        return chains
+
+    cur_chains = list(chains)
+    tried = set()
+    while len(cur_chains) > 1:
+        # Collect open endpoints (>160m from ALL other chains in same line)
+        open_eps = []
+        for ci, c in enumerate(cur_chains):
+            others = [o for oi, o in enumerate(cur_chains) if oi != ci]
+            for ei, ep in ((0, c[0]), (-1, c[-1])):
+                _, d_oth = closest_point_on_tracks(ep, others)
+                if d_oth > 160.0:
+                    open_eps.append((ci, ei, ep))
+
+        # Rank endpoint pairs across different chains within 18 km
+        cands = []
+        for a_idx in range(len(open_eps)):
+            ci, ei, pa = open_eps[a_idx]
+            for b_idx in range(a_idx + 1, len(open_eps)):
+                cj, ej, pb = open_eps[b_idx]
+                if ci == cj:
+                    continue
+                d = haversine_m(pa, pb)
+                if 30.0 < d < 18000.0:
+                    key = (tuple(pa), tuple(pb)) if tuple(pa) < tuple(pb) else (tuple(pb), tuple(pa))
+                    if key not in tried:
+                        cands.append((d, key, ci, pa, cj, pb))
+        if not cands:
+            break
+        cands.sort(key=lambda x: x[0])
+
+        bridged = False
+        for d, key, ci, pa, cj, pb in cands[:8]:
+            tried.add(key)
+            bridge_pts = graph.find_bridge(cat, pa, pb, cur_chains)
+            if bridge_pts and len(bridge_pts) >= 2:
+                # Verify bridge doesn't induce U-turn at ends
+                cur_chains.append(bridge_pts)
+                cur_chains = stitch_ways(cur_chains, max_snap_m=75.0, min_turn_cos=-0.65)
+                bridged = True
+                break
+        if not bridged:
+            break
+
+    # Drop tiny duplicate siding stubs (<900m whose midpoint is within 120m of a longer chain)
+    if len(cur_chains) > 1:
+        ordered = sorted(cur_chains, key=poly_len_m, reverse=True)
+        final_chains = [ordered[0]]
+        for ch in ordered[1:]:
+            if poly_len_m(ch) < 900.0:
+                _, d = closest_point_on_tracks(ch[len(ch) // 2], final_chains)
+                if d < 120.0:
+                    continue
+            final_chains.append(ch)
+        return final_chains
+    return cur_chains
 
 
 def main():
+    classifier = CountyClassifier(COUNTIES_GEO)
+
     # 1. Load relation member graph from OPL
     rels = {}
     with open(RAIL_RELS_PATH, "r", encoding="utf-8") as f:
@@ -261,9 +624,9 @@ def main():
                 out.extend(collect_rel_ways(mid, seen))
         return out
 
-    # 2. Load railway ways & station nodes from geojsonseq
+    # 2. Load ALL non-yard railway ways & station nodes from geojsonseq
     ways_by_id = {}
-    hs_ways = []
+    graph_way_records = []
     bl_extra_ways = []
     raw_stations = []
 
@@ -282,14 +645,15 @@ def main():
                 rw = p.get("railway", "")
                 svc = p.get("service", "")
                 nm = p.get("name", "")
-                if rw in ("rail", "subway", "light_rail", "monorail"):
-                    pts = [[c[1], c[0]] for c in (geom.get("coordinates") or [])]
-                    if len(pts) >= 2 and svc not in ("yard", "spur", "alley", "parking_aisle"):
+                hs = str(p.get("highspeed", ""))
+                if rw in ("rail", "subway", "light_rail", "monorail", "tram"):
+                    pts = [[round(c[1], 5), round(c[0], 5)] for c in (geom.get("coordinates") or [])]
+                    if len(pts) >= 2:
                         ways_by_id[uid] = pts
-                        if p.get("highspeed") == "yes" and svc not in ("yard", "spur"):
-                            hs_ways.append(pts)
-                        if "板南線" in nm and not any(x in nm for x in ("袋狀軌", "測試軌", "機廠")):
-                            bl_extra_ways.append(pts)
+                        if svc not in ("yard", "spur", "alley", "parking_aisle"):
+                            graph_way_records.append((uid, rw, hs, pts))
+                            if "板南線" in nm and not any(x in nm for x in ("袋狀軌", "測試軌", "機廠")):
+                                bl_extra_ways.append(pts)
             elif gtype == "Point":
                 rw = p.get("railway", "")
                 if rw not in ("station", "halt"):
@@ -317,57 +681,57 @@ def main():
                     "rw": rw,
                 })
 
-    # 3. Build curved tracks for ALL 23 lines
-    def dedup_parallel_chains(chains, tol_m=120.0):
-        """Keep primary centerline and drop redundant second parallel track overlapping within tol_m."""
-        if not chains:
-            return []
-        ordered = sorted(chains, key=lambda c: sum(haversine_m(c[i], c[i + 1]) for i in range(len(c) - 1)), reverse=True)
-        kept = [ordered[0]]
-        for c in ordered[1:]:
-            mid = c[len(c) // 2]
-            _, d = closest_point_on_tracks(mid, kept)
-            if d > tol_m:
-                kept.append(c)
-        return kept
+    rail_graph = OsmRailGraph(graph_way_records)
 
+    # 3. Build curved ~2m precision tracks for ALL 23 lines
     lines_out = {}
     for lcode, rel_ids in LINE_REL_MAP.items():
-        if lcode == "THSR":
-            # Combine all-stop relation r10986162 + non-yard highspeed=yes ways to ensure zero gaps through all 12 stations
-            r_wids = collect_rel_ways("r10986162")
-            r_list = [ways_by_id[w] for w in r_wids if w in ways_by_id]
-            chains = dedup_parallel_chains(stitch_ways(r_list + hs_ways, max_snap_m=40.0), tol_m=120.0)
-        else:
-            wids = []
-            seen_w = set()
-            for rid in rel_ids:
-                for wid in collect_rel_ways(rid):
-                    if wid not in seen_w:
-                        seen_w.add(wid)
-                        wids.append(wid)
-            wlist = [ways_by_id[wid] for wid in wids if wid in ways_by_id]
-            if lcode == "TPE_BL" and bl_extra_ways:
-                base_chains = stitch_ways(wlist)
-                for bw in bl_extra_ways:
-                    mid = bw[len(bw) // 2]
-                    _, d = closest_point_on_tracks(mid, base_chains)
-                    if d > 150.0:
-                        wlist.append(bw)
-            chains = stitch_ways(wlist)
-            if lcode == "TRA_WEST":
-                chains = dedup_parallel_chains(chains, tol_m=120.0)
+        lsys = LINE_SYSTEM[lcode]
+        wids = []
+        seen_w = set()
+        for rid in rel_ids:
+            for wid in collect_rel_ways(rid):
+                if wid not in seen_w:
+                    seen_w.add(wid)
+                    wids.append(wid)
+        wlist = [ways_by_id[wid] for wid in wids if wid in ways_by_id]
 
-        if not chains:
+        # Special handling: TPE_BL missing Dingpu-Yongning section; THSR single centerline check
+        if lcode == "TPE_BL" and bl_extra_ways:
+            base_chains = stitch_ways(wlist)
+            for bw in bl_extra_ways:
+                mid = bw[len(bw) // 2]
+                _, d = closest_point_on_tracks(mid, base_chains)
+                if d > 150.0:
+                    wlist.append(bw)
+
+        # Stitch ways first so short bridges/tunnels stay connected, then deduplicate parallel tracks
+        chains = stitch_ways(wlist, max_snap_m=60.0, min_turn_cos=-0.60)
+        chains = dedup_parallel_chains(chains, tol_m=65.0)
+
+        graph_cat = "thsr" if lsys == "thsr" else "tra" if lsys == "tra" else "lrt" if lsys == "lrt" else "mrt"
+        chains = bridge_chain_gaps(chains, graph_cat, rail_graph)
+        chains = dedup_parallel_chains(chains, tol_m=65.0)
+
+        # Apply high-precision (~2m) curve simplification + max 240m vertex subdivision
+        final_chains = []
+        for ch in chains:
+            simp = dp_simplify(ch, 0.000018)
+            sub = subdivide_chords(simp, 240.0)
+            if len(sub) >= 2:
+                final_chains.append(sub)
+
+        if not final_chains:
             raise RuntimeError(f"No OSM rail ways extracted for {lcode}")
+        total_km = sum(poly_len_m(c) for c in final_chains) / 1000.0
         lines_out[lcode] = {
             "code": lcode,
-            "system": LINE_SYSTEM[lcode],
-            "lineCount": len(chains),
-            "pointCount": sum(len(c) for c in chains),
-            "lines": chains,
+            "system": lsys,
+            "lineCount": len(final_chains),
+            "pointCount": sum(len(c) for c in final_chains),
+            "lines": final_chains,
         }
-        print(f"  LINE {lcode:12s} chains={len(chains):2d} pts={lines_out[lcode]['pointCount']:4d}")
+        print(f"  LINE {lcode:12s} chains={len(final_chains):2d} pts={lines_out[lcode]['pointCount']:5d} len={total_km:6.1f}km")
 
     # 4. Extract & deduplicate ALL Taiwan Rail Stations (ALL 243 active TRA + THSR + 4 MRTs + LRT)
     def classify_station_sys(s):
@@ -383,7 +747,6 @@ def main():
         if "輕軌" in txt or s["net"] == "新北捷運" and any(k in s["ref"] for k in ("V", "K")):
             return "lrt"
         if "高雄捷運" in txt:
-            # Ring LRT C-stations vs Red/Orange R/O
             if s["ref"].startswith("C") or "輕軌" in s["name"]:
                 return "lrt"
             return "khh_mrt"
@@ -392,7 +755,7 @@ def main():
         return None
 
     stations_out = []
-    seen_key = []  # (sys, clean_name, lat, lng)
+    seen_key = []
 
     for s in raw_stations:
         sys_id = classify_station_sys(s)
@@ -401,7 +764,6 @@ def main():
         if sys_id == "tra" and (s["ref"] in ("3192", "3193") or (s["name"] == "中興車站" and not s["ref"])):
             continue
         clean_nm = re.sub(r"\(.*?\)", "", s["name"]).replace("車站", "").replace("火車站", "").replace("高鐵", "").strip()
-        # Skip duplicates of the same station within 350m in the same system
         dup = False
         for ks, kn, kla, kln in seen_key:
             if ks == sys_id and (kn == clean_nm or haversine_m([s["lat"], s["lng"]], [kla, kln]) < 240.0):
@@ -410,7 +772,6 @@ def main():
         if dup:
             continue
 
-        # Find matching lines within 500m & snap to closest real track if > 45m and <= 420m off
         matched_lines = []
         best_snap = [s["lat"], s["lng"]]
         best_dist = float("inf")
@@ -434,7 +795,7 @@ def main():
             continue
 
         matched_lines.sort()
-        final_lat, final_lng = best_snap if (45.0 < best_dist <= 450.0) else (s["lat"], s["lng"])
+        final_lat, final_lng = best_snap if (30.0 < best_dist <= 450.0) else (s["lat"], s["lng"])
         code_base = s["ref"] or s["uid"]
         code = f"{sys_id.upper()}_{re.sub(r'[^A-Za-z0-9_]', '', code_base)}"
         if any(x["code"] == code for x in stations_out):
@@ -451,10 +812,9 @@ def main():
             "lng": round(final_lng, 5),
             "system": sys_id,
             "lines": [lc for _, lc in matched_lines],
-            "countyId": nearest_county(final_lat, final_lng),
+            "countyId": classifier.classify(final_lat, final_lng),
         })
 
-    # Summary by system
     by_sys = {}
     for st in stations_out:
         by_sys[st["system"]] = by_sys.get(st["system"], 0) + 1
@@ -487,7 +847,7 @@ def main():
         if not flat_tracks:
             continue
         c_pt, d = closest_point_on_tracks([lat, lng], flat_tracks)
-        if 35.0 < d < 1200.0:
+        if 30.0 < d < 1200.0:
             pat = re.compile(rf"(\n  {re.escape(scode)}: \{{[^}}]*?\blat:\s*)[0-9.-]+(,\s*lng:\s*)[0-9.-]+")
             js = pat.sub(rf"\g<1>{c_pt[0]:.5f}\g<2>{c_pt[1]:.5f}", js, count=1)
             snapped_core += 1

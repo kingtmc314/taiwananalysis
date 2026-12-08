@@ -2417,9 +2417,9 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   color: #ffffff;
   border: 1.5px solid #ffffff;
@@ -2873,3 +2873,19 @@ select {
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
   white-space: nowrap;
 }
+
+/* Native Leaflet SVG pointer-events fix: root <svg> passes clicks through, paths catch hits */
+.leaflet-pane > svg {
+  pointer-events: none;
+}
+
+.leaflet-pane > svg .leaflet-interactive {
+  pointer-events: visiblePainted;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.leaflet-marker-icon {
+  cursor: pointer;
+}
+

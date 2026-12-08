@@ -496,12 +496,19 @@ export default function App() {
       if (expand) {
         setActiveDrawer(null);
         setPoiExpanded(true);
+        setFocusTarget({ lat: stn.lat, lng: stn.lng, zoom: 14, t: Date.now() });
       } else {
         setPoiExpanded(false);
       }
-      setFocusTarget({ lat: stn.lat, lng: stn.lng, zoom: Math.max(12, expand ? 14 : 13), t: Date.now() });
     },
     [railTracks]
+  );
+
+  const handleExpandRailStation = useCallback(
+    (codeOrObj) => {
+      handleSelectRailStation(codeOrObj, true);
+    },
+    [handleSelectRailStation]
   );
 
   const handleSelectPoi = useCallback((poiObj, expand = false) => {
@@ -516,6 +523,16 @@ export default function App() {
     } else {
       setPoiExpanded(false);
     }
+  }, []);
+
+  const handleExpandPoi = useCallback(() => {
+    setActiveDrawer(null);
+    setPoiExpanded(true);
+  }, []);
+
+  const handleSelectLine = useCallback((val) => {
+    const code = typeof val === 'string' ? val : val?.code || null;
+    setHighlightedLineCode((prev) => (prev === code ? null : code));
   }, []);
 
   const handleFocusLocation = useCallback((lat, lng, zoom = 14, poiLayer = null, poiData = null) => {
@@ -778,15 +795,12 @@ export default function App() {
             userLocation={userLocation}
             activeJourneyOverlay={activeJourneyOverlay}
             highlightedLineCode={highlightedLineCode}
-            onSelectLine={(code) => setHighlightedLineCode((prev) => (prev === code ? null : code))}
+            onSelectLine={handleSelectLine}
             onSelectCounty={handleSelectCounty}
             onSelectRailStation={handleSelectRailStation}
-            onExpandRailStation={(c) => handleSelectRailStation(c, true)}
+            onExpandRailStation={handleExpandRailStation}
             onSelectPoi={handleSelectPoi}
-            onExpandPoi={() => {
-              setActiveDrawer(null);
-              setPoiExpanded(true);
-            }}
+            onExpandPoi={handleExpandPoi}
             onLocateMe={handleLocateMe}
             onOpenJourneyPlanner={() => {
               closeAllDrawers();
@@ -982,8 +996,8 @@ export default function App() {
                 if (midStn) {
                   setFocusTarget({ lat: midStn.lat, lng: midStn.lng, zoom: 11, t: Date.now() });
                 } else {
-                  const trk = railTracks?.lines?.find((l) => l.code === ln.code);
-                  const pt = trk?.segments?.[0]?.[0];
+                  const trk = railTracks?.lines?.[ln.code];
+                  const pt = trk?.lines?.[0]?.[0];
                   if (pt) setFocusTarget({ lat: pt[0], lng: pt[1], zoom: 11, t: Date.now() });
                 }
               }}

@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.0.0';
+export const APP_VERSION = 'v2.0.1';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.0.1',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.0.1 — 高精度零斷點 OSM 鐵路曲線與全圖示點擊修復',
+    title_en: 'TW InfoMap Pro v2.0.1 — 2m-Precision Zero-Gap Rail Curves & Full Map Clickability',
+    highlights_zh: [
+      '升級 23 條鐵路軌道精度至約 2m（0.000018°），消除雙向複線迴圈與高鐵/海線/東部幹/北捷/中捷橋隧斷點，並於大台北共同路廊讓高鐵清楚顯示於台鐵上方。',
+      '全面改用 Leaflet 原生 SVG 圖層並解除全螢幕 <canvas> 遮罩問題、穩定地圖選擇回呼參考與點擊事件停止冒泡，所有車站、氣象溫度、AQI、地震與 POI 圖示 100% 可順暢點擊與展開詳情。',
+      '修復地圖上方「軌道快選條」單線篩選與自動聚焦視野功能。',
+    ],
+    highlights_en: [
+      'Refined all 23 OSM rail geometries to ~2m precision, eliminated double-track loops and bridge/tunnel gaps, and layered THSR visibly above shared corridors.',
+      'Switched vector layers to SVG with stabilized callbacks and stopPropagation so 100% of rail stations, weather/AQI badges, earthquake pins, and POI icons click and open popups cleanly.',
+      'Fixed floating quick rail line pill filtering and auto-fit bounds.',
+    ],
+  },
   {
     version: 'v2.0.0',
     date: '2026-12-08',

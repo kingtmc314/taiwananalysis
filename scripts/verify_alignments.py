@@ -96,7 +96,9 @@ def main():
 
     rail_jumps = 0
     max_rail_jump = 0.0
+    rail_uturns = 0
     for lc, lobj in lines_map.items():
+        total_len_km = 0.0
         for ln in lobj.get("lines", []):
             for i, pt in enumerate(ln):
                 if not in_tw_bounds(pt[0], pt[1]):
@@ -104,17 +106,60 @@ def main():
                     break
                 if i > 0:
                     d = haversine_m(ln[i - 1], pt)
+                    total_len_km += d / 1000.0
                     if d > max_rail_jump:
                         max_rail_jump = d
                     if d > 600.0:
                         rail_jumps += 1
+            for i in range(1, len(ln) - 1):
+                ax, ay = ln[i][0] - ln[i - 1][0], ln[i][1] - ln[i - 1][1]
+                bx, by = ln[i + 1][0] - ln[i][0], ln[i + 1][1] - ln[i][1]
+                la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+                if la > 1e-9 and lb > 1e-9:
+                    cos_t = max(-1.0, min(1.0, (ax * bx + ay * by) / (la * lb)))
+                    if math.degrees(math.acos(cos_t)) > 150.0:
+                        rail_uturns += 1
+        if lc == "THSR" and not (310.0 <= total_len_km <= 395.0):
+            errors.append(f"THSR length {total_len_km:.1f}km outside single-centerline bounds [310, 395]")
+        if lc == "TPE_O" and not (18.0 <= total_len_km <= 35.0):
+            errors.append(f"TPE_O length {total_len_km:.1f}km outside single-centerline bounds [18, 35]")
+
+        segs = lobj.get("lines", [])
+        expected_max_chains = 2 if lc in (
+            "TRA_WEST", "TRA_EAST", "TRA_PINGXI", "TRA_NEIWAN", "TPE_R", "TPE_G", "TPE_DLRT"
+        ) else 1
+        if len(segs) > expected_max_chains:
+            errors.append(f"Rail {lc} fragmented into {len(segs)} chains (expected <= {expected_max_chains})")
+        elif len(segs) == 2 and lc != "TRA_PINGXI":
+            ordered = sorted(
+                segs,
+                key=lambda s: sum(haversine_m(s[i], s[i + 1]) for i in range(len(s) - 1)),
+                reverse=True,
+            )
+            main, branch = ordered[0], ordered[1]
+            attach_d = min(
+                min(
+                    point_to_segment_m(ep, main[i], main[i + 1])
+                    for ep in (branch[0], branch[-1])
+                    for i in range(len(main) - 1)
+                ),
+                min(
+                    point_to_segment_m(ep, branch[i], branch[i + 1])
+                    for ep in (main[0], main[-1])
+                    for i in range(len(branch) - 1)
+                ),
+            )
+            if attach_d > 100.0:
+                errors.append(f"Rail {lc} branch detached from main trunk by {attach_d:.1f}m (> 100m)")
     if rail_jumps:
         errors.append(f"Found {rail_jumps} rail vertex jumps > 600m (max={max_rail_jump:.1f}m)")
+    if rail_uturns:
+        errors.append(f"Found {rail_uturns} sharp rail U-turns (>150 deg)")
 
     stns = rt.get("stations", [])
     tra_cnt = sum(1 for s in stns if s.get("system") == "tra")
     thsr_cnt = sum(1 for s in stns if s.get("system") == "thsr")
-    if len(stns) < 500 or tra_cnt < 240 or thsr_cnt != 12:
+    if len(stns) < 510 or tra_cnt < 243 or thsr_cnt != 12:
         errors.append(f"Rail station counts out of range: total={len(stns)}, tra={tra_cnt}, thsr={thsr_cnt}")
 
     bad_county = [s["code"] for s in stns if s.get("countyId") not in VALID_COUNTIES]
@@ -139,7 +184,7 @@ def main():
             far_stns.append((s["code"], s["name_zh"], round(min_d, 1)))
     if far_stns:
         errors.append(f"{len(far_stns)} stations > 250m from track: {far_stns[:10]}")
-    print(f"[Rail] {len(lines_map)}/23 lines verified, total={len(stns)} (TRA={tra_cnt}, THSR={thsr_cnt}), max vertex step={max_rail_jump:.1f}m, max station-track offset={max_stn_off:.1f}m")
+    print(f"[Rail] {len(lines_map)}/23 lines verified, total={len(stns)} (TRA={tra_cnt}, THSR={thsr_cnt}), uturns={rail_uturns}, max vertex step={max_rail_jump:.1f}m, max station-track offset={max_stn_off:.1f}m")
 
     # 3. Verify all Nature / Trail / Ferry / OSM POI / Events packs
     pa = json.load(open(os.path.join(DATA_DIR, "tw-protected-areas.geojson"), "r", encoding="utf-8"))

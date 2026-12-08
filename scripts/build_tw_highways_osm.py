@@ -30,7 +30,7 @@ def haversine_km(a, b):
     return 2 * R * math.asin(math.sqrt(min(1.0, x)))
 
 
-def dp_simplify(pts, tol=0.00012):
+def dp_simplify(pts, tol=0.000045):
     if len(pts) <= 2:
         return pts
     stack = [(0, len(pts) - 1)]
@@ -132,7 +132,7 @@ def merge_ways(ways):
             seg = list(reversed(pool[cidx])) if is_start else pool[cidx]
             chain = seg[:-1] + chain
 
-        simp = dp_simplify(chain, 0.00012)
+        simp = dp_simplify(chain, 0.000045)
         if len(simp) >= 2:
             merged.append(subdivide_chords(simp, 220.0))
     return merged

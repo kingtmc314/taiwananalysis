@@ -197,34 +197,38 @@ export default function TWMapCanvas({
   const selectedStnCode =
     typeof selectedRailStation === 'object' ? selectedRailStation?.code : selectedRailStation;
 
-  // Immediate synchronous ref helpers prevent popup button race conditions on first click
-  const triggerSelectRail = useCallback(
-    (stn) => {
-      activeDetailCallbackRef.current = () => onExpandRailStation?.(stn);
-      onSelectRailStation?.(stn, false);
-    },
-    [onExpandRailStation, onSelectRailStation]
-  );
+  const callbacksRef = useRef({});
+  callbacksRef.current = {
+    onSelectCounty,
+    onSelectRailStation,
+    onExpandRailStation,
+    onSelectPoi,
+    onExpandPoi,
+  };
+  const stationMarkersRef = useRef({});
 
-  const triggerSelectPoi = useCallback(
-    (poiObj) => {
-      activeDetailCallbackRef.current = () => onExpandPoi?.(poiObj);
-      onSelectPoi?.(poiObj, false);
-    },
-    [onExpandPoi, onSelectPoi]
-  );
+  // Immediate synchronous ref helpers with stable [] deps prevent effect rebuilds from closing opened popups
+  const triggerSelectRail = useCallback((stn) => {
+    activeDetailCallbackRef.current = () => callbacksRef.current.onExpandRailStation?.(stn);
+    callbacksRef.current.onSelectRailStation?.(stn, false);
+  }, []);
+
+  const triggerSelectPoi = useCallback((poiObj) => {
+    activeDetailCallbackRef.current = () => callbacksRef.current.onExpandPoi?.(poiObj);
+    callbacksRef.current.onSelectPoi?.(poiObj, false);
+  }, []);
 
   useEffect(() => {
     if (selectedStnCode) {
-      activeDetailCallbackRef.current = () => onExpandRailStation?.(selectedRailStation);
+      activeDetailCallbackRef.current = () => callbacksRef.current.onExpandRailStation?.(selectedRailStation);
     } else if (selectedPoi) {
-      activeDetailCallbackRef.current = () => onExpandPoi?.(selectedPoi);
+      activeDetailCallbackRef.current = () => callbacksRef.current.onExpandPoi?.(selectedPoi);
     } else {
       activeDetailCallbackRef.current = null;
     }
-  }, [selectedStnCode, selectedRailStation, selectedPoi, onExpandRailStation, onExpandPoi]);
+  }, [selectedStnCode, selectedRailStation, selectedPoi]);
 
-  // 1. Initialize Leaflet Map once
+  // 1. Initialize Leaflet Map once (SVG renderer ensures root <svg> pointer-events:none prevents full-screen canvas blocking)
   useEffect(() => {
     if (!mapElRef.current || mapRef.current) return;
     const map = L.map(mapElRef.current, {
@@ -233,20 +237,22 @@ export default function TWMapCanvas({
       minZoom: 6,
       maxZoom: 19,
       zoomControl: false,
-      preferCanvas: true,
     });
 
-    // Custom z-ordered panes
+    // Clean z-ordered panes separating background halos, polylines, dots, live vehicles, badges, and alerts
     map.createPane('countyPane').style.zIndex = 310;
     map.createPane('protectedAreaPane').style.zIndex = 335;
     map.createPane('radarPane').style.zIndex = 360;
+    map.createPane('alertHaloPane').style.zIndex = 370;
     map.createPane('highwayPane').style.zIndex = 410;
     map.createPane('trailPane').style.zIndex = 425;
     map.createPane('ferryPane').style.zIndex = 430;
     map.createPane('railTrackPane').style.zIndex = 440;
-    map.createPane('railStationPane').style.zIndex = 470;
-    map.createPane('poiBadgePane').style.zIndex = 510;
-    map.createPane('vehiclePane').style.zIndex = 530;
+    map.createPane('journeyPane').style.zIndex = 455;
+    map.createPane('railStationPane').style.zIndex = 480;
+    map.createPane('poiDotPane').style.zIndex = 495;
+    map.createPane('vehiclePane').style.zIndex = 515;
+    map.createPane('poiBadgePane').style.zIndex = 535;
     map.createPane('alertPane').style.zIndex = 560;
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -516,12 +522,12 @@ export default function TWMapCanvas({
         });
         layer.on('click', () => {
           if (measureMode) return;
-          onSelectCounty?.(cid);
+          callbacksRef.current.onSelectCounty?.(cid);
         });
       },
     });
     geoLayer.addTo(grp);
-  }, [countiesGeo, countyById, regionFilter, activeMetric, metricStats, selectedCountyId, measureMode, onSelectCounty]);
+  }, [countiesGeo, countyById, regionFilter, activeMetric, metricStats, selectedCountyId, measureMode]);
 
   // 5b. OSM Protected Areas Polygons (National Parks, Forest Parks, Nature Reserves)
   useEffect(() => {
@@ -548,6 +554,7 @@ export default function TWMapCanvas({
         const cat = f?.properties?.cat;
         const catZh = cat === 'national_park' ? '國家公園' : cat === 'forest_park' ? '森林遊樂區' : '生態保護區';
         layer.bindPopup(`<div class="tw-popup-no-detail"><b style="color:#15803d;">${escapeHtml(catZh)}</b><div style="font-weight:800;margin-top:2px;">${escapeHtml(nm)}</div></div>`);
+        layer.on('click', (e) => L.DomEvent.stopPropagation(e));
       },
     }).addTo(grp);
   }, [overlays.national_parks, protectedAreasGeo]);
@@ -599,6 +606,8 @@ export default function TWMapCanvas({
         if (!lineCoords || lineCoords.length < 2) return;
         L.polyline(lineCoords, {
           pane: 'highwayPane',
+          interactive: false,
+          smoothFactor: 0.2,
           color: '#ffffff',
           weight: isHighlighted ? 9 : 6.5,
           opacity: 0.92,
@@ -608,6 +617,7 @@ export default function TWMapCanvas({
 
         const line = L.polyline(lineCoords, {
           pane: 'highwayPane',
+          smoothFactor: 0.25,
           color: ev.color,
           weight: isHighlighted ? 6 : 4,
           opacity: 0.96,
@@ -623,7 +633,10 @@ export default function TWMapCanvas({
             <div style="font-size:11px;color:#64748b;margin-top:4px;">長度 ${meta.lengthKm || '—'} km · 速限 ${meta.speedLimit || '—'} km/h · OSM 實測走廊</div>
           </div>`
         );
-        line.on('click', () => triggerSelectPoi({ layer: 'highways', ...meta, live: ev }));
+        line.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'highways', ...meta, live: ev });
+        });
       });
 
       if (meta.cat === 'tunnel' || meta.cat === 'bridge') {
@@ -646,7 +659,10 @@ export default function TWMapCanvas({
             <div style="font-size:11.5px;color:#475569;">${escapeHtml(meta.connectsZh || '')}</div>
           </div>`
         );
-        m.on('click', () => triggerSelectPoi({ layer: 'highways', ...meta, live: ev }));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'highways', ...meta, live: ev });
+        });
       }
     });
   }, [overlays.highways, highwaySegments, selectedHighwayRoute, cityLive, highlightedLineCode, triggerSelectPoi]);
@@ -658,6 +674,7 @@ export default function TWMapCanvas({
     if (!trackGrp || !stnGrp) return;
     trackGrp.clearLayers();
     stnGrp.clearLayers();
+    stationMarkersRef.current = {};
 
     const wantSys = new Set();
     if (overlays.thsr) wantSys.add('thsr');
@@ -670,13 +687,22 @@ export default function TWMapCanvas({
     }
     if (overlays.lrt) wantSys.add('lrt');
 
+    const isRailHighlight = Boolean(highlightedLineCode && RAIL_LINE_BY_CODE[highlightedLineCode]);
     const visibleSys = Array.from(wantSys).filter((s) => selectedRailSystems.includes(s));
-    if (!visibleSys.length && !highlightedLineCode) return;
+    if (!visibleSys.length && !isRailHighlight) return;
 
     const visibleLineCodes = new Set();
+    const drawPriority = (ln) => {
+      if (isRailHighlight && ln.code === highlightedLineCode) return 99;
+      if (ln.system === 'thsr') return 50; // Draw orange THSR above shared Taipei/Taichung TRA corridors
+      if (ln.system === 'tra') return 10;
+      if (ln.system === 'lrt') return 20;
+      return 30;
+    };
+    const orderedLines = [...ALL_RAIL_LINES].sort((a, b) => drawPriority(a) - drawPriority(b));
 
-    ALL_RAIL_LINES.forEach((ln) => {
-      const showLine = visibleSys.includes(ln.system) || highlightedLineCode === ln.code;
+    orderedLines.forEach((ln) => {
+      const showLine = visibleSys.includes(ln.system) || (isRailHighlight && highlightedLineCode === ln.code);
       if (!showLine) return;
       visibleLineCodes.add(ln.code);
 
@@ -686,23 +712,28 @@ export default function TWMapCanvas({
           ? osmPolylines
           : [ln.stations.map((code) => RAIL_STATIONS[code]).filter(Boolean).map((s) => [s.lat, s.lng])];
 
-      const isHi = highlightedLineCode === ln.code;
+      const isHi = isRailHighlight && highlightedLineCode === ln.code;
+      const isDim = isRailHighlight && !isHi;
       trackPaths.forEach((pts) => {
         if (!Array.isArray(pts) || pts.length < 2) return;
         L.polyline(pts, {
           pane: 'railTrackPane',
+          interactive: false,
+          smoothFactor: 0.2,
           color: '#ffffff',
-          weight: isHi ? 8 : ln.system === 'thsr' ? 6.5 : 4.8,
-          opacity: 0.9,
+          weight: isHi ? 8.5 : ln.system === 'thsr' ? 6.2 : 4.6,
+          opacity: isDim ? 0.18 : 0.9,
           lineCap: 'round',
           lineJoin: 'round',
         }).addTo(trackGrp);
 
         L.polyline(pts, {
           pane: 'railTrackPane',
+          interactive: false,
+          smoothFactor: 0.2,
           color: ln.color,
-          weight: isHi ? 5 : ln.system === 'thsr' ? 3.8 : 2.9,
-          opacity: 0.95,
+          weight: isHi ? 5.5 : ln.system === 'thsr' ? 3.8 : 2.9,
+          opacity: isDim ? 0.14 : 0.95,
           dashArray: ln.system === 'thsr' ? '10 4' : undefined,
           lineCap: 'round',
           lineJoin: 'round',
@@ -710,7 +741,7 @@ export default function TWMapCanvas({
       });
     });
 
-    // Direct underground/paid-area walk interchanges
+    // Direct underground/paid-area walk interchanges (non-interactive)
     RAIL_WALK_INTERCHANGES.forEach((x) => {
       const a = RAIL_STATIONS[x.from];
       const b = RAIL_STATIONS[x.virtualTo || x.to];
@@ -722,44 +753,59 @@ export default function TWMapCanvas({
           [a.lat, a.lng],
           [b.lat, b.lng],
         ],
-        { pane: 'railTrackPane', color: '#ffffff', weight: 5, opacity: 0.9 }
+        { pane: 'railTrackPane', interactive: false, color: '#ffffff', weight: 5, opacity: isRailHighlight ? 0.25 : 0.9 }
       ).addTo(trackGrp);
       L.polyline(
         [
           [a.lat, a.lng],
           [b.lat, b.lng],
         ],
-        { pane: 'railTrackPane', color: '#0f172a', weight: 2.5, dashArray: '4 4' }
+        { pane: 'railTrackPane', interactive: false, color: '#0f172a', weight: 2.5, dashArray: '4 4', opacity: isRailHighlight ? 0.25 : 0.9 }
       ).addTo(trackGrp);
     });
 
-    // Render ALL matching stations from OSM railTracks.stations (512 stations!), falling back to RAIL_STATION_LIST
+    // Render ALL matching stations without rebuilding on zoomLevel or selectedStnCode
     const stationPool = railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST;
+    const curZoom = mapRef.current?.getZoom?.() ?? TERRITORY_ZOOM;
     stationPool.forEach((stn) => {
       const stnLines = stn.lines || [];
       const matchesLine = stnLines.some((lc) => visibleLineCodes.has(lc));
-      const matchesSys = visibleSys.includes(stn.system) && !highlightedLineCode;
+      const matchesSys = visibleSys.includes(stn.system);
       if (!matchesLine && !matchesSys) return;
 
-      const primaryLine = RAIL_LINE_BY_CODE[stnLines[0]] || ALL_RAIL_LINES.find((l) => l.system === stn.system);
+      const onHiLine = !isRailHighlight || stnLines.includes(highlightedLineCode);
+      const primaryLine =
+        (isRailHighlight && onHiLine ? RAIL_LINE_BY_CODE[highlightedLineCode] : RAIL_LINE_BY_CODE[stnLines[0]]) ||
+        ALL_RAIL_LINES.find((l) => l.system === stn.system);
       const isXfer = stnLines.length > 1 || stn.system === 'thsr';
-      const isSelected = selectedStnCode === stn.code;
-      const baseRadius = stn.system === 'thsr' ? 6 : isXfer ? 5.2 : stn.system === 'tra' ? (zoomLevel >= 11 ? 4.8 : 3.4) : zoomLevel >= 11 ? 4.4 : 2.8;
+      const baseRadius = stn.system === 'thsr' ? 6.5 : isXfer ? 5.5 : stn.system === 'tra' ? 4.5 : 4.2;
+      const initRadius = baseRadius >= 5.5 ? baseRadius : curZoom >= 11 ? baseRadius : Math.max(3.6, baseRadius - 0.5);
 
       const marker = L.circleMarker([stn.lat, stn.lng], {
         pane: 'railStationPane',
-        radius: isSelected ? 7.5 : baseRadius,
-        color: isSelected ? '#0f172a' : '#ffffff',
-        weight: isSelected ? 2.6 : 1.5,
+        radius: initRadius,
+        color: '#ffffff',
+        weight: 1.5,
+        opacity: onHiLine ? 1 : 0.28,
         fillColor: primaryLine?.color || '#0b5cab',
-        fillOpacity: 1,
+        fillOpacity: onHiLine ? 1 : 0.22,
       }).addTo(stnGrp);
 
-      if (zoomLevel >= 11 || stn.system === 'thsr') {
+      if ((curZoom >= 11 && onHiLine) || stn.system === 'thsr') {
         marker.bindTooltip(stn.name_zh, { direction: 'top', offset: [0, -6] });
       }
 
-      marker.on('click', () => {
+      stationMarkersRef.current[stn.code] = {
+        code: stn.code,
+        marker,
+        baseRadius,
+        system: stn.system,
+        nameZh: stn.name_zh,
+        dimmed: !onHiLine,
+      };
+
+      marker.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
         triggerSelectRail(stn);
         const liveGroups = estimateLiveRailDepartures(stn, new Date(), railTracks);
         const pills = stnLines
@@ -799,10 +845,51 @@ export default function TWMapCanvas({
     railTracks,
     selectedRailSystems,
     highlightedLineCode,
-    selectedStnCode,
-    zoomLevel,
     triggerSelectRail,
   ]);
+
+  // 8a-fit. Auto-fit bounds when user selects a quick rail line filter pill
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !highlightedLineCode || !RAIL_LINE_BY_CODE[highlightedLineCode]) return;
+    const osmPolys = railTracks?.lines?.[highlightedLineCode]?.lines;
+    const pts = [];
+    if (Array.isArray(osmPolys) && osmPolys.length) {
+      osmPolys.forEach((seg) => seg.forEach((p) => pts.push(p)));
+    } else {
+      const ln = RAIL_LINE_BY_CODE[highlightedLineCode];
+      (ln?.stations || []).forEach((sc) => {
+        const s = RAIL_STATIONS[sc];
+        if (s) pts.push([s.lat, s.lng]);
+      });
+    }
+    if (pts.length >= 2) {
+      map.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 13 });
+    }
+  }, [highlightedLineCode, railTracks]);
+
+  // 8a-style. Update station dot radius/highlight/tooltips smoothly without destroying popups
+  useEffect(() => {
+    Object.values(stationMarkersRef.current).forEach((entry) => {
+      const { code, marker, baseRadius, system, nameZh, dimmed } = entry;
+      const isSel = selectedStnCode === code;
+      const zR = baseRadius >= 5.5 ? baseRadius : zoomLevel >= 11 ? baseRadius : Math.max(3.6, baseRadius - 0.5);
+      marker.setStyle({
+        radius: isSel ? 7.5 : zR,
+        color: isSel ? '#0f172a' : '#ffffff',
+        weight: isSel ? 2.6 : 1.5,
+        opacity: isSel ? 1 : dimmed ? 0.28 : 1,
+        fillOpacity: isSel ? 1 : dimmed ? 0.22 : 1,
+      });
+      const wantTip = (zoomLevel >= 11 && !dimmed) || system === 'thsr';
+      const hasTip = Boolean(marker.getTooltip());
+      if (wantTip && !hasTip) {
+        marker.bindTooltip(nameZh, { direction: 'top', offset: [0, -6] });
+      } else if (!wantTip && hasTip) {
+        marker.unbindTooltip();
+      }
+    });
+  }, [selectedStnCode, zoomLevel]);
 
   // 8b. Animated Path-Locked Live Trains & Ferries Ticker (only when overlays.live_vehicles is active)
   useEffect(() => {
@@ -837,8 +924,14 @@ export default function TWMapCanvas({
     });
 
     const bounds = mapRef.current?.getBounds?.()?.pad(0.2);
+    const urbanSysSet = new Set(['tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt']);
+    const seenUrbanAtLowZoom = new Set();
     vehicles.forEach((v) => {
       if (bounds && !bounds.contains([v.lat, v.lng])) return;
+      if (zoomLevel < 11 && urbanSysSet.has(v.system)) {
+        if (seenUrbanAtLowZoom.has(v.lineCode)) return;
+        seenUrbanAtLowZoom.add(v.lineCode);
+      }
       const icon = L.divIcon({
         className: '',
         iconSize: [52, 20],
@@ -853,8 +946,9 @@ export default function TWMapCanvas({
           <div style="font-size:11px;color:#64748b;">航向 ${Math.round(v.bearing)}° · OSM 實測軌道貼合</div>
         </div>`
       );
+      m.on('click', (e) => L.DomEvent.stopPropagation(e));
     });
-  }, [overlays, railTracks, ferryRoutesData, selectedRailSystems, vehicleTick, viewportTick]);
+  }, [overlays, railTracks, ferryRoutesData, selectedRailSystems, vehicleTick, viewportTick, zoomLevel]);
 
   // 8c. Trails, Marine Ferries & Taiwan Major Events
   useEffect(() => {
@@ -873,12 +967,15 @@ export default function TWMapCanvas({
         const col = tr.cat === 'running' ? '#ea580c' : tr.cat === 'cycling' ? '#0284c7' : '#15803d';
         L.polyline(tr.line, {
           pane: 'trailPane',
+          interactive: false,
+          smoothFactor: 0.2,
           color: '#ffffff',
           weight: isHi ? 8 : 5,
           opacity: 0.9,
         }).addTo(trGrp);
         const line = L.polyline(tr.line, {
           pane: 'trailPane',
+          smoothFactor: 0.25,
           color: col,
           weight: isHi ? 5 : 3,
           opacity: 0.95,
@@ -892,7 +989,10 @@ export default function TWMapCanvas({
           </div>`
         );
         const mid = tr.line[Math.floor(tr.line.length / 2)];
-        line.on('click', () => triggerSelectPoi({ layer: 'trails', lat: mid[0], lng: mid[1], ...tr }));
+        line.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'trails', lat: mid[0], lng: mid[1], ...tr });
+        });
       });
     }
 
@@ -902,6 +1002,7 @@ export default function TWMapCanvas({
         const isHi = rt.id === highlightedFerryId;
         const line = L.polyline(rt.line, {
           pane: 'ferryPane',
+          smoothFactor: 0.25,
           color: isHi ? '#0369a1' : '#0ea5e9',
           weight: isHi ? 4.5 : 2.6,
           opacity: isHi ? 0.96 : 0.8,
@@ -915,7 +1016,10 @@ export default function TWMapCanvas({
           </div>`
         );
         const mid = rt.line[Math.floor(rt.line.length / 2)];
-        line.on('click', () => triggerSelectPoi({ layer: 'ferries', lat: mid[0], lng: mid[1], ...rt }));
+        line.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'ferries', lat: mid[0], lng: mid[1], ...rt });
+        });
       });
     }
 
@@ -935,7 +1039,10 @@ export default function TWMapCanvas({
             <div style="font-size:11.5px;color:#475569;">${escapeHtml(ev.venueZh)}</div>
           </div>`
         );
-        m.on('click', () => triggerSelectPoi({ layer: 'events', ...ev }));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'events', ...ev });
+        });
       });
     }
   }, [
@@ -985,7 +1092,7 @@ export default function TWMapCanvas({
       const color = getEarthquakeColor(eq.magnitude);
       const radiusM = Math.max(8000, (eq.magnitude || 3) * 9000);
       L.circle([eq.lat, eq.lng], {
-        pane: 'alertPane',
+        pane: 'alertHaloPane',
         radius: radiusM,
         color,
         weight: 1.4,
@@ -1015,7 +1122,10 @@ export default function TWMapCanvas({
           <div style="font-size:11px;color:#64748b;margin-top:3px;">時間 ${escapeHtml(eq.timeStr)} · 深度 ${eq.depthKm} km</div>
         </div>`
       );
-      m.on('click', () => triggerSelectPoi({ layer: 'earthquakes', zh: `M${eq.magnitude} ${eq.locationZh}`, en: `M${eq.magnitude} Earthquake`, ...eq }));
+      m.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        triggerSelectPoi({ layer: 'earthquakes', zh: `M${eq.magnitude} ${eq.locationZh}`, en: `M${eq.magnitude} Earthquake`, ...eq });
+      });
     });
   }, [overlays.earthquakes, earthquakes, triggerSelectPoi]);
 
@@ -1050,7 +1160,10 @@ export default function TWMapCanvas({
               <div style="font-size:11.5px;color:#334155;line-height:1.45;">${escapeHtml(a.summary?.slice(0, 140) || a.title)}</div>
             </div>`
           );
-          m.on('click', () => triggerSelectPoi({ layer: 'ncdr_alerts', zh: `${a.category} · ${a.locationZh}`, en: a.title, ...a }));
+          m.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            triggerSelectPoi({ layer: 'ncdr_alerts', zh: `${a.category} · ${a.locationZh}`, en: a.title, ...a });
+          });
         });
     }
 
@@ -1080,7 +1193,10 @@ export default function TWMapCanvas({
               <div style="font-size:11px;color:#64748b;">${escapeHtml(n.pubDate || '')}</div>
             </div>`
           );
-          m.on('click', () => triggerSelectPoi({ layer: 'live_news', zh: n.title, en: n.title, ...n }));
+          m.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            triggerSelectPoi({ layer: 'live_news', zh: n.title, en: n.title, ...n });
+          });
         });
     }
 
@@ -1102,7 +1218,10 @@ export default function TWMapCanvas({
             <div style="font-size:13px;font-weight:800;margin:2px 0;">${escapeHtml(inc.zh)}</div>
           </div>`
         );
-        m.on('click', () => triggerSelectPoi({ layer: 'traffic_incidents', ...inc }));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'traffic_incidents', ...inc });
+        });
       });
     }
 
@@ -1117,7 +1236,10 @@ export default function TWMapCanvas({
         });
         const m = L.marker([w.lat, w.lng], { icon, pane: 'alertPane' }).addTo(utilGrp);
         m.bindPopup(`<div><b style="color:#0284c7;">停水通知</b><div style="font-weight:700;margin-top:2px;">${escapeHtml(w.zh)}</div></div>`);
-        m.on('click', () => triggerSelectPoi({ layer: 'water_power_alerts', ...w }));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'water_power_alerts', ...w });
+        });
       });
       (cityLive?.powerOutages || []).forEach((p) => {
         if (!Number.isFinite(p.lat)) return;
@@ -1129,7 +1251,10 @@ export default function TWMapCanvas({
         });
         const m = L.marker([p.lat, p.lng], { icon, pane: 'alertPane' }).addTo(utilGrp);
         m.bindPopup(`<div><b style="color:#ca8a04;">電力異常/停電</b><div style="font-weight:700;margin-top:2px;">${escapeHtml(p.zh)}</div></div>`);
-        m.on('click', () => triggerSelectPoi({ layer: 'water_power_alerts', ...p }));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'water_power_alerts', ...p });
+        });
       });
     }
   }, [overlays.ncdr_alerts, overlays.live_news, overlays.traffic_incidents, overlays.water_power_alerts, cityLive, triggerSelectPoi]);
@@ -1158,7 +1283,10 @@ export default function TWMapCanvas({
             <div style="font-size:11.5px;color:#475569;">${escapeHtml(wmoCodeLabel(w.weatherCode, 'zh'))} · 濕度 ${w.humidity ?? '—'}% · 雨量 ${w.rain} mm</div>
           </div>`
         );
-        m.on('click', () => triggerSelectPoi({ layer: 'weather', ...w }));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'weather', ...w });
+        });
       });
     }
 
@@ -1179,7 +1307,10 @@ export default function TWMapCanvas({
             <div style="font-size:12px;margin-top:4px;">US AQI <b>${a.aqi}</b> · PM2.5 <b>${a.pm25 ?? '—'}</b> μg/m³</div>
           </div>`
         );
-        m.on('click', () => triggerSelectPoi({ layer: 'aqi', ...a }));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'aqi', ...a });
+        });
       });
     }
   }, [overlays.weather, overlays.aqi, liveData, triggerSelectPoi]);
@@ -1210,7 +1341,7 @@ export default function TWMapCanvas({
               }),
             }).addTo(ybGrp)
           : L.circleMarker([yb.lat, yb.lng], {
-              pane: 'poiBadgePane',
+              pane: 'poiDotPane',
               radius: 4,
               color: '#ffffff',
               weight: 1,
@@ -1226,7 +1357,10 @@ export default function TWMapCanvas({
             <div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtml(yb.address)}</div>
           </div>`
         );
-        marker.on('click', () => triggerSelectPoi({ layer: 'youbike', ...yb }));
+        marker.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'youbike', ...yb });
+        });
       });
     }
 
@@ -1246,7 +1380,7 @@ export default function TWMapCanvas({
               }),
             }).addTo(cpGrp)
           : L.circleMarker([cp.lat, cp.lng], {
-              pane: 'poiBadgePane',
+              pane: 'poiDotPane',
               radius: 4.5,
               color: '#ffffff',
               weight: 1.2,
@@ -1262,7 +1396,10 @@ export default function TWMapCanvas({
             <div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtml(cp.address)}</div>
           </div>`
         );
-        marker.on('click', () => triggerSelectPoi({ layer: 'carparks', ...cp }));
+        marker.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: 'carparks', ...cp });
+        });
       });
     }
   }, [overlays.youbike, overlays.carparks, liveData, zoomLevel, viewportTick, triggerSelectPoi]);
@@ -1296,7 +1433,10 @@ export default function TWMapCanvas({
             ${sub ? `<div style="font-size:11.5px;color:#334155;margin-top:4px;">${escapeHtml(sub)}</div>` : ''}
           </div>`
         );
-        m.on('click', () => triggerSelectPoi({ layer: it._layer || key, zh, en, lat, lng, ...it }));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: it._layer || key, zh, en, lat, lng, ...it });
+        });
       });
     };
 
@@ -1364,7 +1504,7 @@ export default function TWMapCanvas({
               }),
             }).addTo(grp)
           : L.circleMarker([it.lat, it.lng], {
-              pane: 'poiBadgePane',
+              pane: 'poiDotPane',
               radius: 4.4,
               color: '#ffffff',
               weight: 1.3,
@@ -1380,7 +1520,10 @@ export default function TWMapCanvas({
             ${subStr ? `<div style="font-size:11.5px;color:#334155;margin-top:4px;">${escapeHtml(subStr)}</div>` : ''}
           </div>`
         );
-        m.on('click', () => triggerSelectPoi({ layer: layerKey, ...it }));
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectPoi({ layer: layerKey, ...it });
+        });
       });
     };
 
@@ -1431,21 +1574,25 @@ export default function TWMapCanvas({
 
     if (activeJourneyOverlay?.polyline?.length >= 2) {
       L.polyline(activeJourneyOverlay.polyline, {
-        pane: 'alertPane',
+        pane: 'journeyPane',
+        interactive: false,
+        smoothFactor: 0.2,
         color: '#ffffff',
         weight: 8,
         opacity: 0.9,
       }).addTo(jGrp);
       L.polyline(activeJourneyOverlay.polyline, {
-        pane: 'alertPane',
+        pane: 'journeyPane',
+        interactive: false,
+        smoothFactor: 0.25,
         color: '#0b5cab',
         weight: 4.5,
         opacity: 0.95,
       }).addTo(jGrp);
       const start = activeJourneyOverlay.polyline[0];
       const end = activeJourneyOverlay.polyline[activeJourneyOverlay.polyline.length - 1];
-      L.circleMarker(start, { pane: 'alertPane', radius: 7, color: '#ffffff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 }).addTo(jGrp);
-      L.circleMarker(end, { pane: 'alertPane', radius: 7, color: '#ffffff', weight: 2, fillColor: '#dc2626', fillOpacity: 1 }).addTo(jGrp);
+      L.circleMarker(start, { pane: 'journeyPane', interactive: false, radius: 7, color: '#ffffff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 }).addTo(jGrp);
+      L.circleMarker(end, { pane: 'journeyPane', interactive: false, radius: 7, color: '#ffffff', weight: 2, fillColor: '#dc2626', fillOpacity: 1 }).addTo(jGrp);
       mapRef.current?.fitBounds(L.latLngBounds(activeJourneyOverlay.polyline), { padding: [44, 44] });
     }
 
@@ -1586,7 +1733,7 @@ export default function TWMapCanvas({
                     key={p.code}
                     type="button"
                     className="mtr-line-btn"
-                    onClick={() => onSelectLine?.(active ? null : ln)}
+                    onClick={() => onSelectLine?.(active ? null : ln.code)}
                     style={{
                       background: active ? ln.color : '#ffffff',
                       color: active ? '#ffffff' : '#0f172a',
