@@ -47,6 +47,7 @@ export default function TopBar({
   onOpenAirportDrawer,
   onOpenHighwaysDrawer,
   onOpenEtcDrawer,
+  onOpenInterchangeDrawer,
   onOpenBusDrawer,
   busIndex,
   onOpenPortsDrawer,
@@ -139,7 +140,7 @@ export default function TopBar({
     return ev.flowKey === 'incident' || ev.flowKey === 'congested';
   }).length;
 
-  const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways', 'bus', 'ports', 'running'].includes(activeDrawer);
+  const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways', 'interchange', 'bus', 'ports', 'running'].includes(activeDrawer);
   const monitorDrawerActive = ['alerts', 'weather', 'events', 'medical'].includes(activeDrawer);
 
   const hasSevereBanner =
@@ -201,6 +202,14 @@ export default function TopBar({
             </button>
             {openMenu === 'transit' && (
               <div className="nav-dropdown-menu" role="menu">
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'interchange' ? 'active' : ''}`}
+                  onClick={() => runNavAction(() => onOpenInterchangeDrawer?.())}
+                >
+                  <span>🚉 {isZh ? '鐵路共同轉乘總覽（多線／月台／車次）' : 'Rail Joint Interchange Board'}</span>
+                  <span className="nav-dropdown-badge num">32樞紐</span>
+                </button>
                 <button
                   type="button"
                   className={`nav-dropdown-item ${activeDrawer === 'bus' ? 'active' : ''}`}
@@ -534,6 +543,17 @@ export default function TopBar({
           <span className="kpi-value num" style={{ color: hwAlerts > 0 ? '#ea580c' : '#0b5cab' }}>
             54{hwAlerts > 0 ? ` (${hwAlerts}擠)` : ''}
           </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(() => onOpenInterchangeDrawer?.())}
+          title={isZh ? '開啟全台 32 座高鐵/台鐵/捷運共同轉乘看板（路線色／月台／車次／方向）' : 'Open Taiwan 32-Hub Joint Rail Interchange Board'}
+          style={activeDrawer === 'interchange' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
+        >
+          <span className="kpi-label">{isZh ? '🚉 鐵路轉乘' : '🚉 Rail Hubs'}</span>
+          <span className="kpi-value num" style={{ color: '#0b5cab' }}>32樞紐</span>
         </button>
 
         <button

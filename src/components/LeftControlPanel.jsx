@@ -261,6 +261,7 @@ export default function LeftControlPanel({
   onOpenJourneyPlanner,
   onOpenWeatherDrawer,
   onOpenEtcDrawer,
+  onOpenInterchangeDrawer,
   onOpenBusDrawer,
   onOpenEventsDrawer,
   onOpenRunningDrawer,
@@ -544,6 +545,22 @@ export default function LeftControlPanel({
           {/* Contextual Hub Drawer Shortcuts (1–2 per Hub, never bloated) */}
           {activeHub === 'transport' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 9 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  onOpenInterchangeDrawer?.();
+                  if (window.innerWidth <= 820) onCloseSidebar?.();
+                }}
+                style={{ width: '100%', justifyContent: 'center', fontSize: 11, color: '#0b5cab', borderColor: '#93c5fd', background: '#eff6ff', fontWeight: 800 }}
+              >
+                <TrainFront size={12} color="#ea580c" />
+                <span>
+                  {isZh
+                    ? '🚉 全台鐵路共同轉乘總覽 (多線／月台／方向) ›'
+                    : '🚉 Rail Joint Interchange (32 Hubs) ›'}
+                </span>
+              </button>
               <button
                 type="button"
                 className="btn btn-sm"

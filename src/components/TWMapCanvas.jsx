@@ -47,6 +47,7 @@ import { computeBusScheduleView, formatEtaSec } from '../services/twBusApi';
 import { wmoCodeLabel } from '../services/realtimeApi';
 import { decodePolylinePoints } from '../utils/busPolyline';
 import { buildVectorPinHtml, renderSvgGlyph } from '../utils/mapPinIcons';
+import { getRailTextColor, RAIL_LINE_SHORT } from '../utils/railPlatform';
 import {
   formatMetricValue,
   getAqiBadgeStyle,
@@ -167,6 +168,7 @@ export default function TWMapCanvas({
   userLocation,
   activeJourneyOverlay,
   highlightedLineCode,
+  activeInterchangeHub,
   activeBusRoute,
   activeBusDir = 0,
   activeBusLiveData,
@@ -299,6 +301,7 @@ export default function TWMapCanvas({
       'ferries',
       'railTracks',
       'railStations',
+      'interchangeHalo',
       'busRoute',
       'liveVehicles',
       'earthquakes',
@@ -912,14 +915,20 @@ export default function TWMapCanvas({
         const pills = stnLines
           .map((lc) => {
             const line = RAIL_LINE_BY_CODE[lc];
-            return `<span style="display:inline-block;padding:1px 6px;border-radius:999px;background:${line?.color || '#334155'};color:#fff;font-size:10px;font-weight:800;margin-right:3px;">${escapeHtml(line?.code || lc)}</span>`;
+            const bg = line?.color || '#334155';
+            const fg = getRailTextColor(bg);
+            const label = RAIL_LINE_SHORT[lc]?.zh || line?.code || lc;
+            return `<span style="display:inline-block;padding:1px 6px;border-radius:999px;background:${bg};color:${fg};font-size:10px;font-weight:800;margin-right:3px;">${escapeHtml(label)}</span>`;
           })
           .join('');
         const cObj = stn.countyId ? COUNTY_BY_ID[stn.countyId] : null;
         const rows = [];
-        liveGroups.slice(0, 2).forEach((g) => {
+        liveGroups.slice(0, 3).forEach((g) => {
+          const lColor = g.color || '#334155';
+          const lFg = g.textColor || getRailTextColor(lColor);
+          const lShort = escapeHtml(RAIL_LINE_SHORT[g.lineCode]?.zh || g.lineCode || '');
           (g.directions || []).forEach((dirObj) => {
-            if (rows.length >= 4) return;
+            if (rows.length >= 6) return;
             const t0 = dirObj?.trains?.[0];
             if (!t0) return;
             const delayTag = t0.delayMin > 0
@@ -927,9 +936,12 @@ export default function TWMapCanvas({
               : '';
             const dirTag = escapeHtml(dirObj.dirLabel || t0.dirLabel || '');
             const svcShort = escapeHtml((t0.serviceClass || '').replace(/號$/, ''));
+            const platHtml = t0.platform
+              ? `<span style="display:inline-block;padding:0 4px;border-radius:3px;background:#fff;border:1.5px solid ${lColor};color:#0f172a;font-weight:900;font-size:9.5px;margin-right:3px;">${escapeHtml(t0.trackShort || t0.platform)}</span>`
+              : '';
             rows.push(
               `<div style="font-size:11px;color:#334155;margin-top:3px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                <span><span style="display:inline-block;padding:0 4px;border-radius:3px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:10px;margin-right:3px;">${dirTag}</span><b>${escapeHtml(t0.trainNo || '')}</b> <span style="color:#64748b;">${svcShort}</span> 往${escapeHtml(t0.destZh)}</span>
+                <span><span style="display:inline-block;padding:0 4px;border-radius:3px;background:${lColor};color:${lFg};font-weight:900;font-size:9.5px;margin-right:3px;">${lShort}</span>${platHtml}<span style="display:inline-block;padding:0 4px;border-radius:3px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:10px;margin-right:3px;">${dirTag}</span><b>${escapeHtml(t0.trainNo || '')}</b> <span style="color:#64748b;">${svcShort}</span> 往${escapeHtml(t0.destZh)}</span>
                 <span style="white-space:nowrap;font-weight:800;color:${t0.min !== null && t0.min <= 3 ? '#16a34a' : '#0f172a'};">${t0.depTime ? `${escapeHtml(t0.depTime)} · ` : ''}${escapeHtml(t0.labelZh)}${delayTag}</span>
               </div>`
             );
@@ -1821,6 +1833,36 @@ export default function TWMapCanvas({
         .addTo(uGrp);
     }
   }, [activeJourneyOverlay, userLocation, isZh]);
+
+  // 14b. Active Rail Interchange Hub Highlight Halo
+  useEffect(() => {
+    const grp = layerRefs.current.interchangeHalo;
+    if (!grp) return;
+    grp.clearLayers();
+    if (!activeInterchangeHub || !Number.isFinite(activeInterchangeHub.lat) || !Number.isFinite(activeInterchangeHub.lng)) {
+      return;
+    }
+    L.circleMarker([activeInterchangeHub.lat, activeInterchangeHub.lng], {
+      radius: 24,
+      color: '#0b5cab',
+      weight: 2.5,
+      opacity: 0.9,
+      fillColor: '#3b82f6',
+      fillOpacity: 0.16,
+      pane: 'alertHaloPane',
+      interactive: false,
+    }).addTo(grp);
+    L.circleMarker([activeInterchangeHub.lat, activeInterchangeHub.lng], {
+      radius: 12,
+      color: '#1d4ed8',
+      weight: 2,
+      opacity: 0.95,
+      fillColor: '#f59e0b',
+      fillOpacity: 0.28,
+      pane: 'alertHaloPane',
+      interactive: false,
+    }).addTo(grp);
+  }, [activeInterchangeHub]);
 
   // 15. Active Taiwan Bus Route Map, Ordered Stops & Live Buses
   useEffect(() => {

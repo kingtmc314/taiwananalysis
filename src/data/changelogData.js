@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.3.0';
+export const APP_VERSION = 'v2.4.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.4.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.4.0 — 全台鐵路共同轉乘看板、多線一次總覽與番線月台資訊',
+    title_en: 'TW InfoMap Pro v2.4.0 — Unified Taiwan Rail Joint Interchange Board, Official Line Colors & Platforms',
+    highlights_zh: [
+      '全新 RailInterchangeDrawer「全台鐵路共同轉乘總覽」收錄全台 32 座高鐵／台鐵／北捷／機捷／中捷／高捷／輕軌共構與連通轉乘樞紐（如台北車站五鐵共構、板橋四鐵、南港／新左營三鐵、西門／松江南京／美麗島等），支援「依路線一次總覽」與「共同發車時間順」雙視圖。',
+      '每條鐵道路線嚴格採用官方標準路線色並搭配 WCAG 高對比前景文字（含環狀線黃底黑字與中和新蘆線橘黃底黑字），同時顯示行駛方向、開往終點、車次編號／車種、表定與倒數時刻，以及台灣實務月台／番線（高鐵 1A–3B、台鐵台北 3A–4B、北捷同月台轉乘 1–4 月台、機捷 A1 直達/普通分流月台）。',
+      '點擊地圖任意多鐵車站即可開啟 Station 彈窗預覽路線色標與月台，並在右側 RailLiveDrawer 直接切換「本站時刻」與「共同轉乘一次睇曬」。',
+    ],
+    highlights_en: [
+      'Introduced RailInterchangeDrawer with 32 Taiwan multi-rail hubs (Taipei 5-Rail, Banqiao 4-Rail, Nangang/Zuoying 3-Rail, Taichung, Ximen, Formosa Blvd) supporting both grouped-by-line and unified chronological departure boards.',
+      'Color-coded every departure row and header with authentic operator line colors and high-contrast text, including direction, destination, train number/service class, HH:MM + countdown + live punctuality, and station-specific track/platform numbers.',
+      'Added platform badges directly inside map station popups and an inline Joint Interchange toggle inside RailLiveDrawer.',
+    ],
+  },
   {
     version: 'v2.3.0',
     date: '2026-12-08',

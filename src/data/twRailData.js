@@ -1,5 +1,6 @@
 // Comprehensive Taiwan Rail Network: THSR (台灣高鐵), TRA Island-Wide (台鐵),
 // Taipei MRT (北捷), Taoyuan Airport MRT (桃捷), Taichung MRT (中捷), Kaohsiung MRT & LRT (高捷/輕軌)
+import { getRailTextColor, resolveRailPlatform } from '../utils/railPlatform';
 
 export const RAIL_SYSTEMS = [
   { id: 'thsr', zh: '台灣高鐵 THSR', en: 'Taiwan High Speed Rail', color: '#ea580c' },
@@ -698,6 +699,9 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
   if (!matchingIds.size) return null;
 
   const byDir = { 0: [], 1: [] };
+  const line = RAIL_LINE_BY_CODE.THSR;
+  const lineColor = line.color;
+  const lineTextColor = getRailTextColor(lineColor);
   thsrTrains.forEach((rec) => {
     const [trainNo, dir, , endZh, serviceClass, stops] = rec;
     const stopIdx = stops.findIndex(([sid]) => matchingIds.has(sid));
@@ -708,20 +712,28 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
     if (diff < -1 || diff > 360) return;
     const min = Math.max(0, Math.round(diff));
     const dKey = dir === 1 ? 1 : 0;
+    const dLabel = dKey === 0 ? '南下' : '北上';
+    const dZh = endZh || (dKey === 0 ? '左營' : '南港');
+    const plat = resolveRailPlatform(stn.name_zh || stn.code, 'THSR', dKey, serviceClass || '標準車', trainNo, dLabel, dZh);
     byDir[dKey].push({
       min,
       labelZh: min <= 1 ? '進站中' : `${min} 分鐘`,
       labelEn: min <= 1 ? 'Arriving' : `${min} min`,
       trainNo: `${trainNo}次`,
       serviceClass: serviceClass || '標準車',
-      dirLabel: dKey === 0 ? '南下' : '北上',
-      destZh: endZh || (dKey === 0 ? '左營' : '南港'),
+      dirLabel: dLabel,
+      destZh: dZh,
       destEn: dKey === 0 ? 'Zuoying' : 'Nangang',
       depTime: formatTaipeiHHMM(depM),
       delayMin: 0,
       hasLiveBoard: false,
       source: 'tdx_official',
-      tag: `${serviceClass} · ${dKey === 0 ? '南下' : '北上'}`,
+      tag: `${serviceClass} · ${dLabel}`,
+      platform: plat.platform,
+      trackShort: plat.short,
+      platformNote: plat.note,
+      lineColor,
+      lineTextColor,
     });
   });
 
@@ -735,13 +747,13 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
     directions.push({ dest: '南港', dirLabel: '北上', trains: byDir[1].slice(0, 4) });
   }
   if (!directions.length) return null;
-  const line = RAIL_LINE_BY_CODE.THSR;
   return {
     lineCode: 'THSR',
     system: 'thsr',
     lineZh: line.name_zh,
     lineEn: line.name_en,
-    color: line.color,
+    color: lineColor,
+    textColor: lineTextColor,
     source: 'tdx_official',
     directions,
   };
@@ -764,6 +776,11 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
   });
   if (!matchingIds.size) return null;
 
+  const primaryTraLine = (stn.lines || []).find((lc) => lc.startsWith('TRA_')) || 'TRA_WEST';
+  const line = RAIL_LINE_BY_CODE[primaryTraLine] || RAIL_LINE_BY_CODE.TRA_WEST;
+  const lineColor = line.color;
+  const lineTextColor = getRailTextColor(lineColor);
+
   const liveByNo = traLiveBoard?.byTrainNo || {};
   const byDir = { 0: [], 1: [] };
   traTrains.forEach((rec) => {
@@ -781,6 +798,7 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
     const dKey = dir === 1 ? 1 : 0;
     const tripLineTag = tripLine === 1 ? '山線' : tripLine === 2 ? '海線' : tripLine === 3 ? '成追線' : '';
     const dirLabel = dKey === 0 ? '順行' : '逆行';
+    const plat = resolveRailPlatform(stn.name_zh || stn.code, primaryTraLine, dKey, typeZh || '區間車', trainNo, dirLabel, endZh || '');
     byDir[dKey].push({
       min,
       labelZh: min <= 1 ? '進站中' : `${min} 分鐘`,
@@ -796,6 +814,11 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
       hasLiveBoard: Boolean(liveInfo),
       source: liveInfo ? 'tdx_live' : 'tdx_official',
       tag: `${typeZh}${tripLineTag ? ` · ${tripLineTag}` : ''}`,
+      platform: plat.platform,
+      trackShort: plat.short,
+      platformNote: plat.note,
+      lineColor,
+      lineTextColor,
     });
   });
 
@@ -810,14 +833,13 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
   }
   if (!directions.length) return null;
 
-  const primaryTraLine = (stn.lines || []).find((lc) => lc.startsWith('TRA_')) || 'TRA_WEST';
-  const line = RAIL_LINE_BY_CODE[primaryTraLine] || RAIL_LINE_BY_CODE.TRA_WEST;
   return {
     lineCode: primaryTraLine,
     system: 'tra',
     lineZh: line.name_zh,
     lineEn: line.name_en,
-    color: line.color,
+    color: lineColor,
+    textColor: lineTextColor,
     source: Object.keys(liveByNo).length ? 'tdx_live' : 'tdx_official',
     directions,
   };
@@ -881,9 +903,6 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           break;
         }
       }
-      if (!rows.length) {
-        // Fallback match by normalized station name inside StationID prefix or dest check skipped; rely on direct SID match
-      }
       if (rows.length) {
         const lineShort = lineCode.replace('TPE_', '').replace('KHH_', '').replace('TY_AIR', 'A').replace('_LRT', '');
         const matchingRows = rows.filter(
@@ -891,21 +910,23 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
         );
         const usable = matchingRows.length ? matchingRows : rows;
         const groupedByDest = new Map();
+        const lineTextColor = getRailTextColor(line.color);
         usable.forEach((r, ri) => {
           const dZh = r.destZh || r.headsign.replace(/^往/, '') || '終點站';
           const est = r.estMin ?? 3;
           const runNum = `${lineShort}-${String(101 + ((twHour * 13 + ri * 4 + est) % 88)).padStart(3, '0')}次`;
           const meta = LINE_DIRECTION_META[lineCode];
-          const dLabel =
-            meta && normalizeTwStationName(dZh).includes(normalizeTwStationName(meta.startDestZh.split('/')[0]))
-              ? meta.dir1Zh
-              : meta?.dir0Zh || '運行';
+          const isRev = meta && normalizeTwStationName(dZh).includes(normalizeTwStationName(meta.startDestZh.split('/')[0]));
+          const dLabel = isRev ? meta.dir1Zh : meta?.dir0Zh || '運行';
+          const dIdx = isRev ? 1 : 0;
+          const svcClass = line.system === 'ty_mrt' ? (est % 2 === 0 ? '直達車' : '普通車') : line.system === 'lrt' ? '輕軌列車' : '一般列車';
+          const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dIdx, svcClass, runNum, dLabel, dZh);
           const entry = {
             min: est,
             labelZh: est <= 1 ? '進站中' : `${est} 分鐘`,
             labelEn: est <= 1 ? 'Arriving' : `${est} min`,
             trainNo: runNum,
-            serviceClass: line.system === 'ty_mrt' ? (est % 2 === 0 ? '直達車' : '普通車') : line.system === 'lrt' ? '輕軌列車' : '一般列車',
+            serviceClass: svcClass,
             dirLabel: dLabel,
             destZh: dZh,
             destEn: dZh,
@@ -914,6 +935,11 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             hasLiveBoard: true,
             source: 'tdx_live',
             tag: dLabel,
+            platform: plat.platform,
+            trackShort: plat.short,
+            platformNote: plat.note,
+            lineColor: line.color,
+            lineTextColor,
           };
           const gKey = `${dLabel}::${dZh}`;
           if (!groupedByDest.has(gKey)) groupedByDest.set(gKey, { dest: dZh, dirLabel: dLabel, trains: [] });
@@ -930,6 +956,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             lineZh: line.name_zh,
             lineEn: line.name_en,
             color: line.color,
+            textColor: lineTextColor,
             source: 'tdx_live',
             directions,
           });
@@ -947,12 +974,14 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
     const stnKey = String(stn.code || stn.name_zh || 'X');
     const seed = (stnKey.charCodeAt(stnKey.length - 1) + stnKey.charCodeAt(0) + twMin) % (hw || 10);
     const lineTag = lineCode.replace('TPE_', '').replace('KHH_', '').replace('TY_AIR', 'A');
+    const lineTextColor = getRailTextColor(line.color);
 
     const makeTrains = (destCodeOrLabel, dirLabel, dirIdx) => {
       const destObj = typeof destCodeOrLabel === 'object' ? destCodeOrLabel : null;
       const destZh = destObj ? destObj.zh : RAIL_STATIONS[destCodeOrLabel]?.name_zh || destCodeOrLabel;
       const destEn = destObj ? destObj.en : RAIL_STATIONS[destCodeOrLabel]?.name_en || destCodeOrLabel;
       if (isNightClosed) {
+        const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dirIdx, '首班車', '001', dirLabel, destZh);
         return [{
           min: null,
           labelZh: '收班時段 (首班 06:00)',
@@ -966,6 +995,11 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           delayMin: 0,
           source: 'estimated',
           tag: dirLabel,
+          platform: plat.platform,
+          trackShort: plat.short,
+          platformNote: plat.note,
+          lineColor: line.color,
+          lineTextColor,
         }];
       }
       const m1 = Math.max(1, (hw - seed + dirIdx * Math.floor(hw / 2)) % hw || 1);
@@ -998,6 +1032,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           const num = 100 + ((baseSeq * 2) % 88) + dirIdx;
           trainNo = `${lineTag}-${num}次`;
         }
+        const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dirIdx, serviceClass, trainNo, dirLabel, destZh);
         return {
           min: m,
           labelZh: m <= 1 ? '進站中' : `${m} 分鐘`,
@@ -1012,6 +1047,11 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           hasLiveBoard: false,
           source: 'estimated',
           tag: dirLabel,
+          platform: plat.platform,
+          trackShort: plat.short,
+          platformNote: plat.note,
+          lineColor: line.color,
+          lineTextColor,
         };
       });
     };

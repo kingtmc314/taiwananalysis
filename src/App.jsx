@@ -12,6 +12,7 @@ import JourneyPlannerDrawer from './components/JourneyPlannerDrawer';
 import LeftControlPanel from './components/LeftControlPanel';
 import NearbyLocationDrawer from './components/NearbyLocationDrawer';
 import PoiDetailDrawer from './components/PoiDetailDrawer';
+import RailInterchangeDrawer from './components/RailInterchangeDrawer';
 import RailLiveDrawer from './components/RailLiveDrawer';
 import RouteSearchDrawer from './components/RouteSearchDrawer';
 import SmartFinderView from './components/SmartFinderView';
@@ -28,6 +29,11 @@ import {
   RAIL_SYSTEMS,
   findStationByCode,
 } from './data/twRailData';
+import {
+  RAIL_INTERCHANGE_BY_ID,
+  RAIL_INTERCHANGE_HUBS,
+  findInterchangeHubForStation,
+} from './data/twRailInterchange';
 import { fetchAllRealtimeData } from './services/realtimeApi';
 import {
   fetchBusIndex,
@@ -164,7 +170,12 @@ export default function App() {
   const [selectedRailStation, setSelectedRailStation] = useState(null);
   const [selectedPoi, setSelectedPoi] = useState(null);
   const [poiExpanded, setPoiExpanded] = useState(false); // 2-stage invariant: opens drawer ONLY after clicking "詳情 ›"
-  const [activeDrawer, setActiveDrawer] = useState(null); // null | 'alerts' | 'highways' | 'bus' | 'weather' | 'airport' | 'route' | 'journey' | 'nearby'
+  const [activeDrawer, setActiveDrawer] = useState(null); // null | 'alerts' | 'highways' | 'interchange' | 'bus' | 'weather' | 'airport' | 'route' | 'journey' | 'nearby'
+  const [selectedInterchangeHubId, setSelectedInterchangeHubId] = useState('hub-taipei-main');
+  const activeInterchangeHub =
+    activeDrawer === 'interchange'
+      ? RAIL_INTERCHANGE_BY_ID[selectedInterchangeHubId] || RAIL_INTERCHANGE_HUBS[0]
+      : null;
   const [alertsTab, setAlertsTab] = useState('news');
   const [weatherCountyId, setWeatherCountyId] = useState('tpe');
   const [journeyDest, setJourneyDest] = useState(null);
@@ -385,7 +396,9 @@ export default function App() {
     return () => clearInterval(timer);
   }, [refreshAllLive]);
 
-  const traLiveActive = Boolean(overlays.live_vehicles || overlays.tra || selectedRailStation);
+  const traLiveActive = Boolean(
+    overlays.live_vehicles || overlays.tra || selectedRailStation || activeDrawer === 'interchange'
+  );
   useEffect(() => {
     if (!traLiveActive) return undefined;
     let alive = true;
@@ -405,25 +418,42 @@ export default function App() {
   }, [traLiveActive]);
 
   useEffect(() => {
-    if (!selectedRailStation) return undefined;
-    const stnObj =
-      typeof selectedRailStation === 'object'
-        ? selectedRailStation
-        : findStationByCode(selectedRailStation, railTracks);
-    const op = resolveMetroOperator(stnObj?.lines?.[0] || stnObj?.system);
-    if (!op) return undefined;
+    const linePool = new Set();
+    if (selectedRailStation) {
+      const stnObj =
+        typeof selectedRailStation === 'object'
+          ? selectedRailStation
+          : findStationByCode(selectedRailStation, railTracks);
+      (stnObj?.lines || (stnObj?.system ? [stnObj.system] : [])).forEach((lc) => linePool.add(lc));
+      const hubObj = stnObj ? findInterchangeHubForStation(stnObj, railTracks) : null;
+      (hubObj?.lineCodes || []).forEach((lc) => linePool.add(lc));
+    }
+    if (activeInterchangeHub?.lineCodes?.length) {
+      activeInterchangeHub.lineCodes.forEach((lc) => linePool.add(lc));
+    }
+    if (linePool.size === 0) return undefined;
+
+    const ops = new Set();
+    linePool.forEach((lc) => {
+      const op = resolveMetroOperator(lc);
+      if (op) ops.add(op);
+    });
+    if (ops.size === 0) return undefined;
+
     let alive = true;
-    fetchTwMetroLiveBoard(op)
-      .then((res) => {
-        if (alive && res?.operator) {
-          setMetroLiveBoards((prev) => ({ ...prev, [res.operator]: res }));
-        }
-      })
-      .catch(() => {});
+    ops.forEach((op) => {
+      fetchTwMetroLiveBoard(op)
+        .then((res) => {
+          if (alive && res?.operator) {
+            setMetroLiveBoards((prev) => ({ ...prev, [res.operator]: res }));
+          }
+        })
+        .catch(() => {});
+    });
     return () => {
       alive = false;
     };
-  }, [selectedRailStation, railTracks]);
+  }, [selectedRailStation, railTracks, activeInterchangeHub]);
 
   const ensureBusIndex = useCallback(() => {
     if (busIndex || busIndexStartedRef.current) return;
@@ -606,6 +636,24 @@ export default function App() {
       setActiveDrawer('highways');
     },
     [closeAllDrawers]
+  );
+
+  const handleOpenInterchangeDrawer = useCallback(
+    (hubId) => {
+      closeAllDrawers();
+      const targetId =
+        typeof hubId === 'string' && RAIL_INTERCHANGE_BY_ID[hubId]
+          ? hubId
+          : selectedInterchangeHubId || 'hub-taipei-main';
+      const targetHub = RAIL_INTERCHANGE_BY_ID[targetId] || RAIL_INTERCHANGE_HUBS[0];
+      setSelectedInterchangeHubId(targetHub.id);
+      setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+      setActiveDrawer('interchange');
+      if (targetHub && Number.isFinite(targetHub.lat) && Number.isFinite(targetHub.lng)) {
+        setFocusTarget({ lat: targetHub.lat, lng: targetHub.lng, zoom: 14, t: Date.now() });
+      }
+    },
+    [closeAllDrawers, selectedInterchangeHubId]
   );
 
   const handleSelectRegion = useCallback((regionId) => {
@@ -808,6 +856,7 @@ export default function App() {
         }}
         onOpenHighwaysDrawer={(tab = 'corridors') => handleOpenHighwaysDrawer(tab)}
         onOpenEtcDrawer={() => handleOpenHighwaysDrawer('etc')}
+        onOpenInterchangeDrawer={handleOpenInterchangeDrawer}
         onOpenBusDrawer={handleOpenBusDrawer}
         busIndex={busIndex}
         onOpenPortsDrawer={() => {
@@ -885,6 +934,7 @@ export default function App() {
               setActiveDrawer('weather');
             }}
             onOpenEtcDrawer={() => handleOpenHighwaysDrawer('etc')}
+            onOpenInterchangeDrawer={handleOpenInterchangeDrawer}
             onOpenBusDrawer={handleOpenBusDrawer}
             onOpenEventsDrawer={() => {
               closeAllDrawers();
@@ -942,6 +992,7 @@ export default function App() {
             userLocation={userLocation}
             activeJourneyOverlay={activeJourneyOverlay}
             highlightedLineCode={highlightedLineCode}
+            activeInterchangeHub={activeInterchangeHub}
             activeBusRoute={activeBusRouteDetail}
             activeBusDir={activeBusDir}
             activeBusLiveData={activeBusLiveData}
@@ -1015,6 +1066,7 @@ export default function App() {
               liveData={liveData}
               poiPacks={poiPacks}
               onSelectStation={(c) => handleSelectRailStation(c, true)}
+              onOpenInterchangeHub={(hid) => handleOpenInterchangeDrawer(hid)}
               onFocusPoi={(lat, lng, layer, obj) => handleFocusLocation(lat, lng, 15, layer, obj)}
               onPlanJourneyTo={(destObj) => {
                 closeAllDrawers();
@@ -1025,6 +1077,23 @@ export default function App() {
                 setSelectedRailStation(null);
                 setPoiExpanded(false);
               }}
+            />
+          )}
+
+          {!poiExpanded && activeDrawer === 'interchange' && (
+            <RailInterchangeDrawer
+              lang={lang}
+              hubId={selectedInterchangeHubId}
+              onSelectHub={(hid) => setSelectedInterchangeHubId(hid)}
+              railTracks={railTracks}
+              railSchedule={railSchedule}
+              traLiveBoard={traLiveBoard}
+              metroLiveBoards={metroLiveBoards}
+              onFocusHub={(h) => {
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                setFocusTarget({ lat: h.lat, lng: h.lng, zoom: 15, t: Date.now() });
+              }}
+              onClose={() => setActiveDrawer(null)}
             />
           )}
 
