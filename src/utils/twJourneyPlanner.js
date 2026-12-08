@@ -40,6 +40,8 @@ const SYS_SHORT_LABEL = {
   txg_mrt: '中捷',
   khh_mrt: '高捷',
   lrt: '輕軌',
+  scenic_rail: '觀光鐵路',
+  cable_car: '空中纜車',
 };
 
 let cachedSearchPlaces = null;
@@ -86,7 +88,7 @@ function resolveHubMemberToCanonical(mem) {
   return null;
 }
 
-// Build complete Taiwan multi-rail graph including all 37 curated hubs + nearby <350m stations
+// Build complete Taiwan multi-rail graph including all curated hubs + nearby <350m stations
 function buildRailAdjacency(allowedSystems, { useExpress = true } = {}) {
   const adj = {};
   const addEdge = (u, v, costMin, mode, lineCode, distKm) => {
@@ -109,7 +111,11 @@ function buildRailAdjacency(allowedSystems, { useExpress = true } = {}) {
             ? 72
             : ln.code === 'TY_COM'
               ? 46
-              : 38;
+              : ln.system === 'scenic_rail'
+                ? 24
+                : ln.system === 'cable_car'
+                  ? 18
+                  : 38;
     for (let i = 0; i < ln.stations.length - 1; i++) {
       const a = ln.stations[i];
       const b = ln.stations[i + 1];
@@ -119,7 +125,7 @@ function buildRailAdjacency(allowedSystems, { useExpress = true } = {}) {
       const dKm = Math.max(0.6, haversineKm([sa.lat, sa.lng], [sb.lat, sb.lng]));
       const mins = ln.system === 'ty_mrt'
         ? estimateMetroHopMin(sa, sb, 'ty_mrt', ln.code === 'TY_AIR')
-        : Math.max(2, (dKm / speedKmh) * 60 + 1.2);
+        : Math.max(2, (dKm / speedKmh) * 60 + (ln.system === 'scenic_rail' || ln.system === 'cable_car' ? 3 : 1.2));
       addEdge(a, b, mins, ln.system, ln.code, dKm);
       addEdge(b, a, mins, ln.system, ln.code, dKm);
     }
@@ -262,6 +268,14 @@ function estimateSingleLegFares(mode, lineCode, fromCode, toCode, distKm, servic
     const base = Math.min(150, Math.max(20, Math.round(15 + distKm * 3.8)));
     return { cashNt: base, icNt: base };
   }
+  if (mode === 'scenic_rail') {
+    const base = lineCode === 'AFR_MAIN' ? Math.min(600, Math.max(100, Math.round(80 + distKm * 8))) : lineCode === 'WULAI_CART' ? 50 : 120;
+    return { cashNt: base, icNt: base };
+  }
+  if (mode === 'cable_car') {
+    const base = lineCode === 'CABLE_MAOKONG' ? 120 : lineCode === 'CABLE_SML' ? 380 : 250;
+    return { cashNt: base, icNt: base };
+  }
   if (mode === 'lrt') {
     const cash = lineCode === 'KHH_LRT' ? Math.min(35, Math.max(20, Math.round(20 + distKm * 1.5))) : 25;
     return { cashNt: cash, icNt: Math.max(20, cash - 5) };
@@ -281,11 +295,19 @@ function buildBoardingHint(mode, fromZh, toZh, serviceClass = '', lineCode = '')
     }
     return '第4–6車廂位置較近轉乘天橋/地下道出口';
   }
+  if (mode === 'scenic_rail') {
+    return '觀光特色鐵道 · 建議事前預約／依車站公告梯次憑票候車';
+  }
+  if (mode === 'cable_car') {
+    return '高空纜車系統 · 依現場動線連續登車（強風雷雨時暫停營運）';
+  }
   if (mode === 'ty_mrt' || lineCode === 'TY_AIR' || lineCode === 'TY_COM') {
-    if (lineCode === 'TY_AIR' || serviceClass === '直達車') {
-      return '紫色直達車（A1 1/2月台 · 行李專用車廂）僅停重點大站';
+    if (lineCode === 'TY_AIR' || (serviceClass || '').includes('直達車')) {
+      return (serviceClass || '').includes('延駛')
+        ? '紫色尖峰延駛直達車（A1 2月台 · 往 A18/A21 環北）'
+        : '紫色直達車（A1 1/2月台 · 常態往來 A1–A13 機場二航）';
     }
-    return '藍色普通車（A1 3/4月台 · A1–A22 全線 22 站皆停）';
+    return '藍色普通車（A1 3/4月台 · A1–A22 老街溪全線 22 站皆停）';
   }
   const crossNodes = ['西門', '中正紀念堂', '古亭', '東門'];
   if (crossNodes.some((nm) => fromZh.includes(nm) || toZh.includes(nm))) {
@@ -546,7 +568,10 @@ function syncLegWithTimetable(leg, cursorMin, options = {}) {
   const isFwd = fIdx !== -1 && tIdx !== -1 ? tIdx >= fIdx : true;
   const dIdx = isFwd ? 0 : 1;
   const dirLabel = isFwd ? meta?.dir0Zh || '順行' : meta?.dir1Zh || '逆行';
-  const destZh = (isFwd ? meta?.endDestZh : meta?.startDestZh) || toZh;
+  const isTyExtLeg = leg.lineCode === 'TY_AIR' && (/A18|A21/.test(leg.fromCode) || /A18|A21/.test(leg.toCode) || (leg.stops || []).some((s) => /A18|A21/.test(s)));
+  const destZh = leg.lineCode === 'TY_AIR'
+    ? (isFwd ? (isTyExtLeg ? 'A21 環北' : 'A13 機場第二航廈') : 'A1 台北車站')
+    : (isFwd ? meta?.endDestZh : meta?.startDestZh) || toZh;
   const hw = line?.headwayMin || 6;
   const waitMin = preferLatestBefore ? 2 : Math.max(1, (hw - (Math.round(cursorMin) % hw)) % hw || Math.min(4, hw));
   const depM = Math.round(cursorMin + waitMin);
@@ -565,12 +590,16 @@ function syncLegWithTimetable(leg, cursorMin, options = {}) {
       : leg.mode === 'tra'
         ? '區間快'
         : leg.lineCode === 'TY_AIR'
-          ? '直達車'
+          ? (isTyExtLeg ? '延駛直達車' : '直達車')
           : leg.lineCode === 'TY_COM'
             ? '普通車'
-            : leg.mode === 'lrt'
-              ? '輕軌列車'
-              : '一般列車';
+            : leg.mode === 'scenic_rail'
+              ? '觀光列車'
+              : leg.mode === 'cable_car'
+                ? '空中纜車'
+                : leg.mode === 'lrt'
+                  ? '輕軌列車'
+                  : '一般列車';
 
   const depPlat = resolveRailPlatform(fromZh, leg.lineCode, dIdx, svcClass, trainNo, dirLabel, destZh);
   const arrPlat = resolveRailPlatform(toZh, leg.lineCode, dIdx, svcClass, trainNo, dirLabel, destZh);
@@ -716,8 +745,8 @@ export async function planTaiwanJourneys(origin, dest, railTracks = null, option
   startClockMin = ((startClockMin + timeOffsetMin) % 1440 + 1440) % 1440;
 
   const straightKm = haversineKm([origin.lat, origin.lng], [dest.lat, dest.lng]);
-  const allSystems = ['thsr', 'tra', 'tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt'];
-  const noThsrSystems = ['tra', 'tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt'];
+  const allSystems = ['thsr', 'tra', 'tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt', 'scenic_rail', 'cable_car'];
+  const noThsrSystems = ['tra', 'tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt', 'scenic_rail', 'cable_car'];
 
   const buildViaOrDirectPath = (sCode, eCode, allowedSys, xferPenalty) => {
     if (via && Number.isFinite(via.lat) && Number.isFinite(via.lng)) {

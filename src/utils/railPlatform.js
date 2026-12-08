@@ -32,6 +32,26 @@ export const RAIL_LINE_SHORT = {
   KHH_LRT: { zh: '高雄輕軌', en: 'KHH LRT' },
   TPE_DLRT: { zh: '淡海輕軌', en: 'Danhai LRT' },
   TPE_KLRT: { zh: '安坑輕軌', en: 'Ankeng LRT' },
+  TPE_LB: { zh: '三鶯線', en: 'Sanying' },
+  TRA_CHENGZHUI: { zh: '成追線', en: 'Chengzhui' },
+  AFR_MAIN: { zh: '阿里山林鐵', en: 'Alishan Rail' },
+  AFR_ZHUSHAN: { zh: '祝山線', en: 'Zhushan' },
+  TPS_BONG: { zh: '太平山蹦蹦車', en: 'Taiping Cart' },
+  WULAI_CART: { zh: '烏來台車', en: 'Wulai Cart' },
+  TSR_SUANTOU: { zh: '蒜頭五分車', en: 'Suantou' },
+  TSR_XINYING: { zh: '新營五分車', en: 'Xinying' },
+  TSR_XIHU: { zh: '溪湖五分車', en: 'Xihu' },
+  TSR_WUSHULIN: { zh: '烏樹林五分車', en: 'Wushulin' },
+  TSR_QIAOTOU: { zh: '橋頭五分車', en: 'Qiaotou' },
+  TSR_HUWEI: { zh: '虎尾五分車', en: 'Huwei' },
+  OLD_MT_RAIL: { zh: '舊山線自行車', en: 'Old Mt. Bike' },
+  SHENAO_RB: { zh: '深澳自行車', en: 'Shen-ao Bike' },
+  TIANSONGPI: { zh: '天送埤火車', en: 'Tiansongpi' },
+  CABLE_MAOKONG: { zh: '貓空纜車', en: 'Maokong' },
+  CABLE_SML: { zh: '日月潭纜車', en: 'Sun Moon Lake' },
+  CABLE_FORMOSAN: { zh: '九族纜車', en: 'Formosan' },
+  CABLE_WULAI: { zh: '雲仙纜車', en: 'Yun Hsien' },
+  CABLE_OCEAN: { zh: '晴空纜車', en: 'Ocean Gondola' },
 };
 
 export function normalizePlatformStationKey(name) {
@@ -325,19 +345,33 @@ export function resolveRailPlatform(
       const p = isTySouth ? '2' : '3';
       return { platform: `${p}月台`, short: p, note: '1/4股為機廠側線' };
     }
+    if (aCode === 'A13' || key === '機場第二航廈') {
+      const p = isTySouth ? '1' : '2';
+      return {
+        platform: `${p}月台`,
+        short: p,
+        note: isExpress
+          ? isTySouth
+            ? '延駛直達往 A18/A21'
+            : '直達常態端點 · 往 A1'
+          : '普通車往老街溪/台北',
+      };
+    }
     if (aCode === 'A18' || key === '高鐵桃園') {
       const p = isTySouth ? '2' : '3';
       return { platform: `${p}月台`, short: p, note: '直達/普通共用2/3月台' };
     }
     if (aCode === 'A22' || key === '老街溪') {
-      return { platform: '1/2月台', short: '1/2', note: '端點站 · 往台北' };
+      return { platform: '1/2月台', short: '1/2', note: '普通車端點 · 往 A1 台北' };
     }
     const p = isTySouth ? '1' : '2';
     const stnNote =
       aCode === 'A9' || key === '林口'
         ? '中央2股為直達通過線'
         : aCode === 'A21' || key === '環北'
-          ? '離峰往老街溪可能停2月台'
+          ? isExpress
+            ? '尖峰延駛直達端點 · 往 A1'
+            : '普通車停靠 · 續行 A22 老街溪'
           : isExpress
             ? '直達'
             : '普通';
@@ -376,7 +410,28 @@ export function resolveRailPlatform(
     return { platform: `${p}月台`, short: p, note: key === '美麗島' ? '橘線B2' : '' };
   }
 
-  // 7. Light Rail (高雄輕軌 / 淡海輕軌 / 安坑輕軌)
+  // 7. New Taipei Sanying Line (TPE_LB)
+  if (lc === 'TPE_LB') {
+    const toYingge = /西行|鶯桃|永吉|鶯歌|三峽/.test(dDesc) ? true : dirIdx === 0;
+    const p = toYingge ? '1' : '2';
+    return { platform: `${p}月台`, short: p, note: toYingge ? '往鶯桃福德 LB12' : '往頂埔轉板南線' };
+  }
+
+  // 8. TRA Chengzhui Spur
+  if (lc === 'TRA_CHENGZHUI') {
+    const p = dirIdx === 0 ? '2' : '1';
+    return { platform: `${p}月台`, short: p, note: '成追線連絡列車' };
+  }
+
+  // 9. Scenic Rail & Cable Cars
+  if (lc.startsWith('AFR_') || lc === 'TPS_BONG' || lc === 'WULAI_CART' || lc.startsWith('TSR_') || lc === 'OLD_MT_RAIL' || lc === 'SHENAO_RB' || lc === 'TIANSONGPI') {
+    return { platform: '觀光乘車處', short: '乘車處', note: '依當日發車/梯次登車' };
+  }
+  if (lc.startsWith('CABLE_')) {
+    return { platform: '纜車登車月台', short: '纜車站', note: '連續發車 · 強風停駛' };
+  }
+
+  // 10. Light Rail (高雄輕軌 / 淡海輕軌 / 安坑輕軌)
   if (lc.endsWith('LRT')) {
     const p = dirIdx === 0 ? '1' : '2';
     return { platform: `${p}月台`, short: p, note: '' };

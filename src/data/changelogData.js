@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.9.3';
+export const APP_VERSION = 'v2.9.4';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.9.4',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.9.4 — 觀光鐵道/高空纜車/三鶯成追全路網補完 (44線・589站) 與機捷終點站精準校驗',
+    title_en: 'TW InfoMap Pro v2.9.4 — 44 Rail/Scenic/Cable Lines (589 Stations) & Taoyuan Airport MRT Terminus Parity',
+    highlights_zh: [
+      '全面補齊全臺鐵道與空中纜車至 9 大系統・44 條路線・589 座車站：納入新北捷運三鶯線（LB01–LB12）、台鐵成追線、林榮新光車站、13 條觀光/林鐵/糖鐵/台車/鐵道自行車（阿里山林鐵本線與祝山沼平、太平山蹦蹦車、烏來台車、蒜頭/新營/溪湖/烏樹林/橋頭/虎尾五分車、舊山線/深澳 Rail Bike、天送埤）及 5 座高空纜車（貓空、日月潭、九族、烏來雲仙、花蓮遠雄）。',
+      '所有非共軌新建路網維持 0.0 公尺 100% 貼合 OSM 實軌幾何，纜車路線採專屬高空虛線樣式與纜車圖示，並新增 7 條跨系統轉乘步行連通（含北捷動物園↔貓纜、台鐵嘉義↔阿里山林鐵、高鐵嘉義↔蒜頭五分車、台鐵鶯歌↔三鶯線 LB08 等）。',
+      '重新檢視並全面統一桃園機捷終點站：常態紫線直達車（A1↔A13 機場第二航廈，5 站）與尖峰延駛直達車（A1↔A18↔A21 環北，7 站，實軌精準止於 A21 消除 56.8m 過衝）、藍線普通車（A1↔A22 老街溪，22 站）於路線、車站月台、發車看板、動態列車及詳情抽屜完全同步。',
+    ],
+    highlights_en: [
+      'Expanded network coverage to 9 systems, 44 lines, and 589 OSM-grounded stations: recovered New Taipei Metro Sanying Line (LB01–LB12), TRA Chengzhui Line, and Linrong Xinguang station, plus 13 scenic/forest/sugar/rail-bike railways (Alishan Forest Main & Zhushan/Zhaoping, Taipingshan Bong-Bong, Wulai Cart, 6 Taiwan Sugar railways, Old Mountain/Shenao Rail Bikes, Tiansongpi) and all 5 aerial cable cars (Maokong, Sun Moon Lake, Formosan Village, Wulai Yun Hsien, Farglory Ocean Park).',
+      'Maintained strict 0.0m OSM geometry adherence on all non-shared routes, added 7 multimodal walking interchanges, dedicated scenic/cable overlay toggles and live vehicle glyphs.',
+      'Re-audited and aligned Taoyuan Airport MRT termini across tracks, live departures, vehicles, and station/train details: regular Express A1↔A13 (5 stops), peak extended Express A1↔A18↔A21 Huanbei (7 stops, trimming the 56.8m A21 track overshoot), and Commuter A1↔A22 Laojie Creek (22 stops).',
+    ],
+  },
   {
     version: 'v2.9.3',
     date: '2026-12-08',

@@ -45,9 +45,11 @@ const OVERLAY_PILLARS = [
         defaultOpen: true,
         items: [
           { key: 'thsr', zh: '台灣高鐵 (南港－左營 12 站)', en: 'THSR High Speed Rail', short: '高鐵', dot: '#ea580c' },
-          { key: 'tra', zh: '台鐵環島幹線與支線 (243 站)', en: 'TRA All Rail & Branches (243)', short: '台鐵', dot: '#1e3a8a' },
-          { key: 'mrt', zh: '都會捷運 (北捷/機捷/中捷/高捷)', en: 'Metro (TPE/TY/TXG/KHH)', short: '捷運', dot: '#0070bd' },
+          { key: 'tra', zh: '台鐵環島幹線與支線 (244 站)', en: 'TRA All Rail & Branches (244)', short: '台鐵', dot: '#1e3a8a' },
+          { key: 'mrt', zh: '都會捷運 (北捷+三鶯/機捷/中捷/高捷)', en: 'Metro (TPE+LB/TY/TXG/KHH)', short: '捷運', dot: '#0070bd' },
           { key: 'lrt', zh: '全台輕軌 (高雄環狀/淡海/安坑)', en: 'Light Rail (KHH/Danhai/Ankeng)', short: '輕軌', dot: '#65a30d' },
+          { key: 'scenic_rail', zh: '觀光鐵道 (阿里山林鐵/糖鐵五分車/台車/自行車)', en: 'Scenic, Forest & Sugar Rail (13 Lines)', short: '觀光鐵道', dot: '#b91c1c' },
+          { key: 'cable_car', zh: '高空纜車 (貓空/日月潭/九族/烏來/遠雄)', en: 'Cable Cars & Gondolas (5 Lines)', short: '空中纜車', dot: '#7c3aed' },
           { key: 'live_vehicles', zh: '實時動態列車與渡輪圖示', en: 'Live Moving Trains & Ferries', short: '動態列車', dot: '#0f172a', live: true },
         ],
       },
@@ -840,7 +842,7 @@ export default function LeftControlPanel({
           )}
 
           {/* Rail system sub-filters when any rail layer is active */}
-          {activeHub === 'transport' && (overlays.thsr || overlays.tra || overlays.mrt || overlays.lrt) && (
+          {activeHub === 'transport' && (overlays.thsr || overlays.tra || overlays.mrt || overlays.lrt || overlays.scenic_rail || overlays.cable_car) && (
             <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border-light)' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 5 }}>
                 {isZh ? '軌道系統顯示篩選' : 'Rail System Filter'}

@@ -10,6 +10,8 @@ export const RAIL_SYSTEMS = [
   { id: 'txg_mrt', zh: '台中捷運 MRT', en: 'Taichung Metro', color: '#16a34a' },
   { id: 'khh_mrt', zh: '高雄捷運 MRT', en: 'Kaohsiung Metro', color: '#dc2626' },
   { id: 'lrt', zh: '全台輕軌 LRT', en: 'Light Rail (KH/新北)', color: '#65a30d' },
+  { id: 'scenic_rail', zh: '觀光鐵路・林鐵五分車', en: 'Scenic, Forest & Sugar Rail', color: '#15803d' },
+  { id: 'cable_car', zh: '全台空中纜車', en: 'Aerial Gondolas & Cable Cars', color: '#0891b2' },
 ];
 
 // Coordinates & metadata for key Taiwan rail stations across all 7 systems
@@ -208,6 +210,48 @@ const STATION_DEFS = {
 
   LRT_K01: { name_zh: 'K01 雙城', name_en: 'K01 Shuangcheng', lat: 24.94891, lng: 121.49197, countyId: 'ntpc' },
   LRT_K09: { name_zh: 'K09 十四張', name_en: 'K09 Shisizhang', lat: 24.98418, lng: 121.52749, countyId: 'ntpc' },
+  TPE_LB12: { name_zh: 'LB12 鶯桃福德', name_en: 'LB12 Yingtao Fude', lat: 24.96677, lng: 121.32987, countyId: 'ntpc' },
+  TRA_3350: { name_zh: '成功', name_en: 'Chenggong', lat: 24.11434, lng: 120.59056, countyId: 'txg' },
+  TRA_2260: { name_zh: '追分', name_en: 'Zhuifen', lat: 24.12023, lng: 120.57012, countyId: 'txg' },
+  TRA_1070: { name_zh: '鶯歌車站', name_en: 'Yingge', lat: 24.95455, lng: 121.35516, countyId: 'ntpc' },
+  TPE_LB08: { name_zh: 'LB08 鶯歌車站', name_en: 'LB08 Yingge', lat: 24.95320, lng: 121.35647, countyId: 'ntpc' },
+
+  // ===== 觀光鐵路與林鐵 Scenic & Forest Rail =====
+  SC_AFR_CHIAYI: { name_zh: '嘉義 (林鐵)', name_en: 'Chiayi Forest', lat: 23.48043, lng: 120.44213, countyId: 'cyi' },
+  SC_AFR_FENQIHU: { name_zh: '奮起湖', name_en: 'Fenqihu', lat: 23.50534, lng: 120.69492, countyId: 'cya' },
+  SC_AFR_ALISHAN: { name_zh: '阿里山', name_en: 'Alishan', lat: 23.51000, lng: 120.80434, countyId: 'cya' },
+  SC_AFR_ZHUSHAN: { name_zh: '祝山', name_en: 'Zhushan', lat: 23.51018, lng: 120.82300, countyId: 'cya' },
+  SC_TPS_TAIPING: { name_zh: '太平山', name_en: 'Taipingshan', lat: 24.49289, lng: 121.53509, countyId: 'ila' },
+  SC_TPS_MAOXING: { name_zh: '茂興', name_en: 'Maoxing', lat: 24.47834, lng: 121.53590, countyId: 'ila' },
+  SC_WULAI_STN: { name_zh: '烏來台車站', name_en: 'Wulai Cart', lat: 24.86090, lng: 121.55117, countyId: 'ntpc' },
+  SC_SUANTOU_HSR: { name_zh: '五分車高鐵嘉義', name_en: 'HSR Chiayi Sugar', lat: 23.46049, lng: 120.32274, countyId: 'cya' },
+  SC_XY_ZHONGXING: { name_zh: '中興車站', name_en: 'Zhongxing', lat: 23.30013, lng: 120.31646, countyId: 'tnn' },
+  SC_XY_BALAOYE: { name_zh: '八老爺', name_en: 'Balaoye', lat: 23.27789, lng: 120.29644, countyId: 'tnn' },
+  SC_XH_XIHU: { name_zh: '溪湖糖廠', name_en: 'Xihu Sugar Mill', lat: 23.95205, lng: 120.48176, countyId: 'cha' },
+  SC_XH_ZHUOSHUI: { name_zh: '濁水站', name_en: 'Zhuoshui', lat: 23.93079, lng: 120.46570, countyId: 'cha' },
+  SC_WSL_MAIN: { name_zh: '烏樹林車站', name_en: 'Wushulin', lat: 23.32866, lng: 120.37378, countyId: 'tnn' },
+  SC_WSL_XINDINGPI: { name_zh: '新頂埤', name_en: 'Xindingpi', lat: 23.34148, lng: 120.36184, countyId: 'tnn' },
+  SC_QT_SUGAR: { name_zh: '橋頭糖廠五分車', name_en: 'Qiaotou Sugar', lat: 22.75303, lng: 120.31468, countyId: 'khh' },
+  SC_QT_FLOWER: { name_zh: '高雄花卉農園中心', name_en: 'KH Flower Center', lat: 22.74304, lng: 120.32428, countyId: 'khh' },
+  SC_HW_HUWEI: { name_zh: '虎尾糖廠', name_en: 'Huwei Sugar Mill', lat: 23.70411, lng: 120.43656, countyId: 'yun' },
+  SC_HW_MAGONGCUO: { name_zh: '馬公厝', name_en: 'Magongcuo', lat: 23.72892, lng: 120.28948, countyId: 'yun' },
+  SC_OLDMT_SHENGXING: { name_zh: '勝興', name_en: 'Shengxing', lat: 24.38803, lng: 120.78174, countyId: 'mia' },
+  SC_SHENAO_BADOUZI: { name_zh: '八斗子 RailBike', name_en: 'Badouzi RailBike', lat: 25.13470, lng: 121.80432, countyId: 'kee' },
+  SC_SHENAO_MAIN: { name_zh: '深澳 RailBike', name_en: "Shen'ao RailBike", lat: 25.12958, lng: 121.81392, countyId: 'ntpc' },
+  SC_TSP_MAIN: { name_zh: '天送埤車站', name_en: 'Tiansongpi', lat: 24.66254, lng: 121.61982, countyId: 'ila' },
+  SC_TSP_TURN: { name_zh: '伐木園區折返點', name_en: 'Logging Park', lat: 24.66210, lng: 121.61845, countyId: 'ila' },
+
+  // ===== 全台空中纜車 Aerial Gondolas =====
+  CB_MK_ZOO: { name_zh: '動物園纜車站', name_en: 'Taipei Zoo Gondola', lat: 24.99596, lng: 121.57629, countyId: 'tpe' },
+  CB_MK_MAOKONG: { name_zh: '貓空站', name_en: 'Maokong', lat: 24.96914, lng: 121.58817, countyId: 'tpe' },
+  CB_SML_LAKE: { name_zh: '日月潭纜車站', name_en: 'Sun Moon Lake', lat: 23.85226, lng: 120.93482, countyId: 'nan' },
+  CB_SML_FACV: { name_zh: '九族纜車站', name_en: 'Formosan Village', lat: 23.86015, lng: 120.95094, countyId: 'nan' },
+  CB_FA_WORLD: { name_zh: '歡樂世界站', name_en: 'Culture Plaza', lat: 23.86867, lng: 120.94934, countyId: 'nan' },
+  CB_FA_GUANSHAN: { name_zh: '觀山樓站', name_en: 'Guanshanlou', lat: 23.86071, lng: 120.95124, countyId: 'nan' },
+  CB_WL_LOW: { name_zh: '烏來纜車站', name_en: 'Wulai Gondola', lat: 24.84895, lng: 121.55129, countyId: 'ntpc' },
+  CB_WL_YUNXIAN: { name_zh: '雲仙樂園站', name_en: 'Yun Hsien Resort', lat: 24.84597, lng: 121.55316, countyId: 'ntpc' },
+  CB_OC_PLAZA: { name_zh: '海洋廣場站', name_en: 'Ocean Plaza', lat: 23.90112, lng: 121.60267, countyId: 'hua' },
+  CB_OC_CASTLE: { name_zh: '水晶城堡站', name_en: 'Crystal Castle', lat: 23.90114, lng: 121.59980, countyId: 'hua' },
 };
 
 export const ALL_RAIL_LINES = [
@@ -374,8 +418,8 @@ export const ALL_RAIL_LINES = [
   {
     code: 'TY_AIR',
     system: 'ty_mrt',
-    name_zh: '機捷 直達車 (紫線 · A1－A3－A8－機場－A18/A21)',
-    name_en: 'Taoyuan Airport MRT Express (Purple)',
+    name_zh: '機捷 直達車 (紫線 · A1↔A13 / 尖峰延駛 A21)',
+    name_en: 'Taoyuan Airport MRT Express (Purple · A1–A13 / Peak A21)',
     color: '#8246af',
     headwayMin: 15,
     serviceHours: '06:00–23:00',
@@ -384,8 +428,8 @@ export const ALL_RAIL_LINES = [
   {
     code: 'TY_COM',
     system: 'ty_mrt',
-    name_zh: '桃捷 普通車 (藍線 · A1 台北－全線 22 站－A22 老街溪)',
-    name_en: 'Taoyuan Metro Commuter (Blue · All 22 Stops)',
+    name_zh: '桃捷 普通車 (藍線 · A1↔A22 老街溪全線 22 站)',
+    name_en: 'Taoyuan Metro Commuter (Blue · A1–A22 All 22 Stops)',
     color: '#0072ce',
     headwayMin: 15,
     serviceHours: '05:57–23:37',
@@ -455,6 +499,206 @@ export const ALL_RAIL_LINES = [
     serviceHours: '06:00–24:00',
     stations: ['LRT_K01', 'LRT_K09'],
   },
+  {
+    code: 'TPE_LB',
+    system: 'tpe_mrt',
+    name_zh: '新北捷運 三鶯線 (頂埔－鶯桃福德 LB01–LB12)',
+    name_en: 'New Taipei Metro Sanying Line',
+    color: '#6db7d0',
+    headwayMin: 8,
+    serviceHours: '06:00–24:00',
+    stations: ['MRT_BL01', 'TPE_LB12'],
+  },
+  {
+    code: 'TRA_CHENGZHUI',
+    system: 'tra',
+    name_zh: '台鐵 成追線 (成功－追分 連絡支線)',
+    name_en: 'TRA Chengzhui Line',
+    color: '#2563eb',
+    headwayMin: 60,
+    serviceHours: '06:00–22:30',
+    stations: ['TRA_3350', 'TRA_2260'],
+  },
+  {
+    code: 'AFR_MAIN',
+    system: 'scenic_rail',
+    name_zh: '阿里山林業鐵路 (嘉義－奮起湖－阿里山)',
+    name_en: 'Alishan Forest Railway Main Line',
+    color: '#b91c1c',
+    headwayMin: 60,
+    serviceHours: '08:30–16:30',
+    stations: ['SC_AFR_CHIAYI', 'SC_AFR_FENQIHU', 'SC_AFR_ALISHAN'],
+  },
+  {
+    code: 'AFR_ZHUSHAN',
+    system: 'scenic_rail',
+    name_zh: '阿里山 祝山／沼平線 (阿里山－沼平－對高岳－祝山)',
+    name_en: 'Alishan Zhushan & Zhaoping Line',
+    color: '#ea580c',
+    headwayMin: 30,
+    serviceHours: '05:00–16:00',
+    stations: ['SC_AFR_ALISHAN', 'SC_AFR_ZHUSHAN'],
+  },
+  {
+    code: 'TPS_BONG',
+    system: 'scenic_rail',
+    name_zh: '太平山森林 蹦蹦車 (太平山－茂興)',
+    name_en: 'Taipingshan Bong-Bong Train',
+    color: '#d97706',
+    headwayMin: 60,
+    serviceHours: '07:30–15:30',
+    stations: ['SC_TPS_TAIPING', 'SC_TPS_MAOXING'],
+  },
+  {
+    code: 'WULAI_CART',
+    system: 'scenic_rail',
+    name_zh: '烏來台車 (烏來－瀑布台車站)',
+    name_en: 'Wulai Scenic Log Cart',
+    color: '#0d9488',
+    headwayMin: 15,
+    serviceHours: '08:00–17:00',
+    stations: ['SC_WULAI_STN'],
+  },
+  {
+    code: 'TSR_SUANTOU',
+    system: 'scenic_rail',
+    name_zh: '蒜頭糖廠 五分車 (故宮南院－蒜頭－高鐵嘉義)',
+    name_en: 'Suantou Sugar Factory 5-fen Train',
+    color: '#92400e',
+    headwayMin: 45,
+    serviceHours: '09:30–16:30',
+    stations: ['SC_SUANTOU_HSR'],
+  },
+  {
+    code: 'TSR_XINYING',
+    system: 'scenic_rail',
+    name_zh: '新營糖廠 八翁線五分車 (中興－火燒店－八老爺)',
+    name_en: 'Xinying Ba-Weng Sugar Rail',
+    color: '#b45309',
+    headwayMin: 60,
+    serviceHours: '09:00–16:30',
+    stations: ['SC_XY_ZHONGXING', 'SC_XY_BALAOYE'],
+  },
+  {
+    code: 'TSR_XIHU',
+    system: 'scenic_rail',
+    name_zh: '溪湖糖廠 觀光五分車 (溪湖－草埔－濁水)',
+    name_en: 'Xihu Sugar Factory Train',
+    color: '#a16207',
+    headwayMin: 60,
+    serviceHours: '09:00–16:30',
+    stations: ['SC_XH_XIHU', 'SC_XH_ZHUOSHUI'],
+  },
+  {
+    code: 'TSR_WUSHULIN',
+    system: 'scenic_rail',
+    name_zh: '烏樹林糖廠 五分車 (烏樹林－新頂埤)',
+    name_en: 'Wushulin Sugar Factory Train',
+    color: '#92400e',
+    headwayMin: 60,
+    serviceHours: '09:30–16:30',
+    stations: ['SC_WSL_MAIN', 'SC_WSL_XINDINGPI'],
+  },
+  {
+    code: 'TSR_QIAOTOU',
+    system: 'scenic_rail',
+    name_zh: '橋頭糖廠 五分車 (橋頭糖廠－高雄花卉中心)',
+    name_en: 'Qiaotou Sugar Factory Train',
+    color: '#b45309',
+    headwayMin: 40,
+    serviceHours: '10:00–16:30',
+    stations: ['SC_QT_SUGAR', 'SC_QT_FLOWER'],
+  },
+  {
+    code: 'TSR_HUWEI',
+    system: 'scenic_rail',
+    name_zh: '虎尾糖廠 馬公厝線 (虎尾－後壁寮－馬公厝)',
+    name_en: 'Huwei Sugar Mill Rail',
+    color: '#78350f',
+    headwayMin: 60,
+    serviceHours: '08:00–17:00',
+    stations: ['SC_HW_HUWEI', 'SC_HW_MAGONGCUO'],
+  },
+  {
+    code: 'OLD_MT_RAIL',
+    system: 'scenic_rail',
+    name_zh: '舊山線 鐵道自行車 (勝興－龍騰－鯉魚潭)',
+    name_en: 'Old Mountain Line RailBike',
+    color: '#15803d',
+    headwayMin: 30,
+    serviceHours: '08:30–17:30',
+    stations: ['SC_OLDMT_SHENGXING'],
+  },
+  {
+    code: 'SHENAO_RB',
+    system: 'scenic_rail',
+    name_zh: '深澳 鐵道自行車 (八斗子－深澳)',
+    name_en: "Shen'ao RailBike",
+    color: '#0284c7',
+    headwayMin: 30,
+    serviceHours: '09:00–17:30',
+    stations: ['SC_SHENAO_BADOUZI', 'SC_SHENAO_MAIN'],
+  },
+  {
+    code: 'TIANSONGPI',
+    system: 'scenic_rail',
+    name_zh: '天送埤 森鐵小火車 (宜蘭三星懷舊園區)',
+    name_en: 'Tiansongpi Heritage Mini Train',
+    color: '#4d7c0f',
+    headwayMin: 30,
+    serviceHours: '09:30–17:00',
+    stations: ['SC_TSP_MAIN', 'SC_TSP_TURN'],
+  },
+  {
+    code: 'CABLE_MAOKONG',
+    system: 'cable_car',
+    name_zh: '貓空纜車 (動物園－指南宮－貓空)',
+    name_en: 'Maokong Gondola',
+    color: '#0891b2',
+    headwayMin: 3,
+    serviceHours: '09:00–21:00',
+    stations: ['CB_MK_ZOO', 'CB_MK_MAOKONG'],
+  },
+  {
+    code: 'CABLE_SML',
+    system: 'cable_car',
+    name_zh: '日月潭纜車 (伊達邵－九族文化村)',
+    name_en: 'Sun Moon Lake Ropeway',
+    color: '#0e7490',
+    headwayMin: 3,
+    serviceHours: '10:30–16:00',
+    stations: ['CB_SML_LAKE', 'CB_SML_FACV'],
+  },
+  {
+    code: 'CABLE_FORMOSAN',
+    system: 'cable_car',
+    name_zh: '九族文化村 空中纜車 (歡樂世界－觀山樓)',
+    name_en: 'Formosan Cultural Village Skyway',
+    color: '#7c3aed',
+    headwayMin: 3,
+    serviceHours: '09:30–16:30',
+    stations: ['CB_FA_WORLD', 'CB_FA_GUANSHAN'],
+  },
+  {
+    code: 'CABLE_WULAI',
+    system: 'cable_car',
+    name_zh: '烏來雲仙 空中纜車 (烏來－雲仙樂園)',
+    name_en: 'Wulai Yun-Hsien Cable Car',
+    color: '#059669',
+    headwayMin: 10,
+    serviceHours: '08:30–22:00',
+    stations: ['CB_WL_LOW', 'CB_WL_YUNXIAN'],
+  },
+  {
+    code: 'CABLE_OCEAN',
+    system: 'cable_car',
+    name_zh: '花蓮遠雄海洋公園 晴空纜車',
+    name_en: 'Farglory Ocean Park Gondola',
+    color: '#0369a1',
+    headwayMin: 3,
+    serviceHours: '09:30–17:00',
+    stations: ['CB_OC_PLAZA', 'CB_OC_CASTLE'],
+  },
 ];
 
 export const RAIL_LINE_BY_CODE = Object.fromEntries(ALL_RAIL_LINES.map((l) => [l.code, l]));
@@ -488,7 +732,11 @@ export const RAIL_STATIONS = Object.fromEntries(
                 ? 'khh_mrt'
                 : code.startsWith('LRT_')
                   ? 'lrt'
-                  : 'tpe_mrt');
+                  : code.startsWith('SC_')
+                    ? 'scenic_rail'
+                    : code.startsWith('CB_')
+                      ? 'cable_car'
+                      : 'tpe_mrt');
     return [
       code,
       {
@@ -568,6 +816,13 @@ export const RAIL_WALK_INTERCHANGES = [
   { from: 'THSR_TXG', to: 'TXG_119', walkMins: 3, zh: '高鐵台中站 ⇄ 中捷/台鐵新烏日連通道', en: 'HSR Taichung ⇄ Taichung MRT / Xinwuri' },
   { from: 'THSR_ZUY', to: 'KHH_R16', walkMins: 2, zh: '左營三鐵共構 (高鐵 ↔ 台鐵新左營 ↔ 高捷左營)', en: 'Zuoying Tri-Rail Transfer' },
   { from: 'TRA_TNN', to: 'THSR_TNN', walkMins: 2, zh: '台鐵沙崙線 ⇄ 高鐵台南站連通道', en: 'TRA Shalun ⇄ HSR Tainan', virtualTo: 'TRA_SHL_T' },
+  { from: 'MRT_BR01', to: 'CB_MK_ZOO', walkMins: 4, zh: '北捷文湖線動物園站 ⇄ 貓空纜車動物園站連通道', en: 'Taipei Zoo MRT ⇄ Maokong Gondola', matchFrom: 'TPE_MRT_BR01' },
+  { from: 'TRA_CYI', to: 'SC_AFR_CHIAYI', walkMins: 2, zh: '台鐵嘉義站前站 ⇄ 阿里山林鐵嘉義站月台', en: 'TRA Chiayi ⇄ Alishan Forest Railway', matchFrom: 'TRA_4080' },
+  { from: 'THSR_CYI', to: 'SC_SUANTOU_HSR', walkMins: 5, zh: '高鐵嘉義站3號出口 ⇄ 蒜頭糖廠五分車延駛站', en: 'HSR Chiayi ⇄ Suantou Sugar Rail', matchFrom: 'THSR_n3933530680' },
+  { from: 'KHH_R22A', to: 'SC_QT_SUGAR', walkMins: 3, zh: '高捷橋頭糖廠站2號出口 ⇄ 台糖五分車乘車站', en: 'KMRT Ciaotou Sugar ⇄ Qiaotou Sugar Rail', matchFrom: 'KHH_MRT_R22A' },
+  { from: 'SC_WULAI_STN', to: 'CB_WL_LOW', walkMins: 5, zh: '烏來台車瀑布段 ⇄ 雲仙樂園空中纜車站', en: 'Wulai Scenic Cart ⇄ Wulai Cable Car' },
+  { from: 'CB_SML_FACV', to: 'CB_FA_GUANSHAN', walkMins: 2, zh: '日月潭纜車九族站 ⇄ 九族園內纜車觀山樓站', en: 'SML Ropeway ⇄ Formosan Village Cableway' },
+  { from: 'TRA_1070', to: 'TPE_LB08', walkMins: 3, zh: '台鐵鶯歌車站 ⇄ 北捷三鶯線 LB08 鶯歌車站轉乘天橋', en: 'TRA Yingge ⇄ Sanying Line LB08', matchTo: 'TPE_MRT_LB08' },
 ];
 
 // Official THSR Standard Car Base Fares (NT$) between station indices 0..11
@@ -696,14 +951,15 @@ export const LINE_DIRECTION_META = {
     startDestZh: '大坪林', startDestEn: 'Dapinglin', endDestZh: '新北產業園區', endDestEn: 'New Taipei Ind.',
   },
   TY_AIR: {
-    startCoord: [25.04870, 121.51434], endCoord: [24.96717, 121.22080],
-    dir0Zh: '南下 · 往機場', dir1Zh: '北上 · 往台北', dir0Short: '南', dir1Short: '北',
-    startDestZh: 'A1 台北車站', startDestEn: 'A1 Taipei Main', endDestZh: '機場二航 (A13) / 環北', endDestEn: 'Airport T2 / Huanbei',
+    startCoord: [25.04874, 121.51435], endCoord: [25.07728, 121.23220],
+    dir0Zh: '南下 · 往機場二航(A13)', dir1Zh: '北上 · 往台北(A1)', dir0Short: '南', dir1Short: '北',
+    startDestZh: 'A1 台北車站', startDestEn: 'A1 Taipei Main', endDestZh: 'A13 機場第二航廈', endDestEn: 'Airport Terminal 2',
+    peakEndDestZh: 'A21 環北', peakEndDestEn: 'A21 Huanbei',
   },
   TY_COM: {
-    startCoord: [25.04870, 121.51434], endCoord: [24.95858, 121.21937],
-    dir0Zh: '南下 · 往老街溪', dir1Zh: '北上 · 往台北', dir0Short: '南', dir1Short: '北',
-    startDestZh: 'A1 台北車站', startDestEn: 'A1 Taipei Main', endDestZh: 'A22 老街溪 (各站停)', endDestEn: 'A22 Laojie River',
+    startCoord: [25.04874, 121.51435], endCoord: [24.95859, 121.21933],
+    dir0Zh: '南下 · 往中壢老街溪(A22)', dir1Zh: '北上 · 往台北(A1)', dir0Short: '南', dir1Short: '北',
+    startDestZh: 'A1 台北車站', startDestEn: 'A1 Taipei Main', endDestZh: 'A22 老街溪', endDestEn: 'A22 Laojie River',
   },
   TXG_G: {
     startCoord: [24.18916, 120.70872], endCoord: [24.10994, 120.61539],
@@ -735,10 +991,110 @@ export const LINE_DIRECTION_META = {
     dir0Zh: '北上', dir1Zh: '南下', dir0Short: '北', dir1Short: '南',
     startDestZh: '雙城', startDestEn: 'Shuangcheng', endDestZh: '十四張', endDestEn: 'Shisizhang',
   },
+  TPE_LB: {
+    startCoord: [24.95959, 121.41937], endCoord: [24.96679, 121.32986],
+    dir0Zh: '西行 · 往鶯桃福德(LB12)', dir1Zh: '東行 · 往頂埔(LB01)', dir0Short: '西', dir1Short: '東',
+    startDestZh: '頂埔 (LB01)', startDestEn: 'Dingpu', endDestZh: '鶯桃福德 (LB12)', endDestEn: 'Yingtao Fude',
+  },
+  TRA_CHENGZHUI: {
+    startCoord: [24.11434, 120.59056], endCoord: [24.12023, 120.57012],
+    dir0Zh: '西行 · 往追分/海線', dir1Zh: '東行 · 往成功/台中', dir0Short: '追分', dir1Short: '成功',
+    startDestZh: '成功', startDestEn: 'Chenggong', endDestZh: '追分', endDestEn: 'Zhuifen',
+  },
+  AFR_MAIN: {
+    startCoord: [23.48043, 120.44213], endCoord: [23.51000, 120.80434],
+    dir0Zh: '上山 · 往阿里山', dir1Zh: '下山 · 往嘉義', dir0Short: '上山', dir1Short: '下山',
+    startDestZh: '嘉義 (林鐵)', startDestEn: 'Chiayi', endDestZh: '阿里山', endDestEn: 'Alishan',
+  },
+  AFR_ZHUSHAN: {
+    startCoord: [23.51000, 120.80434], endCoord: [23.51018, 120.82300],
+    dir0Zh: '上行 · 往祝山(觀日)', dir1Zh: '下行 · 往阿里山', dir0Short: '往祝山', dir1Short: '返阿里山',
+    startDestZh: '阿里山', startDestEn: 'Alishan', endDestZh: '祝山', endDestEn: 'Zhushan',
+  },
+  TPS_BONG: {
+    startCoord: [24.49289, 121.53509], endCoord: [24.47834, 121.53590],
+    dir0Zh: '去程 · 往茂興', dir1Zh: '回程 · 往太平山', dir0Short: '往茂興', dir1Short: '返太平山',
+    startDestZh: '太平山', startDestEn: 'Taipingshan', endDestZh: '茂興', endDestEn: 'Maoxing',
+  },
+  WULAI_CART: {
+    startCoord: [24.86090, 121.55117], endCoord: [24.84921, 121.55177],
+    dir0Zh: '上行 · 往瀑布台車站', dir1Zh: '下行 · 往烏來台車站', dir0Short: '往瀑布', dir1Short: '返烏來',
+    startDestZh: '烏來台車站', startDestEn: 'Wulai Cart', endDestZh: '瀑布台車站', endDestEn: 'Waterfall',
+  },
+  TSR_SUANTOU: {
+    startCoord: [23.47660, 120.29228], endCoord: [23.46049, 120.32274],
+    dir0Zh: '東行 · 往高鐵嘉義', dir1Zh: '西行 · 往故宮南院', dir0Short: '往高鐵', dir1Short: '往故宮',
+    startDestZh: '故宮南院', startDestEn: 'NPM Southern', endDestZh: '五分車高鐵嘉義', endDestEn: 'HSR Chiayi',
+  },
+  TSR_XINYING: {
+    startCoord: [23.30013, 120.31646], endCoord: [23.27789, 120.29644],
+    dir0Zh: '南行 · 往八老爺(乳牛的家)', dir1Zh: '北行 · 往中興車站', dir0Short: '往八老爺', dir1Short: '返中興',
+    startDestZh: '中興車站', startDestEn: 'Zhongxing', endDestZh: '八老爺', endDestEn: 'Balaoye',
+  },
+  TSR_XIHU: {
+    startCoord: [23.95205, 120.48176], endCoord: [23.93079, 120.46570],
+    dir0Zh: '南行 · 往濁水站', dir1Zh: '北行 · 往溪湖糖廠', dir0Short: '往濁水', dir1Short: '返溪湖',
+    startDestZh: '溪湖糖廠', startDestEn: 'Xihu Mill', endDestZh: '濁水站', endDestEn: 'Zhuoshui',
+  },
+  TSR_WUSHULIN: {
+    startCoord: [23.32866, 120.37378], endCoord: [23.34148, 120.36184],
+    dir0Zh: '去程 · 往新頂埤', dir1Zh: '回程 · 往烏樹林', dir0Short: '往新頂埤', dir1Short: '返烏樹林',
+    startDestZh: '烏樹林車站', startDestEn: 'Wushulin', endDestZh: '新頂埤', endDestEn: 'Xindingpi',
+  },
+  TSR_QIAOTOU: {
+    startCoord: [22.75303, 120.31468], endCoord: [22.74304, 120.32428],
+    dir0Zh: '南行 · 往花卉農園中心', dir1Zh: '北行 · 往橋頭糖廠', dir0Short: '往花卉中心', dir1Short: '返橋頭糖廠',
+    startDestZh: '橋頭糖廠五分車', startDestEn: 'Qiaotou Mill', endDestZh: '高雄花卉農園中心', endDestEn: 'Flower Center',
+  },
+  TSR_HUWEI: {
+    startCoord: [23.70411, 120.43656], endCoord: [23.72892, 120.28948],
+    dir0Zh: '西行 · 往馬公厝', dir1Zh: '東行 · 往虎尾糖廠', dir0Short: '往馬公厝', dir1Short: '返虎尾',
+    startDestZh: '虎尾糖廠', startDestEn: 'Huwei Mill', endDestZh: '馬公厝', endDestEn: 'Magongcuo',
+  },
+  OLD_MT_RAIL: {
+    startCoord: [24.38803, 120.78174], endCoord: [24.33969, 120.76639],
+    dir0Zh: '南行 · 往龍騰／鯉魚潭', dir1Zh: '北行 · 往勝興車站', dir0Short: '往鯉魚潭', dir1Short: '返勝興',
+    startDestZh: '勝興', startDestEn: 'Shengxing', endDestZh: '鯉魚潭／內社川', endDestEn: 'Liyutan',
+  },
+  SHENAO_RB: {
+    startCoord: [25.13470, 121.80432], endCoord: [25.12958, 121.81392],
+    dir0Zh: '東行 · 往深澳站', dir1Zh: '西行 · 往八斗子站', dir0Short: '往深澳', dir1Short: '返八斗子',
+    startDestZh: '八斗子 RailBike', startDestEn: 'Badouzi', endDestZh: '深澳 RailBike', endDestEn: "Shen'ao",
+  },
+  TIANSONGPI: {
+    startCoord: [24.66254, 121.61982], endCoord: [24.66210, 121.61845],
+    dir0Zh: '園區巡禮 · 繞行折返', dir1Zh: '回程 · 往天送埤站', dir0Short: '園區巡迴', dir1Short: '返天送埤',
+    startDestZh: '天送埤車站', startDestEn: 'Tiansongpi', endDestZh: '伐木園區折返點', endDestEn: 'Logging Park',
+  },
+  CABLE_MAOKONG: {
+    startCoord: [24.99596, 121.57629], endCoord: [24.96914, 121.58817],
+    dir0Zh: '上山 · 往貓空站', dir1Zh: '下山 · 往動物園站', dir0Short: '往貓空', dir1Short: '返動物園',
+    startDestZh: '動物園纜車站', startDestEn: 'Taipei Zoo', endDestZh: '貓空站', endDestEn: 'Maokong',
+  },
+  CABLE_SML: {
+    startCoord: [23.85226, 120.93482], endCoord: [23.86015, 120.95094],
+    dir0Zh: '去程 · 往九族端纜車站', dir1Zh: '回程 · 往日月潭端', dir0Short: '往九族', dir1Short: '返日月潭',
+    startDestZh: '日月潭纜車站', startDestEn: 'Sun Moon Lake', endDestZh: '九族纜車站', endDestEn: 'Formosan Village',
+  },
+  CABLE_FORMOSAN: {
+    startCoord: [23.86867, 120.94934], endCoord: [23.86071, 120.95124],
+    dir0Zh: '上山 · 往觀山樓站', dir1Zh: '下山 · 往歡樂世界', dir0Short: '往觀山樓', dir1Short: '返歡樂世界',
+    startDestZh: '歡樂世界站', startDestEn: 'Culture Plaza', endDestZh: '觀山樓站', endDestEn: 'Guanshanlou',
+  },
+  CABLE_WULAI: {
+    startCoord: [24.84895, 121.55129], endCoord: [24.84597, 121.55316],
+    dir0Zh: '上山 · 往雲仙樂園站', dir1Zh: '下山 · 往烏來纜車站', dir0Short: '往雲仙', dir1Short: '返烏來',
+    startDestZh: '烏來纜車站', startDestEn: 'Wulai Gondola', endDestZh: '雲仙樂園站', endDestEn: 'Yun Hsien',
+  },
+  CABLE_OCEAN: {
+    startCoord: [23.90112, 121.60267], endCoord: [23.90114, 121.59980],
+    dir0Zh: '上山 · 往水晶城堡站', dir1Zh: '下山 · 往海洋廣場站', dir0Short: '往城堡', dir1Short: '返海洋廣場',
+    startDestZh: '海洋廣場站', startDestEn: 'Ocean Plaza', endDestZh: '水晶城堡站', endDestEn: 'Crystal Castle',
+  },
 };
 
 function metroOpForLine(lineCode) {
-  if (lineCode === 'TPE_Y' || lineCode === 'TPE_DLRT' || lineCode === 'TPE_KLRT') return 'NTMC';
+  if (lineCode === 'TPE_Y' || lineCode === 'TPE_LB' || lineCode === 'TPE_DLRT' || lineCode === 'TPE_KLRT') return 'NTMC';
   if (lineCode === 'KHH_LRT') return 'KLRT';
   if (lineCode.startsWith('TPE_')) return 'TRTC';
   if (lineCode === 'TY_AIR' || lineCode === 'TY_COM') return 'TYMC';
@@ -1037,12 +1393,24 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
         (railTracks?.stations || []).filter((s) => (s.lines || []).includes(lineCode)).length
       ) || 14;
 
-    const buildOrientedNamesForDir = (dIdx) => {
+    const buildOrientedNamesForDir = (dIdx, peakExtended = true) => {
       const meta = LINE_DIRECTION_META[lineCode];
       let baseList = [];
       const osmPool = (railTracks?.stations || []).filter((s) => (s.lines || []).includes(lineCode));
       const rawSeg = railTracks?.lines?.[lineCode]?.lines?.[0];
-      if (osmPool.length >= (line.stations?.length || 0) && Array.isArray(rawSeg) && rawSeg.length >= 2) {
+      if (lineCode === 'TY_AIR') {
+        const aNum = (s) => {
+          const m = String(s.ref || s.code || '').match(/A(\d+)/i);
+          return m ? parseInt(m[1], 10) : 99;
+        };
+        const poolSrc = osmPool.length >= 2
+          ? osmPool
+          : (line.stations || []).map((sc) => RAIL_STATIONS[sc]).filter(Boolean);
+        baseList = [...poolSrc]
+          .filter((s) => peakExtended || aNum(s) <= 13)
+          .sort((a, b) => aNum(a) - aNum(b))
+          .map((s) => String(s.name_zh || s.code).replace(/車站$/, ''));
+      } else if (osmPool.length >= (line.stations?.length || 0) && Array.isArray(rawSeg) && rawSeg.length >= 2) {
         let segOrdered = rawSeg;
         if (meta && haversineKmApprox(meta.startCoord, meta.endCoord) > 0.4) {
           const dDirect = haversineKmApprox(rawSeg[0], meta.startCoord) + haversineKmApprox(rawSeg[rawSeg.length - 1], meta.endCoord);
@@ -1075,11 +1443,11 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
       return Math.hypot((c1[0] - c2[0]) * 111, (c1[1] - c2[1]) * 101.7);
     };
 
-    const estimateMetroLiveSnippet = (dIdx, etaMinVal) => {
+    const estimateMetroLiveSnippet = (dIdx, etaMinVal, peakExtended = true) => {
       if (etaMinVal === null || etaMinVal === undefined) {
         return { livePhase: 'upcoming', liveAtZh: '', livePrevZh: '', liveNextZh: '', stopsAway: null };
       }
-      const dirList = buildOrientedNamesForDir(dIdx);
+      const dirList = buildOrientedNamesForDir(dIdx, peakExtended);
       if (dirList.length < 2) {
         return { livePhase: etaMinVal <= 1 ? 'arriving' : 'enroute', liveAtZh: '', livePrevZh: '', liveNextZh: '', stopsAway: null };
       }
@@ -1167,18 +1535,25 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           const runNum = `${lineShort}-${String(101 + ((twHour * 13 + ri * 4 + est) % 88)).padStart(3, '0')}次`;
           const meta = LINE_DIRECTION_META[lineCode];
           const isRev = meta && normalizeTwStationName(dZh).includes(normalizeTwStationName(meta.startDestZh.split('/')[0]));
-          const dLabel = isRev ? meta.dir1Zh : meta?.dir0Zh || '運行';
           const dIdx = isRev ? 1 : 0;
+          const isTyPeakExtRow = lineCode === 'TY_AIR' && /環北|高鐵桃園|A18|A21/.test(dZh);
+          const dLabel = isRev
+            ? meta.dir1Zh
+            : isTyPeakExtRow
+              ? '南下 · 延駛環北(A21)'
+              : meta?.dir0Zh || '運行';
           const svcClass =
             lineCode === 'TY_AIR'
-              ? '直達車'
+              ? isTyPeakExtRow
+                ? '延駛直達車'
+                : '直達車'
               : lineCode === 'TY_COM'
                 ? '普通車'
                 : line.system === 'lrt'
                   ? '輕軌列車'
                   : '一般列車';
           const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dIdx, svcClass, runNum, dLabel, dZh);
-          const snippet = estimateMetroLiveSnippet(dIdx, est);
+          const snippet = estimateMetroLiveSnippet(dIdx, est, isTyPeakExtRow);
           const entry = {
             min: est,
             dirIdx: dIdx,
@@ -1188,6 +1563,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             rawTrainNo: runNum.replace(/次$/, ''),
             serviceClass: svcClass,
             dirLabel: dLabel,
+            originZh: isRev ? (isTyPeakExtRow ? 'A21 環北' : meta?.endDestZh) : meta?.startDestZh,
             destZh: dZh,
             destEn: dZh,
             depTime: formatTaipeiHHMM(nowMin + est),
@@ -1195,7 +1571,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             hasLiveBoard: true,
             source: 'tdx_live',
             tag: dLabel,
-            stopsCount: realStopsCount,
+            stopsCount: lineCode === 'TY_AIR' ? (isTyPeakExtRow ? 7 : 5) : realStopsCount,
             lineCode: line.code,
             system: line.system,
             platform: plat.platform,
@@ -1252,15 +1628,21 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
       .replace('TPE_', '')
       .replace('KHH_', '')
       .replace('TY_AIR', 'A直')
-      .replace('TY_COM', 'A普');
+      .replace('TY_COM', 'A普')
+      .replace('AFR_', '林鐵')
+      .replace('TSR_', '糖鐵')
+      .replace('CABLE_', '纜車');
     const lineTextColor = getRailTextColor(line.color);
+    const tyNumMatch = String(stn.ref || stn.code || '').match(/A(\d+)/i);
+    const tyANum = line.system === 'ty_mrt' && tyNumMatch ? parseInt(tyNumMatch[1], 10) : null;
+    if (lineCode === 'TY_AIR' && tyANum === 22) return;
 
     const makeTrains = (destCodeOrLabel, dirLabel, dirIdx) => {
       const destObj = typeof destCodeOrLabel === 'object' ? destCodeOrLabel : null;
-      const destZh = destObj ? destObj.zh : RAIL_STATIONS[destCodeOrLabel]?.name_zh || destCodeOrLabel;
-      const destEn = destObj ? destObj.en : RAIL_STATIONS[destCodeOrLabel]?.name_en || destCodeOrLabel;
+      const baseDestZh = destObj ? destObj.zh : RAIL_STATIONS[destCodeOrLabel]?.name_zh || destCodeOrLabel;
+      const baseDestEn = destObj ? destObj.en : RAIL_STATIONS[destCodeOrLabel]?.name_en || destCodeOrLabel;
       if (isNightClosed) {
-        const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dirIdx, '首班車', '001', dirLabel, destZh);
+        const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dirIdx, '首班車', '001', dirLabel, baseDestZh);
         return [{
           min: null,
           dirIdx,
@@ -1270,8 +1652,8 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           rawTrainNo: '',
           serviceClass: '營運休息',
           dirLabel,
-          destZh,
-          destEn,
+          destZh: baseDestZh,
+          destEn: baseDestEn,
           depTime: '06:00',
           delayMin: 0,
           source: 'estimated',
@@ -1294,6 +1676,13 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
         const baseSeq = twHour * 4 + (idx >= 0 ? idx : (strHash(stnKey) % 19) + 1) + (lineHash % 23) + k;
         let trainNo;
         let serviceClass;
+        let effDestZh = baseDestZh;
+        let effDestEn = baseDestEn;
+        let effDirLabel = dirLabel;
+        let effOriginZh = dirIdx === 0 ? meta?.startDestZh || '' : meta?.endDestZh || '';
+        let effStopsCount = realStopsCount;
+        let tyPeakExtFlag = false;
+
         if (line.system === 'thsr') {
           const isDir = k % 2 === 0;
           const num = 600 + ((baseSeq * 2) % 90) + (dirIdx === 0 ? 1 : 0);
@@ -1305,13 +1694,43 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           const num = (k === 2 ? 400 : 1100) + ((baseSeq * 2) % 80) + (dirIdx === 0 ? 2 : 1);
           trainNo = `${num}次`;
         } else if (lineCode === 'TY_AIR') {
-          serviceClass = '直達車';
+          const forceExt =
+            (dirIdx === 0 && (tyANum === 13 || tyANum === 18)) ||
+            (dirIdx === 1 && (tyANum === 18 || tyANum === 21));
+          tyPeakExtFlag = forceExt || k % 3 === 2;
+          serviceClass = tyPeakExtFlag ? '延駛直達車' : '直達車';
+          effStopsCount = tyPeakExtFlag ? 7 : 5;
+          if (dirIdx === 0) {
+            effOriginZh = 'A1 台北車站';
+            if (tyPeakExtFlag) {
+              effDestZh = meta?.peakEndDestZh || 'A21 環北';
+              effDestEn = meta?.peakEndDestEn || 'A21 Huanbei';
+              effDirLabel = '南下 · 延駛環北(A21)';
+            } else {
+              effDestZh = 'A13 機場第二航廈';
+              effDestEn = 'Airport Terminal 2';
+              effDirLabel = '南下 · 往機場二航(A13)';
+            }
+          } else {
+            effOriginZh = tyPeakExtFlag ? 'A21 環北' : 'A13 機場第二航廈';
+            effDestZh = 'A1 台北車站';
+            effDestEn = 'A1 Taipei Main';
+            effDirLabel = '北上 · 往台北(A1)';
+          }
           const num = 200 + ((baseSeq * 2) % 88) + dirIdx;
           trainNo = `A直-${num}次`;
         } else if (lineCode === 'TY_COM') {
           serviceClass = '普通車';
           const num = 100 + ((baseSeq * 2) % 88) + dirIdx;
           trainNo = `A普-${num}次`;
+        } else if (line.system === 'scenic_rail') {
+          serviceClass = '觀光列車';
+          const num = 10 + ((baseSeq + k) % 40) + dirIdx;
+          trainNo = `${lineTag}-${num}號`;
+        } else if (line.system === 'cable_car') {
+          serviceClass = '空中纜車';
+          const num = 1 + ((k + dirIdx * 2) % 24);
+          trainNo = `${lineTag}-${String(num).padStart(2, '0')}號`;
         } else if (line.system === 'lrt') {
           serviceClass = '輕軌列車';
           const num = 10 + ((baseSeq * 2) % 70) + dirIdx;
@@ -1321,25 +1740,26 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           const num = 100 + ((baseSeq * 2) % 88) + dirIdx;
           trainNo = `${lineTag}-${num}次`;
         }
-        const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dirIdx, serviceClass, trainNo, dirLabel, destZh);
-        const snippet = estimateMetroLiveSnippet(dirIdx, m);
+        const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dirIdx, serviceClass, trainNo, effDirLabel, effDestZh);
+        const snippet = estimateMetroLiveSnippet(dirIdx, m, lineCode === 'TY_AIR' ? tyPeakExtFlag : true);
         return {
           min: m,
           dirIdx,
           labelZh: m <= 1 ? '進站中' : `${m} 分鐘`,
           labelEn: m <= 1 ? 'Arriving' : `${m} min`,
           trainNo,
-          rawTrainNo: trainNo.replace(/次$/, ''),
+          rawTrainNo: trainNo.replace(/[次號]$/, ''),
           serviceClass,
-          dirLabel,
-          destZh,
-          destEn,
+          dirLabel: effDirLabel,
+          originZh: effOriginZh,
+          destZh: effDestZh,
+          destEn: effDestEn,
           depTime: formatTaipeiHHMM(nowMin + m),
           delayMin: 0,
           hasLiveBoard: false,
           source: 'estimated',
-          tag: dirLabel,
-          stopsCount: realStopsCount,
+          tag: effDirLabel,
+          stopsCount: effStopsCount,
           lineCode: line.code,
           system: line.system,
           platform: plat.platform,
@@ -1370,7 +1790,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
       if (!c1 || !c2) return Infinity;
       return Math.hypot((c1[0] - c2[0]) * 110574, (c1[1] - c2[1]) * 101750);
     };
-    const isLoopLine = lineCode === 'KHH_LRT';
+    const isLoopLine = lineCode === 'KHH_LRT' || lineCode === 'TIANSONGPI';
     const atStart = !isLoopLine && meta?.startCoord && Number.isFinite(stn.lat)
       ? distMApprox([stn.lat, stn.lng], meta.startCoord) < 320
       : false;
@@ -1379,7 +1799,19 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
       : false;
 
     const dirs = [];
-    if (branchOverride) {
+    if (lineCode === 'TY_AIR') {
+      const tyAtStart = tyANum === 1 || atStart;
+      const tyAtEnd = tyANum === 21 || distMApprox([stn.lat, stn.lng], [24.96717, 121.2208]) < 320;
+      if (!tyAtEnd) {
+        const isA13OrA18 = tyANum === 13 || tyANum === 18;
+        const southDest = isA13OrA18 ? { zh: meta?.peakEndDestZh || 'A21 環北', en: 'A21 Huanbei' } : endDest;
+        const southLbl = isA13OrA18 ? '南下 · 延駛環北(A21)' : dir0Lbl;
+        dirs.push({ dest: southDest.zh, dirLabel: southLbl, dirIdx: 0, trains: makeTrains(southDest, southLbl, 0) });
+      }
+      if (!tyAtStart) {
+        dirs.push({ dest: startDest.zh, dirLabel: dir1Lbl, dirIdx: 1, trains: makeTrains(startDest, dir1Lbl, 1) });
+      }
+    } else if (branchOverride) {
       dirs.push({ dest: endDest.zh, dirLabel: dir0Lbl, dirIdx: 0, trains: makeTrains(endDest, dir0Lbl, 0) });
       dirs.push({ dest: startDest.zh, dirLabel: dir1Lbl, dirIdx: 1, trains: makeTrains(startDest, dir1Lbl, 1) });
     } else if (idx === -1) {

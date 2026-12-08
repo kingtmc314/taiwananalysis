@@ -224,7 +224,12 @@ export default function RailLiveDrawer({
   const interchanges = useMemo(() => {
     if (!stn) return [];
     return RAIL_WALK_INTERCHANGES.filter(
-      (x) => x.from === stn.code || x.to === stn.code || x.virtualTo === stn.code
+      (x) =>
+        x.from === stn.code ||
+        x.to === stn.code ||
+        x.virtualTo === stn.code ||
+        x.matchFrom === stn.code ||
+        x.matchTo === stn.code
     );
   }, [stn]);
 
@@ -901,7 +906,8 @@ export default function RailLiveDrawer({
                   🚶 {isZh ? '站內 / 地下連通道轉乘' : 'Direct Walk Interchange'}
                 </div>
                 {interchanges.map((x, i) => {
-                  const targetCode = x.from === stn.code ? x.virtualTo || x.to : x.from;
+                  const targetCode =
+                    x.from === stn.code || x.matchFrom === stn.code ? x.virtualTo || x.to : x.from;
                   const target = RAIL_STATIONS[targetCode];
                   return (
                     <div

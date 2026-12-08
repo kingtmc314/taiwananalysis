@@ -172,8 +172,8 @@ export default function TopBar({
             </h1>
             <div className="brand-subtitle">
               {isZh
-                ? '22縣市 · 512車站 · 2,600+公車 · 54國道/ETC'
-                : '22 Counties · 512 Rail · 2.6k+ Buses · 54 Hwys'}
+                ? '22縣市 · 589車站 · 44軌道/纜車 · 2,600+公車 · 54國道/ETC'
+                : '22 Counties · 589 Rail/Cable · 2.6k+ Buses · 54 Hwys'}
             </div>
           </div>
         </div>

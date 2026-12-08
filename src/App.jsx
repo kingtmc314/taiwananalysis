@@ -66,6 +66,8 @@ const DEFAULT_OVERLAYS = {
   tra: false,
   mrt: false,
   lrt: false,
+  scenic_rail: false,
+  cable_car: false,
   live_vehicles: false,
   highways: false,
   etc_gantries: false,
@@ -255,7 +257,7 @@ export default function App() {
       .then((d) => d && setHighwaySegments(d))
       .catch(() => {});
 
-    fetch('./data/tw-rail-tracks.json?v=2')
+    fetch('./data/tw-rail-tracks.json?v=3')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setRailTracks(d))
       .catch(() => {});
@@ -662,6 +664,8 @@ export default function App() {
       next.tra = true;
       next.mrt = true;
       next.lrt = true;
+      next.scenic_rail = true;
+      next.cable_car = true;
       next.live_vehicles = true;
       setLeftHub('transport');
     } else if (scenarioId === 'highways') {
@@ -677,6 +681,8 @@ export default function App() {
       next.night_markets = true;
       next.events = true;
       next.attractions = true;
+      next.scenic_rail = true;
+      next.cable_car = true;
       setLeftHub('places');
     } else if (scenarioId === 'lifestyle') {
       next.malls = true;
@@ -719,7 +725,7 @@ export default function App() {
           : selectedInterchangeHubId || 'hub_taipei';
       const targetHub = RAIL_INTERCHANGE_BY_ID[targetId] || RAIL_INTERCHANGE_HUBS[0];
       setSelectedInterchangeHubId(targetHub.id);
-      setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+      setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
       setActiveDrawer('interchange');
       if (targetHub && Number.isFinite(targetHub.lat) && Number.isFinite(targetHub.lng)) {
         setFocusTarget({ lat: targetHub.lat, lng: targetHub.lng, zoom: 14, t: Date.now() });
@@ -809,7 +815,11 @@ export default function App() {
           ? 'tra'
           : trainRef.system === 'lrt' || trainRef.kind === 'LRT'
             ? 'lrt'
-            : 'mrt';
+            : trainRef.system === 'scenic_rail' || trainRef.kind === 'SCENIC'
+              ? 'scenic_rail'
+              : trainRef.system === 'cable_car' || trainRef.kind === 'CABLE'
+                ? 'cable_car'
+                : 'mrt';
     setOverlays((p) => (p[sysKey] ? p : { ...p, [sysKey]: true }));
   }, []);
 
@@ -826,7 +836,18 @@ export default function App() {
   const handleFocusTrain = useCallback(
     (detail) => {
       const sys = detail?.system;
-      const sysKey = sys === 'thsr' ? 'thsr' : sys === 'tra' ? 'tra' : sys === 'lrt' ? 'lrt' : 'mrt';
+      const sysKey =
+        sys === 'thsr'
+          ? 'thsr'
+          : sys === 'tra'
+            ? 'tra'
+            : sys === 'lrt'
+              ? 'lrt'
+              : sys === 'scenic_rail'
+                ? 'scenic_rail'
+                : sys === 'cable_car'
+                  ? 'cable_car'
+                  : 'mrt';
       setOverlays((p) => ({ ...p, [sysKey]: true, live_vehicles: true }));
       const validStops = (detail?.stops || []).filter(
         (s) => Number.isFinite(s.lat) && Number.isFinite(s.lng)
@@ -989,7 +1010,7 @@ export default function App() {
     if (stn) {
       const targetStn = findStationByCode(stn, railTracks);
       if (targetStn) {
-        setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+        setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
         setSelectedRailStation(targetStn);
         setPoiExpanded(true);
         setFocusTarget({ lat: targetStn.lat, lng: targetStn.lng, zoom: 14, t: Date.now() });
@@ -997,7 +1018,7 @@ export default function App() {
     } else if (hub && RAIL_INTERCHANGE_BY_ID[hub]) {
       const targetHub = RAIL_INTERCHANGE_BY_ID[hub];
       setSelectedInterchangeHubId(targetHub.id);
-      setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+      setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
       setActiveDrawer('interchange');
       if (Number.isFinite(targetHub.lat) && Number.isFinite(targetHub.lng)) {
         setFocusTarget({ lat: targetHub.lat, lng: targetHub.lng, zoom: 14, t: Date.now() });
@@ -1195,7 +1216,7 @@ export default function App() {
             onSelectRegion={handleSelectRegion}
             onSelectCounty={handleSelectCounty}
             onSelectRailStation={(c) => {
-              setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+              setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
               handleSelectRailStation(c, true);
             }}
             onSelectBusRoute={handleSelectBusRoute}
@@ -1320,7 +1341,7 @@ export default function App() {
               railTracks={railTracks}
               cityLive={cityLive}
               onSelectRailStation={(c) => {
-                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
                 handleSelectRailStation(c, true);
               }}
               onPlanJourneyTo={(destObj) => {
@@ -1385,7 +1406,7 @@ export default function App() {
                 })
               }
               onFocusHub={(h) => {
-                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
                 setFocusTarget({ lat: h.lat, lng: h.lng, zoom: 15, t: Date.now() });
               }}
               onClose={() => setActiveDrawer(null)}
@@ -1400,7 +1421,7 @@ export default function App() {
               railSchedule={railSchedule}
               traLiveBoard={traLiveBoard}
               onSelectStation={(st) => {
-                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
                 handleSelectRailStation(st, true);
               }}
               onFocusTrain={handleFocusTrain}
@@ -1585,7 +1606,7 @@ export default function App() {
               busIndex={busIndex}
               onEnsureBusIndex={ensureBusIndex}
               onSelectLine={(ln) => {
-                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
                 setHighlightedLineCode(ln.code);
                 const midCode = ln.stations?.[Math.floor((ln.stations?.length || 0) / 2)];
                 const midStn = findStationByCode(midCode, railTracks);
@@ -1598,7 +1619,7 @@ export default function App() {
                 }
               }}
               onSelectRailStation={(c) => {
-                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
                 handleSelectRailStation(c, true);
               }}
               onSelectBusRoute={handleSelectBusRoute}
@@ -1628,7 +1649,7 @@ export default function App() {
                 })
               }
               onSelectStation={(st) => {
-                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
                 handleSelectRailStation(st, true);
               }}
               onClose={() => setActiveDrawer(null)}
@@ -1647,7 +1668,7 @@ export default function App() {
               onToggleGpsTracking={() => setGpsTracking((v) => !v)}
               onToggleGpsFollow={() => setGpsFollow((v) => !v)}
               onSelectRailStation={(c) => {
-                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
                 handleSelectRailStation(c, true);
               }}
               onFocusPoi={(lat, lng, layer, obj) => handleFocusLocation(lat, lng, 15, layer, obj)}
@@ -1680,7 +1701,7 @@ export default function App() {
               onOpenCompareView={() => setActiveView('compare')}
               onOpenFinderView={() => setActiveView('finder')}
               onSelectRailStation={(c) => {
-                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true }));
                 handleSelectRailStation(c, true);
               }}
               onPlanJourneyTo={(destObj) => {

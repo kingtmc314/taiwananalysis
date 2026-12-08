@@ -743,4 +743,205 @@ await check('Non-co-running rail tracks stay 0.0m locked to OSM across zooms 10-
   }
 });
 
+// 21. Taoyuan Airport MRT terminus parity (A13 reg express, A21 peak express w/ 0m overshoot, A22 commuter)
+await check('Taoyuan Airport MRT terminus parity across tracks, departures, live vehicles, and detail', async () => {
+  const stnByCode = Object.fromEntries((railTracks.stations || []).map((s) => [s.code, s]));
+  const a13 = stnByCode.TY_MRT_A13;
+  const a18 = stnByCode.TY_MRT_A18;
+  const a21 = stnByCode.TY_MRT_A21;
+  const a22 = stnByCode.TY_MRT_A22;
+  assert.ok(a13 && a18 && a21 && a22, 'TY_MRT A13/A18/A21/A22 present in tw-rail-tracks.json');
+
+  const airSegs = railTracks.lines.TY_AIR?.lines || [];
+  const comSegs = railTracks.lines.TY_COM?.lines || [];
+  assert.equal(airSegs.length, 2, 'TY_AIR has 2 segments (A1-A13 regular + A13-A21 peak extension)');
+  assert.equal(comSegs.length, 1, 'TY_COM has 1 continuous segment (A1-A22)');
+
+  const regEndDistM = haversineKm(airSegs[0][airSegs[0].length - 1], [a13.lat, a13.lng]) * 1000;
+  const peakEndDistM = haversineKm(airSegs[1][airSegs[1].length - 1], [a21.lat, a21.lng]) * 1000;
+  const comEndDistM = haversineKm(comSegs[0][comSegs[0].length - 1], [a22.lat, a22.lng]) * 1000;
+  assert.ok(regEndDistM <= 200, `TY_AIR seg0 ends at A13 (${regEndDistM.toFixed(1)}m <= 200m)`);
+  assert.ok(peakEndDistM <= 25, `TY_AIR seg1 terminates cleanly at A21 with zero overshoot (${peakEndDistM.toFixed(1)}m <= 25m)`);
+  assert.ok(comEndDistM <= 25, `TY_COM terminates cleanly at A22 Laojie Creek (${comEndDistM.toFixed(1)}m <= 25m)`);
+
+  assert.ok(!RAIL_LINE_BY_CODE.TY_AIR.name_zh.includes('老街溪'), 'TY_AIR title must not claim 老街溪');
+  assert.ok(RAIL_LINE_BY_CODE.TY_COM.name_zh.includes('老街溪'), 'TY_COM title ends at 老街溪');
+  assert.ok(LINE_DIRECTION_META.TY_COM.endDestZh.includes('老街溪'), 'TY_COM meta ends at 老街溪');
+
+  const depsA13 = estimateLiveRailDepartures(a13, daytime, railTracks);
+  const depsA18 = estimateLiveRailDepartures(a18, daytime, railTracks);
+  const depsA21 = estimateLiveRailDepartures(a21, daytime, railTracks);
+  const depsA22 = estimateLiveRailDepartures(a22, daytime, railTracks);
+  assert.ok(depsA13.some((g) => g.lineCode === 'TY_AIR') && depsA13.some((g) => g.lineCode === 'TY_COM'), 'A13 serves both TY_AIR and TY_COM');
+  assert.ok(depsA18.some((g) => g.lineCode === 'TY_AIR'), 'A18 shows peak-extended TY_AIR');
+  assert.ok(depsA21.some((g) => g.lineCode === 'TY_AIR'), 'A21 shows peak-extended TY_AIR terminus');
+  assert.ok(!depsA22.some((g) => g.lineCode === 'TY_AIR'), 'A22 must NOT show TY_AIR express departures');
+  assert.ok(depsA22.some((g) => g.lineCode === 'TY_COM'), 'A22 shows TY_COM commuter departures');
+
+  const tyVehs = estimateLiveTaiwanVehicles({
+    railTracks,
+    railSchedule,
+    traLiveBoard: null,
+    ferryRoutesData: null,
+    overlays: { mrt: true, live_vehicles: true },
+    selectedRailSystems: ['ty_mrt'],
+    nowMs: daytime.getTime(),
+  });
+  const tyAirVehs = tyVehs.filter((v) => v.lineCode === 'TY_AIR');
+  const tyComVehs = tyVehs.filter((v) => v.lineCode === 'TY_COM');
+  assert.ok(
+    tyAirVehs.some((v) => (v.destZh || '').includes('第二航廈') || (v.originZh || '').includes('第二航廈')),
+    'Live TY_AIR includes regular A1<->A13 vehicles'
+  );
+  assert.ok(
+    tyAirVehs.some((v) => (v.destZh || '').includes('環北') || (v.originZh || '').includes('環北')),
+    'Live TY_AIR includes peak-extended A1<->A21 vehicles'
+  );
+  assert.ok(
+    tyComVehs.some((v) => (v.destZh || '').includes('老街溪') || (v.originZh || '').includes('老街溪')),
+    'Live TY_COM includes A1<->A22 Laojie Creek vehicles'
+  );
+
+  const regDetail = lookupTrainDetail(
+    { trainNo: 'TY-A直201次', lineCode: 'TY_AIR', system: 'ty_mrt', serviceClass: '直達車', destZh: '機場第二航廈' },
+    daytime,
+    railSchedule,
+    null,
+    railTracks
+  );
+  assert.equal(regDetail.stops.length, 5, 'Regular TY_AIR A1<->A13 has exactly 5 stops');
+  const extDetail = lookupTrainDetail(
+    { trainNo: 'TY-A延203次', lineCode: 'TY_AIR', system: 'ty_mrt', serviceClass: '直達車', destZh: '環北' },
+    daytime,
+    railSchedule,
+    null,
+    railTracks
+  );
+  assert.equal(extDetail.stops.length, 7, 'Extended TY_AIR A1<->A21 has 7 stops');
+  const comDetail = lookupTrainDetail(
+    { trainNo: 'TY-A普101次', lineCode: 'TY_COM', system: 'ty_mrt', serviceClass: '普通車', destZh: '老街溪' },
+    daytime,
+    railSchedule,
+    null,
+    railTracks
+  );
+  assert.equal(comDetail.stops.length, 22, 'TY_COM A1<->A22 has all 22 stops');
+  assert.equal(buildRealTrainTrackPolyline(regDetail, railTracks).isRealTrack, true, 'Regular TY_AIR real-track');
+  assert.equal(buildRealTrainTrackPolyline(extDetail, railTracks).isRealTrack, true, 'Extended TY_AIR real-track');
+  assert.equal(buildRealTrainTrackPolyline(comDetail, railTracks).isRealTrack, true, 'TY_COM real-track');
+});
+
+// 22. All 20 new lines keep 0.0m OSM alignment across z10-z15
+await check('All 20 new rail/scenic/cable lines maintain 0.0m exact OSM alignment across zooms 10-15', async () => {
+  const newLines = [
+    'TPE_LB', 'TRA_CHENGZHUI',
+    'AFR_MAIN', 'AFR_ZHUSHAN', 'TPS_BONG', 'WULAI_CART',
+    'TSR_SUANTOU', 'TSR_XINYING', 'TSR_XIHU', 'TSR_WUSHULIN', 'TSR_QIAOTOU', 'TSR_HUWEI',
+    'OLD_MT_RAIL', 'SHENAO_RB', 'TIANSONGPI',
+    'CABLE_MAOKONG', 'CABLE_SML', 'CABLE_FORMOSAN', 'CABLE_WULAI', 'CABLE_OCEAN',
+  ];
+  const allEntries = ALL_RAIL_LINES.map((ln) => ({
+    code: ln.code,
+    paths: railTracks.lines[ln.code]?.lines || [],
+  }));
+  for (const z of [10, 12, 13, 15]) {
+    const shifted = computeParallelRailTracks(allEntries, z);
+    for (const lc of newLines) {
+      const origSegs = railTracks.lines[lc]?.lines || [];
+      const outSegs = shifted[lc] || [];
+      assert.ok(origSegs.length > 0 && outSegs.length === origSegs.length, `${lc} present at z=${z}`);
+      let maxM = 0;
+      origSegs.forEach((seg, si) => {
+        seg.forEach((pt, pi) => {
+          const d = haversineKm(pt, outSegs[si][pi]) * 1000;
+          if (d > maxM) maxM = d;
+        });
+      });
+      assert.ok(maxM < 0.001, `New line ${lc} at z=${z} shifted by ${maxM.toFixed(4)}m (expected 0.0m)`);
+    }
+  }
+});
+
+// 23. All 9 systems (incl. scenic_rail & cable_car) produce live vehicles & curved routes
+await check('All 9 systems (incl. TPE_LB, scenic_rail, cable_car) render live track-locked vehicles & curved routes', async () => {
+  const allSys = ['thsr', 'tra', 'tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt', 'scenic_rail', 'cable_car'];
+  const vehs = estimateLiveTaiwanVehicles({
+    railTracks,
+    railSchedule,
+    traLiveBoard: null,
+    ferryRoutesData: null,
+    overlays: { thsr: true, tra: true, mrt: true, lrt: true, scenic_rail: true, cable_car: true, live_vehicles: true },
+    selectedRailSystems: allSys,
+    nowMs: daytime.getTime(),
+  });
+  for (const sys of allSys) {
+    const cnt = vehs.filter((v) => v.system === sys).length;
+    assert.ok(cnt >= 1, `System ${sys} has >= 1 active live vehicle (got ${cnt})`);
+  }
+  for (const lc of ['TPE_LB', 'AFR_MAIN', 'TSR_SUANTOU', 'CABLE_MAOKONG', 'CABLE_SML']) {
+    assert.ok(vehs.some((v) => v.lineCode === lc), `Line ${lc} has live vehicle`);
+  }
+  for (const v of vehs) {
+    const { dM } = minTrackDistM(v.lat, v.lng, v.system);
+    assert.ok(dM <= 150, `Live vehicle ${v.trainNo} (${v.lineCode}/${v.system}) off-track dM=${dM}m`);
+  }
+
+  for (const tc of [
+    { lineCode: 'TPE_LB', system: 'tpe_mrt' },
+    { lineCode: 'AFR_MAIN', system: 'scenic_rail' },
+    { lineCode: 'TSR_SUANTOU', system: 'scenic_rail' },
+    { lineCode: 'CABLE_MAOKONG', system: 'cable_car' },
+    { lineCode: 'CABLE_SML', system: 'cable_car' },
+  ]) {
+    const d = lookupTrainDetail({ trainNo: `${tc.lineCode}-1`, lineCode: tc.lineCode, system: tc.system }, daytime, railSchedule, null, railTracks);
+    assert.ok(d && d.stops.length >= 2, `${tc.lineCode} detail has >=2 stops`);
+    const geom = buildRealTrainTrackPolyline(d, railTracks);
+    assert.equal(geom.isRealTrack, true, `${tc.lineCode} builds curved real track (${geom.fullCoords.length} pts)`);
+    const minCoords = tc.system === 'cable_car' ? 3 : 10;
+    assert.ok(geom.fullCoords.length >= minCoords, `${tc.lineCode} has >= ${minCoords} track coords (got ${geom.fullCoords.length})`);
+    for (let i = 0; i < geom.fullCoords.length; i += Math.max(1, Math.floor(geom.fullCoords.length / 40))) {
+      const pt = geom.fullCoords[i];
+      const { dM } = minTrackDistM(pt[0], pt[1], tc.system);
+      assert.ok(dM <= 150, `${tc.lineCode} route pt[${i}] off-track dM=${dM}m`);
+    }
+  }
+});
+
+// 24. TRA Chengzhui Line (tripLine === 3) locks to TRA_CHENGZHUI spur
+await check('TRA Chengzhui (tripLine=3) trains route & run strictly along TRA_CHENGZHUI spur', async () => {
+  const czRec = railSchedule.tra.find(
+    (r) => r[3] === 3 && r[6].some((s) => s[0] === '2260') && r[6].some((s) => s[0] === '3350')
+  );
+  assert.ok(czRec, 'Found TRA Chengzhui tripLine=3 train passing 2260 and 3350');
+  const czSegs = railTracks.lines.TRA_CHENGZHUI?.lines?.[0] || [];
+  assert.ok(czSegs.length >= 10, 'TRA_CHENGZHUI track has geometry');
+  const midPt = czSegs[Math.floor(czSegs.length / 2)];
+
+  const s2260 = czRec[6].find((s) => s[0] === '2260');
+  const s3350 = czRec[6].find((s) => s[0] === '3350');
+  const midMin = Math.round(((s2260[2] || s2260[1]) + (s3350[1] || s3350[2])) / 2);
+  // Convert Taipei minutes since 00:00 (2026-12-08) into UTC ms (UTC+8 = -480 min)
+  const midUtcMs = Date.UTC(2026, 11, 8, 0, 0, 0) + (midMin - 480) * 60000;
+
+  const detail = lookupTrainDetail({ trainNo: `${czRec[0]}次`, lineCode: 'TRA_WEST', system: 'tra' }, new Date(midUtcMs), railSchedule, null, railTracks);
+  const geom = buildRealTrainTrackPolyline(detail, railTracks);
+  assert.equal(geom.isRealTrack, true, `Chengzhui train ${czRec[0]} route matched real track`);
+  const minDistToSpurMidM = Math.min(...geom.fullCoords.map((pt) => haversineKm(pt, midPt) * 1000));
+  assert.ok(minDistToSpurMidM <= 80, `Chengzhui ${czRec[0]} route passes through TRA_CHENGZHUI spur midpoint (${minDistToSpurMidM.toFixed(1)}m <= 80m)`);
+
+  const liveVehs = estimateLiveTaiwanVehicles({
+    railTracks,
+    railSchedule,
+    traLiveBoard: null,
+    ferryRoutesData: null,
+    overlays: { tra: true, live_vehicles: true },
+    selectedRailSystems: ['tra'],
+    nowMs: midUtcMs,
+  });
+  const liveCz = liveVehs.find((v) => v.shortNo === String(czRec[0]));
+  assert.ok(liveCz, `Chengzhui ${czRec[0]} active in live estimator at midpoint min=${midMin}`);
+  const spurDistM = Math.min(...czSegs.map((pt) => haversineKm([liveCz.lat, liveCz.lng], pt) * 1000));
+  assert.ok(spurDistM <= 250, `Chengzhui ${czRec[0]} live vehicle locked onto TRA_CHENGZHUI spur (${spurDistM.toFixed(1)}m <= 250m)`);
+});
+
 console.log(`ALL ${passed} RAIL FACT VERIFICATION CHECKS PASSED!`);

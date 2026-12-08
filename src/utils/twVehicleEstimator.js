@@ -168,13 +168,65 @@ function getTrackIndex(railTracks) {
       }
       return indexPolyline(ordered);
     });
-    let mainSeg = indexedSegs[0];
-    indexedSegs.forEach((s) => {
-      if (s.totalLenM > mainSeg.totalLenM) mainSeg = s;
-    });
+    const compositeSegs = [];
+    if (lineCode === 'AFR_MAIN' && rawSegs.length >= 2) {
+      const startAnchor = meta?.startCoord || [23.48043, 120.44213];
+      let bestI = 0;
+      let bestRev = false;
+      let bestKm = Infinity;
+      rawSegs.forEach((seg, idx) => {
+        if (!Array.isArray(seg) || seg.length < 2) return;
+        const d0 = haversineKm(startAnchor, seg[0]);
+        const d1 = haversineKm(startAnchor, seg[seg.length - 1]);
+        if (d0 < bestKm) { bestKm = d0; bestI = idx; bestRev = false; }
+        if (d1 < bestKm) { bestKm = d1; bestI = idx; bestRev = true; }
+      });
+      let stitched = bestRev ? [...rawSegs[bestI]].reverse() : [...rawSegs[bestI]];
+      const used = new Set([bestI]);
+      while (used.size < rawSegs.length) {
+        const tail = stitched[stitched.length - 1];
+        let nI = -1;
+        let nRev = false;
+        let nKm = Infinity;
+        rawSegs.forEach((seg, idx) => {
+          if (used.has(idx) || !Array.isArray(seg) || seg.length < 2) return;
+          const d0 = haversineKm(tail, seg[0]);
+          const d1 = haversineKm(tail, seg[seg.length - 1]);
+          if (d0 < nKm) { nKm = d0; nI = idx; nRev = false; }
+          if (d1 < nKm) { nKm = d1; nI = idx; nRev = true; }
+        });
+        if (nI === -1 || nKm > 0.25) break;
+        used.add(nI);
+        const part = nRev ? [...rawSegs[nI]].reverse() : [...rawSegs[nI]];
+        stitched = stitchPaths(stitched, part);
+      }
+      if (stitched.length >= 2) compositeSegs.push(indexPolyline(stitched));
+    } else if (rawSegs.length >= 2) {
+      if (lineCode === 'TY_AIR') {
+        const stitched = stitchPaths(rawSegs[0], rawSegs[1]);
+        if (stitched.length >= 2) compositeSegs.push(indexPolyline(stitched));
+      } else if (lineCode === 'TPE_DLRT') {
+        const joinIdx = closestVertexIdx(rawSegs[0], rawSegs[1][0]);
+        const stitched = stitchPaths(rawSegs[0].slice(0, joinIdx + 1), rawSegs[1]);
+        if (stitched.length >= 2) compositeSegs.push(indexPolyline(stitched));
+      } else if (lineCode === 'TPE_R' || lineCode === 'TPE_G') {
+        const joinIdx = closestVertexIdx(rawSegs[0], rawSegs[1][0]);
+        const st1 = stitchPaths(rawSegs[0].slice(0, joinIdx + 1), rawSegs[1]);
+        if (st1.length >= 2) compositeSegs.push(indexPolyline(st1));
+        const st2 = stitchPaths([...rawSegs[0].slice(joinIdx)].reverse(), rawSegs[1]);
+        if (st2.length >= 2) compositeSegs.push(indexPolyline(st2));
+      }
+    }
+
+    let mainSeg = compositeSegs[0] && lineCode === 'AFR_MAIN' ? compositeSegs[0] : indexedSegs[0];
+    if (lineCode !== 'AFR_MAIN') {
+      indexedSegs.forEach((s) => {
+        if (s.totalLenM > mainSeg.totalLenM) mainSeg = s;
+      });
+    }
 
     // Project stations belonging to this line onto mainSeg
-    const lineStops = [];
+    let lineStops = [];
     const thsrDistByNorm = {};
     stations.forEach((s) => {
       if (!(s.lines || []).includes(lineCode)) return;
@@ -196,22 +248,30 @@ function getTrackIndex(railTracks) {
     });
     lineStops.sort((a, b) => a.distM - b.distM);
 
-    const compositeSegs = [];
-    if (rawSegs.length >= 2) {
-      if (lineCode === 'TY_AIR') {
-        const stitched = stitchPaths(rawSegs[0], rawSegs[1]);
-        if (stitched.length >= 2) compositeSegs.push(indexPolyline(stitched));
-      } else if (lineCode === 'TPE_DLRT') {
-        const joinIdx = closestVertexIdx(rawSegs[0], rawSegs[1][0]);
-        const stitched = stitchPaths(rawSegs[0].slice(0, joinIdx + 1), rawSegs[1]);
-        if (stitched.length >= 2) compositeSegs.push(indexPolyline(stitched));
-      } else if (lineCode === 'TPE_R' || lineCode === 'TPE_G') {
-        const joinIdx = closestVertexIdx(rawSegs[0], rawSegs[1][0]);
-        const st1 = stitchPaths(rawSegs[0].slice(0, joinIdx + 1), rawSegs[1]);
-        if (st1.length >= 2) compositeSegs.push(indexPolyline(st1));
-        const st2 = stitchPaths([...rawSegs[0].slice(joinIdx)].reverse(), rawSegs[1]);
-        if (st2.length >= 2) compositeSegs.push(indexPolyline(st2));
+    let regStops = lineStops;
+    let extStops = lineStops;
+    if (lineCode === 'TY_AIR') {
+      const regSet = new Set(['TY_MRT_A1', 'TY_MRT_A3', 'TY_MRT_A8', 'TY_MRT_A12', 'TY_MRT_A13']);
+      const extSet = new Set(['TY_MRT_A1', 'TY_MRT_A3', 'TY_MRT_A8', 'TY_MRT_A12', 'TY_MRT_A13', 'TY_MRT_A18', 'TY_MRT_A21']);
+      const extractTyNum = (s) => {
+        const m = String(s.ref || s.code || '').match(/A(\d+)/i);
+        return m ? parseInt(m[1], 10) : 99;
+      };
+      const regList = lineStops.filter((s) => regSet.has(s.code) || /A1\b|A3\b|A8\b|A12\b|A13\b/.test(s.ref || s.name_zh));
+      const extSource = (railTracks.stations || []).filter((s) => (s.lines || []).includes('TY_AIR'));
+      if (compositeSegs[0]) {
+        extStops = extSource
+          .filter((s) => extSet.has(s.code) || /A1\b|A3\b|A8\b|A12\b|A13\b|A18\b|A21\b/.test(s.ref || s.name_zh))
+          .map((s) => {
+            const p = projectPointOnIndexedSeg(compositeSegs[0], s.lat, s.lng);
+            return { code: s.code, ref: s.ref, name_zh: s.name_zh, normName: normalizeTwStationName(s.name_zh), lat: s.lat, lng: s.lng, distM: p.distM, tyNum: extractTyNum(s) };
+          })
+          .sort((a, b) => a.distM - b.distM);
       }
+      if (regList.length >= 2) {
+        regStops = [...regList].sort((a, b) => extractTyNum(a) - extractTyNum(b));
+      }
+      lineStops = regStops;
     }
 
     lines[lineCode] = {
@@ -221,6 +281,8 @@ function getTrackIndex(railTracks) {
       segs: indexedSegs,
       compositeSegs,
       stops: lineStops,
+      regStops,
+      extStops,
       thsrDistByNorm,
       stopGoCache: new Map(),
     };
@@ -308,6 +370,8 @@ function getTrackIndex(railTracks) {
   );
   const jDdnWest = [24.11358, 120.57983];
   const jDdnCoast = [24.11403, 120.57897];
+  const rawChengzhui0 = railTracks.lines?.TRA_CHENGZHUI?.lines?.[0] || [];
+  addComposite('chengzhui_spur', 'TRA_CHENGZHUI', rawChengzhui0);
   addComposite(
     'chengzhui_n',
     'TRA_WEST',
@@ -410,7 +474,7 @@ function matchBestTraSegment(trackIdx, tripLine, sidA, sidB, stnA, stnB) {
   (trackIdx.traCompositeRoutes || []).forEach((cr) => {
     candidates.push({ id: cr.id, lineCode: cr.lineCode, seg: cr.seg, isComposite: true });
   });
-  ['TRA_COAST', 'TRA_EAST', 'TRA_SOUTH', 'TRA_PINGXI', 'TRA_NEIWAN', 'TRA_JIJI', 'TRA_SHALUN'].forEach((lc) => {
+  ['TRA_COAST', 'TRA_EAST', 'TRA_SOUTH', 'TRA_PINGXI', 'TRA_NEIWAN', 'TRA_JIJI', 'TRA_SHALUN', 'TRA_CHENGZHUI'].forEach((lc) => {
     const lObj = trackIdx.lines[lc];
     if (!lObj) return;
     lObj.segs.forEach((seg, si) => {
@@ -434,8 +498,8 @@ function matchBestTraSegment(trackIdx, tripLine, sidA, sidB, stnA, stnB) {
         penalty += 500000;
       }
     } else if (tripLine === 3) {
-      if (cand.id.startsWith('chengzhui')) {
-        penalty -= 20000;
+      if (cand.lineCode === 'TRA_CHENGZHUI' || cand.id.startsWith('chengzhui')) {
+        penalty -= 25000;
       }
     }
 
@@ -583,6 +647,8 @@ export function estimateLiveTaiwanVehicles({
     wantSys.add('khh_mrt');
   }
   if (overlays?.lrt) wantSys.add('lrt');
+  if (overlays?.scenic_rail) wantSys.add('scenic_rail');
+  if (overlays?.cable_car) wantSys.add('cable_car');
 
   const trackIdx = getTrackIndex(railTracks);
   const coveredSystems = new Set();
@@ -889,12 +955,10 @@ export function estimateLiveTaiwanVehicles({
       if (!wantSys.has(ln.system) || !selectedRailSystems.includes(ln.system)) return;
       if (coveredSystems.has(ln.system)) return;
       const lineIdx = trackIdx?.lines?.[ln.code];
-      if (!lineIdx || lineIdx.mainSeg.totalLenM < 800) return;
+      if (!lineIdx || lineIdx.mainSeg.totalLenM < 250) return;
 
       const meta = LINE_DIRECTION_META[ln.code];
-      const mainSeg = lineIdx.mainSeg;
-      const maxLen = mainSeg.totalLenM;
-      const stops = lineIdx.stops;
+      const baseMainSeg = lineIdx.mainSeg;
 
       const cruiseMps =
         ln.system === 'thsr'
@@ -905,31 +969,64 @@ export function estimateLiveTaiwanVehicles({
               ? 23
               : ln.code === 'TY_COM'
                 ? 14
-                : ln.system === 'lrt'
-                  ? 9.5
-                  : 14.5;
-      const dwellSec = ln.code === 'TY_AIR' ? 35 : ln.system === 'lrt' ? 25 : 30;
-      const termDwellSec = 45;
-      const countPerDir = ln.system === 'thsr' ? 5 : ln.system === 'tra' ? 4 : 3;
-      const fallbackCycleSec = maxLen / cruiseMps;
+                : ln.system === 'scenic_rail'
+                  ? 6.5
+                  : ln.system === 'cable_car'
+                    ? 4.5
+                    : ln.system === 'lrt'
+                      ? 9.5
+                      : 14.5;
+      const dwellSec =
+        ln.code === 'TY_AIR'
+          ? 35
+          : ln.system === 'lrt' || ln.system === 'scenic_rail'
+            ? 25
+            : ln.system === 'cable_car'
+              ? 15
+              : 30;
+      const termDwellSec = ln.system === 'cable_car' ? 20 : 45;
+      const countPerDir =
+        ln.system === 'thsr'
+          ? 5
+          : ln.system === 'tra'
+            ? ln.code === 'TRA_CHENGZHUI'
+              ? 1
+              : 4
+            : ln.system === 'scenic_rail' || ln.system === 'cable_car'
+              ? baseMainSeg.totalLenM > 3000
+                ? 2
+                : 1
+              : 3;
       const lineShort = ln.code
         .replace('TPE_', '')
         .replace('KHH_', '')
         .replace('TY_AIR', 'A直')
-        .replace('TY_COM', 'A普');
+        .replace('TY_COM', 'A普')
+        .replace('AFR_', '林鐵')
+        .replace('TSR_', '糖鐵')
+        .replace('CABLE_', '纜車');
 
       for (let dir = 0; dir < 2; dir++) {
-        let profile = null;
-        if (stops.length >= 2) {
-          const cacheKey = `${dir}`;
-          profile = lineIdx.stopGoCache?.get(cacheKey);
-          if (!profile) {
-            profile = buildMetroStopGoProfile(stops, maxLen, cruiseMps, dwellSec, termDwellSec, mainSeg.isClosedLoop, dir);
-            lineIdx.stopGoCache?.set(cacheKey, profile);
-          }
-        }
-
         for (let k = 0; k < countPerDir; k++) {
+          const isTyPeakExt = ln.code === 'TY_AIR' && k === 2 && lineIdx.compositeSegs?.[0];
+          const activeSeg = isTyPeakExt ? lineIdx.compositeSegs[0] : baseMainSeg;
+          const maxLen = activeSeg.totalLenM;
+          const stops =
+            ln.code === 'TY_AIR'
+              ? (isTyPeakExt ? lineIdx.extStops : lineIdx.regStops) || lineIdx.stops
+              : lineIdx.stops;
+          const fallbackCycleSec = maxLen / cruiseMps;
+
+          let profile = null;
+          if (stops.length >= 2) {
+            const cacheKey = `${dir}-${isTyPeakExt ? 'ext' : 'reg'}`;
+            profile = lineIdx.stopGoCache?.get(cacheKey);
+            if (!profile) {
+              profile = buildMetroStopGoProfile(stops, maxLen, cruiseMps, dwellSec, termDwellSec, activeSeg.isClosedLoop, dir);
+              lineIdx.stopGoCache?.set(cacheKey, profile);
+            }
+          }
+
           let dist = 0;
           let prevStn = stops[0]?.name_zh || meta?.startDestZh || '';
           let nextStn = stops[stops.length - 1]?.name_zh || meta?.endDestZh || '';
@@ -969,7 +1066,7 @@ export function estimateLiveTaiwanVehicles({
             } else {
               const u = (localT - seg.startSec) / Math.max(1, seg.endSec - seg.startSec);
               const rawDist = seg.fromDistM + (seg.targetDistM - seg.fromDistM) * easeTrapezoid(u);
-              dist = mainSeg.isClosedLoop
+              dist = activeSeg.isClosedLoop
                 ? ((rawDist % maxLen) + maxLen) % maxLen
                 : Math.max(0, Math.min(maxLen, rawDist));
               const remSec = Math.max(0, seg.endSec - localT);
@@ -980,7 +1077,7 @@ export function estimateLiveTaiwanVehicles({
               nextStn = seg.toStop.name_zh;
               etaMin = Math.max(0, Math.round(remSec / 60));
               anchorArrMin = curMin + remSec / 60;
-              speedKmh = Math.max(8, Math.round(cruiseMps * 3.6 * Math.max(0.25, trapezoidVelFactor(u))));
+              speedKmh = Math.max(4, Math.round(cruiseMps * 3.6 * Math.max(0.25, trapezoidVelFactor(u))));
             }
           } else {
             const phase = ((tSec / fallbackCycleSec) + k / countPerDir + dir * 0.17) % 1;
@@ -990,7 +1087,7 @@ export function estimateLiveTaiwanVehicles({
             anchorArrMin = curMin + etaMin;
           }
 
-          const pos = sampleIndexedPath(mainSeg, dist);
+          const pos = sampleIndexedPath(activeSeg, dist);
           if (!pos) continue;
 
           const numBase = (ln.code === 'TY_AIR' ? 200 : 100) + ((twHour * 10 + k * 4 + dir) % 88);
@@ -1001,7 +1098,9 @@ export function estimateLiveTaiwanVehicles({
                 ? `${1100 + k * 8 + (dir === 0 ? 2 : 1)}次`
                 : ln.system === 'lrt'
                   ? `${lineShort}-${String(10 + k * 3 + dir).padStart(2, '0')}次`
-                  : `${lineShort}-${numBase}次`;
+                  : ln.system === 'scenic_rail' || ln.system === 'cable_car'
+                    ? `${lineShort}-${String(k + 1 + dir * 2).padStart(2, '0')}號`
+                    : `${lineShort}-${numBase}次`;
           const svcClass =
             ln.system === 'thsr'
               ? k % 2 === 0
@@ -1012,17 +1111,31 @@ export function estimateLiveTaiwanVehicles({
                   ? '自強(3000)'
                   : '區間快'
                 : ln.code === 'TY_AIR'
-                  ? '直達車'
+                  ? isTyPeakExt
+                    ? '延駛直達車'
+                    : '直達車'
                   : ln.code === 'TY_COM'
                     ? '普通車'
-                    : ln.system === 'lrt'
-                      ? '輕軌列車'
-                      : '一般列車';
+                    : ln.system === 'scenic_rail'
+                      ? '觀光列車'
+                      : ln.system === 'cable_car'
+                        ? '空中纜車'
+                        : ln.system === 'lrt'
+                          ? '輕軌列車'
+                          : '一般列車';
 
-          const directionZh = dir === 0 ? meta?.dir0Zh || '順行' : meta?.dir1Zh || '逆行';
+          const directionZh =
+            ln.code === 'TY_AIR' && isTyPeakExt
+              ? dir === 0
+                ? '南下 · 往中壢環北(A21)'
+                : '北上 · 往台北(A1)'
+              : dir === 0
+                ? meta?.dir0Zh || '順行'
+                : meta?.dir1Zh || '逆行';
           const dirShort = dir === 0 ? meta?.dir0Short || '南' : meta?.dir1Short || '北';
-          const originZh = dir === 0 ? meta?.startDestZh || '' : meta?.endDestZh || '';
-          const destZh = dir === 0 ? meta?.endDestZh || '' : meta?.startDestZh || '';
+          const tyEndZh = isTyPeakExt ? meta?.peakEndDestZh || 'A21 環北' : meta?.endDestZh || 'A13 機場第二航廈';
+          const originZh = ln.code === 'TY_AIR' ? (dir === 0 ? meta?.startDestZh || 'A1 台北車站' : tyEndZh) : dir === 0 ? meta?.startDestZh || '' : meta?.endDestZh || '';
+          const destZh = ln.code === 'TY_AIR' ? (dir === 0 ? tyEndZh : meta?.startDestZh || 'A1 台北車站') : dir === 0 ? meta?.endDestZh || '' : meta?.startDestZh || '';
           const nextPlat = resolveRailPlatform(
             nextStn,
             ln.code,
@@ -1046,7 +1159,18 @@ export function estimateLiveTaiwanVehicles({
 
           vehicles.push({
             id: `veh-${ln.code}-${dir}-${k}`,
-            kind: ln.system === 'thsr' ? 'THSR' : ln.system === 'tra' ? 'TRA' : ln.system === 'lrt' ? 'LRT' : 'MRT',
+            kind:
+              ln.system === 'thsr'
+                ? 'THSR'
+                : ln.system === 'tra'
+                  ? 'TRA'
+                  : ln.system === 'lrt'
+                    ? 'LRT'
+                    : ln.system === 'scenic_rail'
+                      ? 'SCENIC'
+                      : ln.system === 'cable_car'
+                        ? 'CABLE'
+                        : 'MRT',
             system: ln.system,
             lineCode: ln.code,
             lineZh: ln.name_zh.split(' ')[0],

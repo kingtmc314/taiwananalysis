@@ -188,6 +188,12 @@ export function estimateMetroHopMin(prev, curr, system, isTyExpress = false) {
   const d = Number.isFinite(prev.lat) && Number.isFinite(curr.lat)
     ? haversineKm([prev.lat, prev.lng], [curr.lat, curr.lng])
     : 1.1;
+  if (system === 'scenic_rail') {
+    return Math.max(2, Math.min(18, Math.round((1.5 + d * 2.8) * 2) / 2));
+  }
+  if (system === 'cable_car') {
+    return Math.max(2, Math.min(12, Math.round((1.2 + d * 3.2) * 2) / 2));
+  }
   if (system === 'lrt') {
     return Math.max(1.5, Math.min(4.5, Math.round((1.2 + d * 1.9) * 2) / 2));
   }
@@ -206,6 +212,8 @@ const SYSTEM_OPERATOR_LABEL = {
   txg_mrt: { zh: '臺中捷運 (TMRT)', en: 'Taichung MRT' },
   khh_mrt: { zh: '高雄捷運 (KRTC)', en: 'Kaohsiung Metro' },
   lrt: { zh: '新北／高雄輕軌系統', en: 'Taiwan Light Rail (LRT)' },
+  scenic_rail: { zh: '觀光鐵路・林鐵／台糖五分車／台車', en: 'Taiwan Scenic, Forest & Sugar Rail' },
+  cable_car: { zh: '全台空中纜車系統', en: 'Taiwan Aerial Gondola Systems' },
 };
 
 export function formatDurationZh(mins, isZh = true) {
@@ -295,9 +303,14 @@ export function getTrainSpecs(system, serviceClass = '', lineCode = '', tripLine
   }
 
   if (system === 'ty_mrt') {
-    const isExp = lineCode === 'TY_AIR' || svc === '直達車';
+    const isPeakExt = svc.includes('延駛');
+    const isExp = lineCode === 'TY_AIR' || svc.includes('直達車');
     return {
-      rollingStock: isExp ? '紫色 2000 型直達電聯車（預辦登機行李專用車廂）' : '藍色 1000 型普通電聯車（全線 22 站皆停）',
+      rollingStock: isExp
+        ? isPeakExt
+          ? '紫色 2000 型尖峰延駛直達車（台北↔A18/A21）'
+          : '紫色 2000 型直達電聯車（A1↔A13 · 預辦登機行李車廂）'
+        : '藍色 1000 型普通電聯車（A1–A22 老街溪站站皆停）',
       rollingStockEn: isExp ? 'Taoyuan Airport MRT Express (5 Cars)' : 'Taoyuan Metro Commuter (4 Cars)',
       cars: isExp ? '5 節（含1節行李專用車廂）' : '4 節通勤車廂',
       seatPolicy: isExp
@@ -305,9 +318,50 @@ export function getTrainSpecs(system, serviceClass = '', lineCode = '', tripLine
         : '自由入座（標準捷運對向縱排座椅 · 全站停靠不跳站）',
       icCardPolicy: '支援悠遊卡／一卡通／icash／TPASS 基北北桃 1200 月票，閘門感應進出（直達與普通同價）',
       amenities: isExp
-        ? 'A1 預辦登機行李掛載、USB充電與航班動態，僅停 A1–A3–A8–A12–A13（尖峰延伸 A18/A21），其餘 15 站過站不停'
-        : '全線 A1 台北－A22 老街溪共 22 站站站皆停，轉乘新北產業園區(環狀)、三重(中和新蘆)最便利',
-      serviceTypeLabel: isExp ? '機捷直達車（紫線跳蛙停靠）' : '桃捷普通車（藍線全線 22 站）',
+        ? isPeakExt
+          ? 'A1 預辦登機行李與 USB 充電 · 尖峰延駛停靠 A1–A3–A8–A12–A13–A18–A21 環北終點'
+          : 'A1 預辦登機行李掛載、USB 充電與航班動態 · 常態班次往返 A1 台北–A13 機場第二航廈（5 站）'
+        : '全線 A1 台北－A22 老街溪共 22 站皆停 · A23 中壢延伸線施工中預計 2028 通車',
+      serviceTypeLabel: isPeakExt ? '機捷延駛直達車（A1↔A21）' : isExp ? '機捷直達車（A1↔A13）' : '桃捷普通車（A1↔A22）',
+    };
+  }
+
+  if (system === 'scenic_rail') {
+    const isAlishan = lineCode.startsWith('AFR_');
+    const isRailBike = lineCode === 'OLD_MT_RAIL' || lineCode === 'SHENAO_RB';
+    const isCart = lineCode === 'WULAI_CART' || lineCode === 'TPS_BONG';
+    return {
+      rollingStock: isAlishan
+        ? '阿里山森林鐵路（762mm 窄軌柴油機關車＋檜木/阿里山號車廂）'
+        : isRailBike
+          ? '電動輔助四輪鐵道自行車 RailBike（隧道光影／山海景觀路線）'
+          : isCart
+            ? `${lineCode === 'WULAI_CART' ? '烏來觀光台車（雙向軌電動客車）' : '太平山森林蹦蹦車（開放式山地觀光台車）'}`
+            : '台糖 762mm 窄軌觀光五分車（百年蔗埕／糖廠小火車）',
+      rollingStockEn: isAlishan ? 'Alishan 762mm Forest Railway' : isRailBike ? 'Taiwan Scenic RailBike' : 'Taiwan Heritage Narrow-Gauge Rail',
+      cars: isRailBike ? '雙人／四人座觀光腳踏車編組' : isAlishan ? '4–5 節山地景觀客車' : '2–4 節露天觀光車廂',
+      seatPolicy: isAlishan ? '對號入座為主（需提前於林鐵官網或車站購票）' : '現場／線上依梯次劃位搭乘',
+      icCardPolicy: '獨立觀光購票路線（部分台糖五分車／烏來台車支援現金及現場掃碼購票，不適用 TPASS）',
+      amenities: isAlishan
+        ? 'Z 字形之字坡攀升與獨立山螺旋登山體驗 · 阿里山線終點海拔 2,216m、祝山線 2,451m'
+        : isRailBike
+          ? '沿百年舊鐵道騎行（勝興–魚藤坪斷橋–六號隧道鯉魚潭 / 八斗子–深澳海岸）'
+          : '開放式景觀山林／田園車窗，行經糖廠老車站與森林橋樑',
+      serviceTypeLabel: isAlishan ? '阿里山林業鐵路' : isRailBike ? '鐵道自行車觀光線' : isCart ? '山地觀光小火車' : '台糖五分車觀光線',
+    };
+  }
+
+  if (system === 'cable_car') {
+    return {
+      rollingStock: `${lineCode === 'CABLE_MAOKONG' ? '貓空纜車 Poma 單線自動循環 Gondola 車廂' : '高空景觀循環／往復式空中纜車車廂'}`,
+      rollingStockEn: 'Taiwan Aerial Gondola / Cable Car',
+      cars: lineCode === 'CABLE_WULAI' ? '大型往復式空中纜車吊廂' : '6–8 人座高空景觀纜車車廂（部分配水晶透明車底）',
+      seatPolicy: '現場排隊／預約梯次連續登車（2–5 分鐘內高頻接駁）',
+      icCardPolicy: lineCode === 'CABLE_MAOKONG'
+        ? '支援悠遊卡／一卡通（台北市民優惠）／一日票（不適用 TPASS）'
+        : '園區套票／車站獨立購買纜車乘車券',
+      amenities: '全景透明觀景窗俯瞰茶園／潭面／山谷瀑布與太平洋海岸線，強風雷雨期間暫停營運',
+      serviceTypeLabel: '高空觀光空中纜車',
     };
   }
 
@@ -356,6 +410,18 @@ export function getTrainSpecs(system, serviceClass = '', lineCode = '', tripLine
       icCardPolicy: '一卡通／悠遊卡／icash 感應收費，支援當地都會 TPASS 月票',
       amenities: '無架空線超級電容供電、與地面公園景觀共生、無障礙平順乘降',
       serviceTypeLabel: '低地板地面輕軌',
+    };
+  }
+
+  if (lineCode === 'TPE_LB') {
+    return {
+      rollingStock: '新北捷運三鶯線無人駕駛中運量電聯車（日立義製 2 節連通）',
+      rollingStockEn: 'New Taipei Metro Sanying Line (2 Cars)',
+      cars: '2 節無人駕駛連通車廂',
+      seatPolicy: '全車自由席 · 高架全覽三峽鶯歌溪谷與陶藝老街景觀',
+      icCardPolicy: '支援悠遊卡／一卡通／icash 2.0／基北北桃 TPASS 1200 月票',
+      amenities: '全高架路線、全站月台門、LB01 頂埔站內轉乘板南線及 LB08 轉台鐵鶯歌',
+      serviceTypeLabel: '新北中運量無人駕駛捷運',
     };
   }
 
@@ -428,9 +494,35 @@ export function estimateRailFare(system, serviceClass = '', originZh = '', destZ
 
   if (system === 'ty_mrt') {
     return {
-      summaryZh: '區間票價 NT$20–150（台北A1–桃園機場 NT$150 / 支持基北北桃 1200 TPASS）',
+      summaryZh: '區間票價 NT$20–150（A1–A13/A22 依里程計價，直達與普通同價，支持 TPASS 1200）',
       standardNt: 150,
     };
+  }
+
+  if (system === 'scenic_rail') {
+    if (lineCode === 'AFR_MAIN') {
+      return { summaryZh: '嘉義↔阿里山全程全票約 NT$600（對號觀光列車分區間售票）', standardNt: 600 };
+    }
+    if (lineCode === 'AFR_ZHUSHAN') {
+      return { summaryZh: '阿里山↔祝山單程 NT$150（觀日專列・依當日日出時刻發車）', standardNt: 150 };
+    }
+    if (lineCode === 'OLD_MT_RAIL' || lineCode === 'SHENAO_RB') {
+      return { summaryZh: '鐵道自行車單程/套票 NT$150–300（依 A/B/C 路線與梯次預約）', standardNt: 220 };
+    }
+    if (lineCode === 'WULAI_CART' || lineCode === 'TPS_BONG') {
+      return { summaryZh: lineCode === 'WULAI_CART' ? '烏來台車單程全票 NT$50（半票 NT$30）' : '太平山蹦蹦車全票約 NT$180（往返茂興懷舊步道）', standardNt: lineCode === 'WULAI_CART' ? 50 : 180 };
+    }
+    return { summaryZh: '台糖觀光五分車／園區小火車全票約 NT$80–150（現場購票搭乘）', standardNt: 100 };
+  }
+
+  if (system === 'cable_car') {
+    if (lineCode === 'CABLE_MAOKONG') {
+      return { summaryZh: '貓空纜車單程 NT$70–120（悠遊卡刷卡／台北市民優待機製，水上水晶車廂另計）', standardNt: 120 };
+    }
+    if (lineCode === 'CABLE_SML') {
+      return { summaryZh: '日月潭纜車來回全票約 NT$380（連接日月潭與九族文化村）', standardNt: 380 };
+    }
+    return { summaryZh: '空中纜車單程／套票乘車（依觀光園區及搭乘路段計價）', standardNt: 250 };
   }
 
   if (system === 'lrt') {
@@ -905,6 +997,40 @@ export function lookupTrainDetail(
       sortSeg = rawTrackSegs[0];
       maxDegSq = 0.0035 ** 2;
     }
+  } else if (lineCode === 'AFR_MAIN' && rawTrackSegs.length >= 2) {
+    const startRef = lineOsmStations[0] ? [lineOsmStations[0].lat, lineOsmStations[0].lng] : [23.48043, 120.44213];
+    const sqD = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+    let bestI = 0;
+    let bestRev = false;
+    let bestD = Infinity;
+    rawTrackSegs.forEach((s, idx) => {
+      if (!Array.isArray(s) || s.length < 2) return;
+      const d0 = sqD(startRef, s[0]);
+      const d1 = sqD(startRef, s[s.length - 1]);
+      if (d0 < bestD) { bestD = d0; bestI = idx; bestRev = false; }
+      if (d1 < bestD) { bestD = d1; bestI = idx; bestRev = true; }
+    });
+    const stitched = bestRev ? [...rawTrackSegs[bestI]].reverse() : [...rawTrackSegs[bestI]];
+    const used = new Set([bestI]);
+    while (used.size < rawTrackSegs.length) {
+      const tail = stitched[stitched.length - 1];
+      let nI = -1;
+      let nRev = false;
+      let nD = Infinity;
+      rawTrackSegs.forEach((s, idx) => {
+        if (used.has(idx) || !Array.isArray(s) || s.length < 2) return;
+        const d0 = sqD(tail, s[0]);
+        const d1 = sqD(tail, s[s.length - 1]);
+        if (d0 < nD) { nD = d0; nI = idx; nRev = false; }
+        if (d1 < nD) { nD = d1; nI = idx; nRev = true; }
+      });
+      if (nI === -1 || nD > 0.0028 ** 2) break;
+      used.add(nI);
+      const part = nRev ? [...rawTrackSegs[nI]].reverse() : rawTrackSegs[nI];
+      stitched.push(...part);
+    }
+    sortSeg = stitched;
+    maxDegSq = Infinity;
   }
 
   if (lineOsmStations.length >= stnCodes.length && Array.isArray(sortSeg) && sortSeg.length >= 2 && stationPool.length >= 2) {
@@ -931,12 +1057,13 @@ export function lookupTrainDetail(
       .filter(Boolean);
   }
 
-  // Filter Airport Express stops: A1–A3–A8–A12–A13 core (plus A18/A21 if targeted)
-  const isTyExpress = lineCode === 'TY_AIR' || (system === 'ty_mrt' && trainRef.serviceClass === '直達車');
+  // Filter Airport Express stops: A1–A3–A8–A12–A13 core (5 stops) vs A18/A21 peak extension (7 stops)
+  const svcStr = String(trainRef.serviceClass || '');
+  const isTyExpress = lineCode === 'TY_AIR' || (system === 'ty_mrt' && svcStr.includes('直達車'));
+  const tyRouteContext = `${focusNorm} ${destNorm} ${normalizeTwStationName(trainRef.originZh || '')} ${String(trainRef.originZh || '')} ${String(trainRef.destZh || '')} ${String(trainRef.focusStationZh || '')}`;
   const includeTyPeakExt =
-    focusNorm.includes('桃園') || focusNorm.includes('環北') || focusNorm.includes('老街溪') ||
-    destNorm.includes('環北') || destNorm.includes('老街溪') || destNorm.includes('桃園') ||
-    /A18|A21|A22/i.test(String(trainRef.destZh || '') + String(trainRef.focusStationZh || ''));
+    svcStr.includes('延駛') ||
+    /高鐵桃園|桃園高鐵|環北|A18|A21/i.test(tyRouteContext);
   const expressCoreCodes = new Set(['A1', 'A3', 'A8', 'A12', 'A13']);
   const expressPeakCodes = new Set(['A1', 'A3', 'A8', 'A12', 'A13', 'A18', 'A21']);
   const expressCoreNorms = new Set(['A1台北', '台北', 'A3新北產業園區', '新北產業園區', 'A8長庚醫院', '長庚醫院', 'A12機場第一航廈', '機場第一航廈', 'A13機場第二航廈', '機場第二航廈']);
@@ -945,11 +1072,17 @@ export function lookupTrainDetail(
   if (system === 'ty_mrt' && isTyExpress) {
     const allowedCodes = includeTyPeakExt ? expressPeakCodes : expressCoreCodes;
     const allowedSet = includeTyPeakExt ? expressPeakNorms : expressCoreNorms;
-    const expFiltered = lineStations.filter((s) =>
-      allowedCodes.has(extractTyCode(s)) ||
-      allowedSet.has(normalizeTwStationName(s.name_zh)) ||
-      allowedSet.has(s.name_zh?.replace(/\s+/g, ''))
-    );
+    const aNum = (s) => {
+      const m = String(s.ref || s.code || '').match(/A(\d+)/i);
+      return m ? parseInt(m[1], 10) : 99;
+    };
+    const expFiltered = (lineOsmStations.length >= 5 ? lineOsmStations : lineStations)
+      .filter((s) =>
+        allowedCodes.has(extractTyCode(s)) ||
+        allowedSet.has(normalizeTwStationName(s.name_zh)) ||
+        allowedSet.has(s.name_zh?.replace(/\s+/g, ''))
+      )
+      .sort((a, b) => aNum(a) - aNum(b));
     if (expFiltered.length >= 2) filteredStations = expFiltered;
   }
 
@@ -1156,10 +1289,16 @@ export function lookupTrainDetail(
   const fare = estimateRailFare(system, trainRef.serviceClass, origTitle, destTitle, stops.length, lineCode);
   const callingPatternZh =
     system === 'ty_mrt' && isTyExpress
-      ? '直達車跳停（僅停重點大站，不停 A2/A4–A7/A9–A11/A14a–A17/A19–A20/A22）'
+      ? includeTyPeakExt
+        ? '延駛直達車（停靠 A1–A3–A8–A12–A13–A18–A21，共 7 站）'
+        : '常態直達車（停靠 A1–A3–A8–A12–A13，共 5 站）'
       : lineCode === 'TY_COM'
         ? `普通車全線停靠 ${stops.length} 站（A1 台北－A22 老街溪）`
-        : `全線停靠 ${stops.length} 站`;
+        : system === 'scenic_rail'
+          ? `觀光鐵道全程停靠 ${stops.length} 站`
+          : system === 'cable_car'
+            ? `空中纜車沿途停靠 ${stops.length} 站`
+            : `全線停靠 ${stops.length} 站`;
 
   return {
     id: trainRef.id || `est-${lineCode}-${rawNo}`,
@@ -1171,7 +1310,7 @@ export function lookupTrainDetail(
     textColor,
     trainNo: trainRef.trainNo || `${rawNo || '區間'}次`,
     rawTrainNo: rawNo,
-    serviceClass: trainRef.serviceClass || (lineCode === 'TY_AIR' ? '直達車' : lineCode === 'TY_COM' ? '普通車' : '一般列車'),
+    serviceClass: trainRef.serviceClass || (lineCode === 'TY_AIR' ? (includeTyPeakExt ? '延駛直達車' : '直達車') : lineCode === 'TY_COM' ? '普通車' : '一般列車'),
     tripLineTag: trainRef.tripLineTag || '',
     dirKey: dKeyFallback,
     directionZh: `${dLabel} · 往 ${destTitle}`,
@@ -1196,7 +1335,19 @@ export function lookupTrainDetail(
     nextArrTime: nStop?.arrTime || '',
     etaMin,
     progressPct,
-    speedKmh: livePhase === 'dwelling' ? 0 : trainRef.speedKmh || (lineCode === 'TY_AIR' ? 72 : lineCode === 'TY_COM' ? 47 : 46),
+    speedKmh:
+      livePhase === 'dwelling'
+        ? 0
+        : trainRef.speedKmh ||
+          (lineCode === 'TY_AIR'
+            ? 72
+            : lineCode === 'TY_COM'
+              ? 47
+              : system === 'scenic_rail'
+                ? 24
+                : system === 'cable_car'
+                  ? 16
+                  : 46),
     specs,
     fare,
     stops,
@@ -1216,6 +1367,8 @@ function resolveStationSystem(stn) {
   if (code.startsWith('TXG_')) return 'txg_mrt';
   if (code.startsWith('KHH_')) return 'khh_mrt';
   if (code.startsWith('LRT_')) return 'lrt';
+  if (code.startsWith('SC_')) return 'scenic_rail';
+  if (code.startsWith('CB_')) return 'cable_car';
   return 'tpe_mrt';
 }
 
@@ -1462,27 +1615,109 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
     };
   }
 
+  if (sys === 'scenic_rail') {
+    const lineSet = new Set(stn.lines || []);
+    const isAfr = [...lineSet].some((c) => c.startsWith('AFR_'));
+    const isWulai = lineSet.has('WULAI_CART');
+    const isSugar = [...lineSet].some((c) => c.startsWith('TSR_'));
+    const isRailBike = lineSet.has('OLD_MT_RAIL') || lineSet.has('SHENAO_RB');
+    const isTaipingshan = lineSet.has('TPS_BONG');
+    const isTiansongpi = lineSet.has('TIANSONGPI');
+    const displayCode = cleanRef || cleanCodeToken || '觀光鐵道';
+    const structureZh = isAfr
+      ? '阿里山林業鐵路 762mm 窄軌登山車站（含森林月台／高山折返段）'
+      : isWulai
+        ? '烏來觀光台車（545mm 輕便山地軌道）風景區乘車站'
+        : isSugar
+          ? '台糖五分車（762mm 窄軌文化觀光小火車）乘車站'
+          : isRailBike
+            ? '廢線活化鐵道自行車（Rail Bike）觀光報到發車站'
+            : isTaipingshan
+              ? '太平山森林山地運材蹦蹦車觀光車站'
+              : isTiansongpi
+                ? '羅東林鐵天送埤複刻懷舊園區小火車站'
+                : '台灣文化觀光輕便鐵道車站';
+    const platformLayoutZh = isAfr
+      ? '單線／會車交會森林月台（各支線或本線請依當日對號車票與現場站務引導候車）'
+      : isRailBike
+        ? '預約時段發車軌道月台（請提前 20 分鐘現場報到領取電動踏板車）'
+        : '單線簡易觀光木造／遮棚月台，依現場公告梯次排隊登車';
+    return {
+      displayCode,
+      operatorZh: opMeta.zh,
+      operatorEn: opMeta.en,
+      kmLabel: '',
+      structureZh,
+      platformLayoutZh,
+      ticketPolicyZh: '觀光體驗專線（依林鐵／糖鐵／台車／Rail Bike 公告現場購票或預約，不適用一般捷運 TPASS）',
+      facilitiesZh: '售票與觀光報到亭、導覽解說牌、遮陽休憩座椅與無障礙協助',
+      firstLastSummary: fullSched?.operatingHoursZh || '日間觀光營運時段（約 08:30 – 17:30，依季節與路線公告調整）',
+      dailyTrainCount: fullSched?.totalToday || null,
+    };
+  }
+
+  if (sys === 'cable_car') {
+    const lineSet = new Set(stn.lines || []);
+    const isMaokong = lineSet.has('CABLE_MAOKONG');
+    const displayCode = cleanRef || cleanCodeToken || '空中纜車';
+    return {
+      displayCode,
+      operatorZh: opMeta.zh,
+      operatorEn: opMeta.en,
+      kmLabel: '',
+      structureZh: isMaokong
+        ? '自動循環式高空觀光纜車站（支援一般車廂與水晶透視車廂）'
+        : '景區高空觀光空中纜車站（單循環或往復式鋼索吊廂系統）',
+      platformLayoutZh: isMaokong
+        ? '上車月台分流「一般車廂」與「貓纜之眼水晶車廂」雙排隊動線，工作人員引導依序登廂'
+        : '纜車升降進出月台（由現場站務人員引導登廂與安全關門；遇強風雷雨依規暫停）',
+      ticketPolicyZh: isMaokong
+        ? '支援悠遊卡、一卡通、單程票及貓纜暢遊一日票／套票'
+        : '依園區／風景區售票規定購票乘車（含單程、來回或園區聯票）',
+      facilitiesZh: '纜車售票機、無障礙電梯與登車通道、高空氣象警示看板與休憩大廳',
+      firstLastSummary: fullSched?.operatingHoursZh || (isMaokong ? '週二至日日間至夜間營運（週一保養休園，含國定假日除外）' : '景區日間營運時段（約 09:00 – 17:00，視天候與季節調整）'),
+      dailyTrainCount: fullSched?.totalToday || null,
+    };
+  }
+
   const isTyMrt = sys === 'ty_mrt';
   const tyHasExp = isTyMrt && (stn.lines || []).includes('TY_AIR');
   const displayCode = cleanRef || cleanCodeToken || (sys === 'lrt' ? 'LRT 車站' : 'MRT 車站');
   const stnKeyNorm = normalizeTwStationName(stn.name_zh);
+  const codeUp = (cleanRef || cleanCodeToken || '').toUpperCase();
+  const isA13 = codeUp === 'A13' || stnKeyNorm === '機場第二航廈';
+  const isA18 = codeUp === 'A18' || stnKeyNorm === '高鐵桃園' || stnKeyNorm === '高鐵桃園站';
+  const isA21 = codeUp === 'A21' || stnKeyNorm === '環北';
+  const isA22 = codeUp === 'A22' || stnKeyNorm === '老街溪';
   const structureZh = isTyMrt
-    ? tyHasExp
-      ? `直達車(紫)＋普通車(藍) 共同停靠站${stn.expressPeakOnly ? '（直達車於尖峰時段延伸停靠）' : ''}`
-      : '桃捷普通車(藍線) 專用停靠站（紫線機捷直達車過站不停）'
+    ? isA13
+      ? '常態直達車(紫線 A1↔A13) 南端終點站｜普通車與尖峰延駛直達車續往高鐵桃園/環北/老街溪'
+      : isA21
+        ? '尖峰延駛直達車(紫線 A1↔A21) 南端終點站＋普通車(藍線 A1↔A22) 停靠站'
+        : isA22
+          ? '桃捷普通車(藍線 A1↔A22) 全線唯一南端終點站（紫線直達車止於 A13／A21，不達本站）'
+          : tyHasExp
+            ? `直達車(紫)＋普通車(藍) 共同停靠站${stn.expressPeakOnly ? '（直達車於尖峰時段延伸停靠）' : ''}`
+            : '桃捷普通車(藍線) 專用停靠站（紫線機捷直達車過站不停）'
     : sys === 'lrt'
       ? '地面無障礙低地板月台車站'
       : '地下／高架捷運車站（配備全罩/半罩式月台門）';
   const platformLayoutZh = isTyMrt
-    ? stnKeyNorm === '台北' || stnKeyNorm === 'A1台北'
-      ? '第1–2月台：紫色機捷直達車（機場第1月台 / 環北第2月台，附預辦登機）｜ 第3–4月台：藍色桃捷普通車（每站停）'
-      : stnKeyNorm === '長庚醫院'
-        ? '1/4月台：藍色普通車（1月台往老街溪 / 4月台往台北）｜ 2/3月台：紫色直達車（2月台往機場 / 3月台往台北，同向跨月台轉乘）'
-        : stnKeyNorm === '新北產業園區' || stnKeyNorm === '坑口' || stnKeyNorm === '領航' || stnKeyNorm === '高鐵桃園'
-          ? `第2月台(南下) 往機場/老街溪、第3月台(北上) 往台北（${tyHasExp ? '直達車／普通車共同停靠 · 袋型待避月台' : '僅普通車停靠 · 中央為直達車通過軌'}）`
-          : tyHasExp
-            ? '第1月台(南下) 往機場/環北、第2月台(北上) 往台北（直達車／普通車共同停靠）'
-            : '第1月台(南下) 往機場/老街溪、第2月台(北上) 往台北（僅普通車停靠 · 直達車過站不停）'
+    ? stnKeyNorm === '台北' || stnKeyNorm === 'A1台北' || codeUp === 'A1'
+      ? '第1–2月台：紫色機捷直達車（第1月台常態往A13／第2月台往A13或尖峰延駛A21，附預辦登機）｜ 第3–4月台：藍色桃捷普通車（每站停至A22老街溪）'
+      : stnKeyNorm === '長庚醫院' || codeUp === 'A8'
+        ? '1/4月台：藍色普通車（1月台往老街溪 / 4月台往台北）｜ 2/3月台：紫色直達車（2月台往機場/延駛環北 / 3月台往台北，同向跨月台轉乘）'
+        : isA13
+          ? '島式雙向月台：常態直達車(A1↔A13) 於此終端折返；尖峰延駛直達車(至A21)與普通車(至A22)續行往南'
+          : isA21
+            ? '島式雙向月台：尖峰延駛直達車(A1↔A21) 於此終點折返；普通車(A1↔A22) 第1月台續往 A22 老街溪、第2月台北上往台北'
+            : isA22
+              ? '島式終端月台：普通車(A1↔A22) 唯一南端起訖終點（無直達車班次，需轉乘直達車請於 A21/A18/A13 換乘）'
+              : isA18 || stnKeyNorm === '新北產業園區' || stnKeyNorm === '坑口' || stnKeyNorm === '領航' || stnKeyNorm === '高鐵桃園'
+                ? `第2月台(南下) 往機場/A22老街溪、第3月台(北上) 往A1台北（${tyHasExp ? '直達車／普通車共同停靠 · 袋型待避月台' : '僅普通車停靠 · 中央為直達車通過軌'}）`
+                : tyHasExp
+                  ? '第1月台(南下) 往A13機場/A21環北/A22老街溪、第2月台(北上) 往A1台北（直達車／普通車共同停靠）'
+                  : '第1月台(南下) 往A22老街溪、第2月台(北上) 往A1台北（僅普通車停靠 · 直達車過站不停）'
     : '雙向獨立或平行跨線月台（見時刻表各方向月台編號）';
 
   return {

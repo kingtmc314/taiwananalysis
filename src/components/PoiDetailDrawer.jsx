@@ -52,6 +52,8 @@ const LAYER_META = {
   tra: { zh: '台鐵車站', en: 'TRA Station', color: '#1e3a8a' },
   mrt: { zh: '都會捷運車站', en: 'Metro Station', color: '#0070bd' },
   lrt: { zh: '輕軌車站', en: 'Light Rail Station', color: '#65a30d' },
+  scenic_rail: { zh: '觀光鐵道車站', en: 'Scenic & Heritage Rail', color: '#b91c1c' },
+  cable_car: { zh: '高空纜車站', en: 'Aerial Cable Car Station', color: '#7c3aed' },
   live_vehicles: { zh: '即時動態列車與渡輪', en: 'Live Moving Vehicle', color: '#0f172a' },
   traffic_cctv: { zh: '國道/風景即時影像 (CCTV)', en: 'Live Traffic / Scenic Cam', color: '#334155' },
   petrol_stations: { zh: '全台加油站', en: 'Petrol Station', color: '#f97316' },

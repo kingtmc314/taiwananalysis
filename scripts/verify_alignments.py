@@ -16,9 +16,13 @@ VALID_COUNTIES = {
 }
 EXPECTED_RAIL_LINES = [
     "THSR", "TRA_WEST", "TRA_COAST", "TRA_EAST", "TRA_SOUTH",
-    "TRA_PINGXI", "TRA_NEIWAN", "TRA_JIJI", "TRA_SHALUN",
-    "TPE_BL", "TPE_R", "TPE_G", "TPE_O", "TPE_O2", "TPE_BR", "TPE_Y",
+    "TRA_PINGXI", "TRA_NEIWAN", "TRA_JIJI", "TRA_SHALUN", "TRA_CHENGZHUI",
+    "TPE_BL", "TPE_R", "TPE_G", "TPE_O", "TPE_O2", "TPE_BR", "TPE_Y", "TPE_LB",
     "TY_AIR", "TY_COM", "TXG_G", "KHH_R", "KHH_O", "KHH_LRT", "TPE_DLRT", "TPE_KLRT",
+    "AFR_MAIN", "AFR_ZHUSHAN", "TPS_BONG", "WULAI_CART",
+    "TSR_SUANTOU", "TSR_XINYING", "TSR_XIHU", "TSR_WUSHULIN", "TSR_QIAOTOU", "TSR_HUWEI",
+    "OLD_MT_RAIL", "SHENAO_RB", "TIANSONGPI",
+    "CABLE_MAOKONG", "CABLE_SML", "CABLE_FORMOSAN", "CABLE_WULAI", "CABLE_OCEAN",
 ]
 
 
@@ -97,6 +101,7 @@ def main():
     rail_jumps = 0
     max_rail_jump = 0.0
     rail_uturns = 0
+    afr_uturns = 0
     for lc, lobj in lines_map.items():
         total_len_km = 0.0
         for ln in lobj.get("lines", []):
@@ -118,16 +123,23 @@ def main():
                 if la > 1e-9 and lb > 1e-9:
                     cos_t = max(-1.0, min(1.0, (ax * bx + ay * by) / (la * lb)))
                     if math.degrees(math.acos(cos_t)) > 150.0:
-                        rail_uturns += 1
+                        if lc == "AFR_MAIN":
+                            afr_uturns += 1
+                        else:
+                            rail_uturns += 1
         if lc == "THSR" and not (310.0 <= total_len_km <= 395.0):
             errors.append(f"THSR length {total_len_km:.1f}km outside single-centerline bounds [310, 395]")
         if lc == "TPE_O" and not (18.0 <= total_len_km <= 35.0):
             errors.append(f"TPE_O length {total_len_km:.1f}km outside single-centerline bounds [18, 35]")
 
         segs = lobj.get("lines", [])
-        expected_max_chains = 2 if lc in (
-            "TRA_WEST", "TRA_EAST", "TRA_PINGXI", "TRA_NEIWAN", "TPE_R", "TPE_G", "TPE_DLRT", "TY_AIR"
-        ) else 1
+        expected_max_chains = (
+            8 if lc == "AFR_MAIN"
+            else 2 if lc in (
+                "TRA_WEST", "TRA_EAST", "TRA_PINGXI", "TRA_NEIWAN", "TPE_R", "TPE_G", "TPE_DLRT", "TY_AIR"
+            )
+            else 1
+        )
         if len(segs) > expected_max_chains:
             errors.append(f"Rail {lc} fragmented into {len(segs)} chains (expected <= {expected_max_chains})")
         elif len(segs) == 2 and lc != "TRA_PINGXI":
@@ -154,13 +166,27 @@ def main():
     if rail_jumps:
         errors.append(f"Found {rail_jumps} rail vertex jumps > 600m (max={max_rail_jump:.1f}m)")
     if rail_uturns:
-        errors.append(f"Found {rail_uturns} sharp rail U-turns (>150 deg)")
+        errors.append(f"Found {rail_uturns} sharp rail U-turns (>150 deg) outside AFR_MAIN")
+    if afr_uturns > 2:
+        errors.append(f"Found {afr_uturns} switchback turns (>150 deg) on AFR_MAIN (expected <= 2)")
 
     stns = rt.get("stations", [])
     tra_cnt = sum(1 for s in stns if s.get("system") == "tra")
     thsr_cnt = sum(1 for s in stns if s.get("system") == "thsr")
-    if len(stns) < 510 or tra_cnt < 243 or thsr_cnt != 12:
+    tpe_lb_cnt = sum(1 for s in stns if "TPE_LB" in (s.get("lines") or []))
+    afr_main_cnt = sum(1 for s in stns if "AFR_MAIN" in (s.get("lines") or []))
+    mk_cnt = sum(1 for s in stns if "CABLE_MAOKONG" in (s.get("lines") or []))
+    stn_codes = {s.get("code") for s in stns}
+    if len(stns) < 570 or tra_cnt < 244 or thsr_cnt != 12:
         errors.append(f"Rail station counts out of range: total={len(stns)}, tra={tra_cnt}, thsr={thsr_cnt}")
+    if "TRA_6200" not in stn_codes:
+        errors.append("Missing TRA_6200 (林榮新光) in tw-rail-tracks.json")
+    if tpe_lb_cnt != 12:
+        errors.append(f"Expected TPE_LB == 12 stations, got {tpe_lb_cnt}")
+    if afr_main_cnt < 16:
+        errors.append(f"Expected AFR_MAIN >= 16 stations, got {afr_main_cnt}")
+    if mk_cnt != 4:
+        errors.append(f"Expected CABLE_MAOKONG == 4 stations, got {mk_cnt}")
 
     bad_county = [s["code"] for s in stns if s.get("countyId") not in VALID_COUNTIES]
     if bad_county:
@@ -184,7 +210,7 @@ def main():
             far_stns.append((s["code"], s["name_zh"], round(min_d, 1)))
     if far_stns:
         errors.append(f"{len(far_stns)} stations > 250m from track: {far_stns[:10]}")
-    print(f"[Rail] {len(lines_map)}/{len(EXPECTED_RAIL_LINES)} lines verified, total={len(stns)} (TRA={tra_cnt}, THSR={thsr_cnt}), uturns={rail_uturns}, max vertex step={max_rail_jump:.1f}m, max station-track offset={max_stn_off:.1f}m")
+    print(f"[Rail] {len(lines_map)}/{len(EXPECTED_RAIL_LINES)} lines verified, total={len(stns)} (TRA={tra_cnt}, THSR={thsr_cnt}, TPE_LB={tpe_lb_cnt}, AFR={afr_main_cnt}, MK={mk_cnt}), afr_switchbacks={afr_uturns}, other_uturns={rail_uturns}, max vertex step={max_rail_jump:.1f}m, max station-track offset={max_stn_off:.1f}m")
 
     # 3. Verify all Nature / Trail / Ferry / OSM POI / Events packs
     pa = json.load(open(os.path.join(DATA_DIR, "tw-protected-areas.geojson"), "r", encoding="utf-8"))

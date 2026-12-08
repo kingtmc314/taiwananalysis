@@ -124,6 +124,10 @@ const SVG_GLYPHS = {
     '<path d="M10 2.5L12 4l2-1.5M12 4v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="5" y="6" width="14" height="12.5" rx="2.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 8.5h9v4.2h-9V8.5Z" fill="currentColor" opacity="0.82"/><circle cx="8.5" cy="15.5" r="1.05" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.05" fill="currentColor"/><path d="M6.5 21h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   ferry_ship:
     '<path d="M4.5 14.5L6.5 8.5h11l2 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 8.5V5h6v3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 18c2 1.4 4 1.4 6 0s4-1.4 6 0 3 1.2 5 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  cable_car:
+    '<path d="M3 5.5L21 3.5M12 4.5v3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="6" y="8" width="12" height="10.5" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10.5h8v3.8H8z" fill="currentColor" opacity="0.85"/><line x1="12" y1="10.5" x2="12" y2="14.3" stroke="#ffffff" stroke-width="1.2"/>',
+  heritage_train:
+    '<path d="M7.5 3.5h5v2.5h-5zM9 6v2M14 4.5h2v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="5" y="8" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 10.5h9v3h-9z" fill="currentColor" opacity="0.82"/><circle cx="8" cy="19" r="1.5" fill="currentColor"/><circle cx="16" cy="19" r="1.5" fill="currentColor"/>',
   hotel:
     '<path d="M3 18v-8a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v8M3 14h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="10" r="1.4" fill="currentColor"/><path d="M11 14v-3.5A1.5 1.5 0 0 1 12.5 9H18a2 2 0 0 1 2 2v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
   cafe:
@@ -181,6 +185,8 @@ export function buildLiveVehicleIconHtml(
   if (v.system === 'thsr') glyphType = 'thsr_bullet';
   else if (v.system === 'tra') glyphType = v.isExpress ? 'tra_express' : 'tra_local';
   else if (v.kind === 'LRT' || v.system === 'lrt') glyphType = 'lrt_tram';
+  else if (v.kind === 'SCENIC' || v.system === 'scenic_rail') glyphType = 'heritage_train';
+  else if (v.kind === 'CABLE' || v.system === 'cable_car') glyphType = 'cable_car';
   else if (v.kind === 'FERRY') glyphType = 'ferry_ship';
 
   const bearing = Math.round(v.bearing || 0);

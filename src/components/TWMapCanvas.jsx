@@ -92,6 +92,9 @@ function computeStationDotPx(system, isXfer, zoom, isSel) {
   if (system === 'tra') {
     return isSel ? 18 : zoom >= 13 ? 14.5 : zoom >= 11 ? 12.5 : 10.5;
   }
+  if (system === 'scenic_rail' || system === 'cable_car') {
+    return isSel ? 18 : zoom >= 13 ? 15 : zoom >= 9 ? 13 : 10.5;
+  }
   return isSel ? 18 : zoom >= 13 ? 14.5 : zoom >= 11 ? 12.5 : 10;
 }
 
@@ -138,12 +141,14 @@ const QUICK_RAIL_PILLS = [
   { code: 'TRA_NEIWAN', shortZh: '內灣', shortEn: 'Neiwan', sys: 'tra' },
   { code: 'TRA_JIJI', shortZh: '集集', shortEn: 'Jiji', sys: 'tra' },
   { code: 'TRA_SHALUN', shortZh: '沙崙', shortEn: 'Shalun', sys: 'tra' },
+  { code: 'TRA_CHENGZHUI', shortZh: '成追線', shortEn: 'Chengzhui', sys: 'tra' },
   { code: 'TPE_BL', shortZh: '板南', shortEn: 'BL', sys: 'tpe_mrt' },
   { code: 'TPE_R', shortZh: '紅線', shortEn: 'R', sys: 'tpe_mrt' },
   { code: 'TPE_G', shortZh: '綠線', shortEn: 'G', sys: 'tpe_mrt' },
   { code: 'TPE_O', shortZh: '橘線', shortEn: 'O', sys: 'tpe_mrt' },
   { code: 'TPE_BR', shortZh: '文湖', shortEn: 'BR', sys: 'tpe_mrt' },
   { code: 'TPE_Y', shortZh: '環狀', shortEn: 'Y', sys: 'tpe_mrt' },
+  { code: 'TPE_LB', shortZh: '三鶯線', shortEn: 'LB', sys: 'tpe_mrt' },
   { code: 'TY_AIR', shortZh: '機捷直達 (紫)', shortEn: 'TY Exp', sys: 'ty_mrt' },
   { code: 'TY_COM', shortZh: '桃捷普通 (藍)', shortEn: 'TY Com', sys: 'ty_mrt' },
   { code: 'TXG_G', shortZh: '中捷', shortEn: 'TXG', sys: 'txg_mrt' },
@@ -152,6 +157,24 @@ const QUICK_RAIL_PILLS = [
   { code: 'KHH_LRT', shortZh: '高雄輕軌', shortEn: 'KLRT', sys: 'lrt' },
   { code: 'TPE_DLRT', shortZh: '淡海', shortEn: 'DLRT', sys: 'lrt' },
   { code: 'TPE_KLRT', shortZh: '安坑', shortEn: 'KLRT', sys: 'lrt' },
+  { code: 'AFR_MAIN', shortZh: '阿里山林鐵', shortEn: 'Alishan', sys: 'scenic_rail' },
+  { code: 'AFR_ZHUSHAN', shortZh: '祝山/沼平', shortEn: 'Zhushan', sys: 'scenic_rail' },
+  { code: 'TPS_BONG', shortZh: '太平山蹦蹦車', shortEn: 'Taipingshan', sys: 'scenic_rail' },
+  { code: 'WULAI_CART', shortZh: '烏來台車', shortEn: 'Wulai', sys: 'scenic_rail' },
+  { code: 'TSR_SUANTOU', shortZh: '蒜頭五分車', shortEn: 'Suantou', sys: 'scenic_rail' },
+  { code: 'TSR_XINYING', shortZh: '新營八翁線', shortEn: 'Xinying', sys: 'scenic_rail' },
+  { code: 'TSR_XIHU', shortZh: '溪湖五分車', shortEn: 'Xihu', sys: 'scenic_rail' },
+  { code: 'TSR_WUSHULIN', shortZh: '烏樹林五分車', shortEn: 'Wushulin', sys: 'scenic_rail' },
+  { code: 'TSR_QIAOTOU', shortZh: '橋頭五分車', shortEn: 'Qiaotou', sys: 'scenic_rail' },
+  { code: 'TSR_HUWEI', shortZh: '虎尾五分車', shortEn: 'Huwei', sys: 'scenic_rail' },
+  { code: 'OLD_MT_RAIL', shortZh: '舊山線自行車', shortEn: 'Old Mt.', sys: 'scenic_rail' },
+  { code: 'SHENAO_RB', shortZh: '深澳自行車', shortEn: "Shen'ao", sys: 'scenic_rail' },
+  { code: 'TIANSONGPI', shortZh: '天送埤火車', shortEn: 'Tiansongpi', sys: 'scenic_rail' },
+  { code: 'CABLE_MAOKONG', shortZh: '貓空纜車', shortEn: 'Maokong', sys: 'cable_car' },
+  { code: 'CABLE_SML', shortZh: '日月潭纜車', shortEn: 'SunMoonLake', sys: 'cable_car' },
+  { code: 'CABLE_FORMOSAN', shortZh: '九族纜車', shortEn: 'Formosan', sys: 'cable_car' },
+  { code: 'CABLE_WULAI', shortZh: '烏來雲仙纜車', shortEn: 'Yun Hsien', sys: 'cable_car' },
+  { code: 'CABLE_OCEAN', shortZh: '遠雄晴空纜車', shortEn: 'Ocean Park', sys: 'cable_car' },
 ];
 
 const OSM_POI_SPECS = [
@@ -1018,6 +1041,8 @@ export default function TWMapCanvas({
       wantSys.add('khh_mrt');
     }
     if (overlays.lrt) wantSys.add('lrt');
+    if (overlays.scenic_rail) wantSys.add('scenic_rail');
+    if (overlays.cable_car) wantSys.add('cable_car');
 
     const isRailHighlight = Boolean(highlightedLineCode && RAIL_LINE_BY_CODE[highlightedLineCode]);
     const visibleSys = Array.from(wantSys).filter((s) => selectedRailSystems.includes(s));
@@ -1031,6 +1056,8 @@ export default function TWMapCanvas({
     const drawPriority = (ln) => {
       if (isRailHighlight && ln.code === highlightedLineCode) return 99;
       if (ln.system === 'thsr') return 50; // Draw orange THSR above shared Taipei/Taichung TRA corridors
+      if (ln.system === 'cable_car') return 42;
+      if (ln.system === 'scenic_rail') return 35;
       if (ln.system === 'tra') return 10;
       if (ln.system === 'lrt') return 20;
       return 30;
@@ -1071,7 +1098,7 @@ export default function TWMapCanvas({
           interactive: false,
           smoothFactor: 0.2,
           color: '#ffffff',
-          weight: isHi ? 7.6 : ln.system === 'thsr' ? 5.6 : 4.4,
+          weight: isHi ? 7.6 : ln.system === 'thsr' ? 5.6 : ln.system === 'cable_car' ? 3.8 : 4.4,
           opacity: isDim ? 0.16 : 0.92,
           lineCap: 'round',
           lineJoin: 'round',
@@ -1079,7 +1106,7 @@ export default function TWMapCanvas({
       });
     });
 
-    // Pass 2: Draw ALL colored centerlines on top (TY_AIR seg 1 A13-A21 rendered dashed for peak extension)
+    // Pass 2: Draw ALL colored centerlines on top (TY_AIR seg 1 A13-A21 & cable cars rendered dashed)
     visibleEntries.forEach(({ code, ln, isHi, isDim }) => {
       const paths = offsetPathsByCode[code] || [];
       paths.forEach((pts, segIdx) => {
@@ -1089,9 +1116,16 @@ export default function TWMapCanvas({
           interactive: false,
           smoothFactor: 0.2,
           color: ln.color,
-          weight: isHi ? 5.0 : ln.system === 'thsr' ? 3.4 : 2.8,
+          weight: isHi ? 5.0 : ln.system === 'thsr' ? 3.4 : ln.system === 'cable_car' ? 2.6 : 2.8,
           opacity: isDim ? 0.14 : 0.96,
-          dashArray: ln.code === 'TY_AIR' && segIdx === 1 ? '6 4' : ln.system === 'thsr' ? '10 4' : undefined,
+          dashArray:
+            ln.code === 'TY_AIR' && segIdx === 1
+              ? '6 4'
+              : ln.system === 'thsr'
+                ? '10 4'
+                : ln.system === 'cable_car'
+                  ? '8 6'
+                  : undefined,
           lineCap: 'round',
           lineJoin: 'round',
         }).addTo(trackGrp);
@@ -1103,7 +1137,11 @@ export default function TWMapCanvas({
       const a = RAIL_STATIONS[x.from];
       const b = RAIL_STATIONS[x.virtualTo || x.to];
       if (!a || !b) return;
-      const anyVisible = a.lines.some((lc) => visibleLineCodes.has(lc)) || b.lines.some((lc) => visibleLineCodes.has(lc));
+      const anyVisible =
+        a.lines.some((lc) => visibleLineCodes.has(lc)) ||
+        b.lines.some((lc) => visibleLineCodes.has(lc)) ||
+        (a.system && visibleSys.includes(a.system)) ||
+        (b.system && visibleSys.includes(b.system));
       if (!anyVisible) return;
       L.polyline(
         [
@@ -1134,6 +1172,8 @@ export default function TWMapCanvas({
     overlays.tra,
     overlays.mrt,
     overlays.lrt,
+    overlays.scenic_rail,
+    overlays.cable_car,
     railTracks,
     selectedRailSystems,
     highlightedLineCode,
@@ -1157,6 +1197,8 @@ export default function TWMapCanvas({
       wantSys.add('khh_mrt');
     }
     if (overlays.lrt) wantSys.add('lrt');
+    if (overlays.scenic_rail) wantSys.add('scenic_rail');
+    if (overlays.cable_car) wantSys.add('cable_car');
 
     const isRailHighlight = Boolean(highlightedLineCode && RAIL_LINE_BY_CODE[highlightedLineCode]);
     const visibleSys = Array.from(wantSys).filter((s) => selectedRailSystems.includes(s));
@@ -1208,10 +1250,22 @@ export default function TWMapCanvas({
       const marker = L.marker(initCoord, {
         pane: 'railStationPane',
         icon,
-        zIndexOffset: isSel ? 600 : stn.system === 'thsr' ? 250 : isXfer ? 120 : 0,
+        zIndexOffset: isSel
+          ? 600
+          : stn.system === 'thsr'
+            ? 250
+            : isXfer
+              ? 120
+              : stn.system === 'scenic_rail' || stn.system === 'cable_car'
+                ? 90
+                : 0,
       }).addTo(stnGrp);
 
-      if ((curZoom >= 11 && onHiLine) || stn.system === 'thsr') {
+      if (
+        (curZoom >= 11 && onHiLine) ||
+        ((stn.system === 'scenic_rail' || stn.system === 'cable_car') && curZoom >= 10 && onHiLine) ||
+        stn.system === 'thsr'
+      ) {
         marker.bindTooltip(stn.name_zh, { direction: 'top', offset: [0, -10] });
       }
 
@@ -1295,6 +1349,8 @@ export default function TWMapCanvas({
     overlays.tra,
     overlays.mrt,
     overlays.lrt,
+    overlays.scenic_rail,
+    overlays.cable_car,
     railTracks,
     selectedRailSystems,
     highlightedLineCode,
@@ -1340,9 +1396,22 @@ export default function TWMapCanvas({
         dotEl.classList.toggle('is-dimmed', Boolean(dimmed) && !isSel);
       }
       if (typeof marker.setZIndexOffset === 'function') {
-        marker.setZIndexOffset(isSel ? 600 : system === 'thsr' ? 250 : isXfer ? 120 : 0);
+        marker.setZIndexOffset(
+          isSel
+            ? 600
+            : system === 'thsr'
+              ? 250
+              : isXfer
+                ? 120
+                : system === 'scenic_rail' || system === 'cable_car'
+                  ? 90
+                  : 0
+        );
       }
-      const wantTip = (zoomLevel >= 11 && !dimmed) || system === 'thsr';
+      const wantTip =
+        (zoomLevel >= 11 && !dimmed) ||
+        ((system === 'scenic_rail' || system === 'cable_car') && zoomLevel >= 10 && !dimmed) ||
+        system === 'thsr';
       const hasTip = Boolean(marker.getTooltip());
       if (wantTip && !hasTip) {
         marker.bindTooltip(nameZh, { direction: 'top', offset: [0, -10] });
@@ -1369,13 +1438,21 @@ export default function TWMapCanvas({
       return;
     }
 
-    const anyRailOn = overlays.thsr || overlays.tra || overlays.mrt || overlays.lrt;
+    const anyRailOn =
+      overlays.thsr ||
+      overlays.tra ||
+      overlays.mrt ||
+      overlays.lrt ||
+      overlays.scenic_rail ||
+      overlays.cable_car;
     const effOverlays = {
       ...overlays,
       thsr: anyRailOn ? overlays.thsr : true,
       tra: anyRailOn ? overlays.tra : true,
       mrt: anyRailOn ? overlays.mrt : true,
       lrt: anyRailOn ? overlays.lrt : true,
+      scenic_rail: anyRailOn ? overlays.scenic_rail : true,
+      cable_car: anyRailOn ? overlays.cable_car : true,
       ports: overlays.ports || !anyRailOn,
     };
 
@@ -1391,7 +1468,15 @@ export default function TWMapCanvas({
 
     const bounds = mapRef.current?.getBounds?.()?.pad(0.2);
     const inView = bounds ? allVehicles.filter((v) => bounds.contains([v.lat, v.lng])) : allVehicles;
-    const urbanSysSet = new Set(['tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt']);
+    const urbanSysSet = new Set([
+      'tpe_mrt',
+      'ty_mrt',
+      'txg_mrt',
+      'khh_mrt',
+      'lrt',
+      'scenic_rail',
+      'cable_car',
+    ]);
     const traBudget = zoomLevel < 10 ? 24 : zoomLevel < 12 ? 50 : 9999;
     const urbanCap = zoomLevel < 10 ? 1 : zoomLevel < 12 ? 2 : 9999;
 
@@ -2577,7 +2662,14 @@ export default function TWMapCanvas({
   }, [measurePts]);
 
   const activeMetricMeta = METRIC_BY_ID[activeMetric];
-  const anyRailVisible = overlays.thsr || overlays.tra || overlays.mrt || overlays.lrt || Boolean(highlightedLineCode);
+  const anyRailVisible =
+    overlays.thsr ||
+    overlays.tra ||
+    overlays.mrt ||
+    overlays.lrt ||
+    overlays.scenic_rail ||
+    overlays.cable_car ||
+    Boolean(highlightedLineCode);
 
   return (
     <div className="map-stage">
@@ -2692,6 +2784,8 @@ export default function TWMapCanvas({
                   { id: 'TXG_G', type: 'line', zh: '中捷', en: 'TXG', color: '#22c55e' },
                   { id: 'khh_mrt', type: 'group', zh: '高捷', en: 'KHH', color: '#e20a65' },
                   { id: 'lrt', type: 'group', zh: '輕軌', en: 'LRT', color: '#65a30d' },
+                  { id: 'scenic_rail', type: 'group', zh: '觀光鐵道', en: 'Scenic', color: '#b91c1c' },
+                  { id: 'cable_car', type: 'group', zh: '高空纜車', en: 'Cable Car', color: '#7c3aed' },
                 ].map((tab) => {
                   const active =
                     tab.type === 'line'
