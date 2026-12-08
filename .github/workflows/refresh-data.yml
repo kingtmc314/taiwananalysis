@@ -21,10 +21,11 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Refresh All Live Taiwan Feeds (CWA EQ, Warnings, NCDR, CPC Fuel, News, TPE Flights)
+      - name: Refresh All Live Taiwan Feeds (CWA EQ, Warnings, NCDR, CPC Fuel, News, TPE Flights, TDX Rail)
         run: |
           python3 scripts/fetch_tw_live.py || true
           python3 scripts/fetch_tw_flights.py || true
+          python3 scripts/fetch_tw_rail_schedule.py --if-stale || true
 
       - name: Commit & Push Updated Live Data Snapshots
         run: |

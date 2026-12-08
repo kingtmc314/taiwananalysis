@@ -33,6 +33,12 @@ import {
   fetchTwFlightsLive,
   mergeEarthquakes,
 } from './services/twLiveApi';
+import {
+  fetchTwMetroLiveBoard,
+  fetchTwRailScheduleSnapshot,
+  fetchTwTraLiveBoard,
+  resolveMetroOperator,
+} from './services/twRailLiveApi';
 
 const DEFAULT_OVERLAYS = {
   // 交通 Transit (16)
@@ -139,6 +145,9 @@ export default function App() {
   const [cityLive, setCityLive] = useState(null);
   const [flightsData, setFlightsData] = useState(null);
   const [loadingLive, setLoadingLive] = useState(true);
+  const [railSchedule, setRailSchedule] = useState(null);
+  const [traLiveBoard, setTraLiveBoard] = useState(null);
+  const [metroLiveBoards, setMetroLiveBoards] = useState({});
 
   // Drawers & 2-Stage Map Selection State
   const [selectedCountyId, setSelectedCountyId] = useState(null);
@@ -179,6 +188,10 @@ export default function App() {
     fetch('./data/tw-rail-tracks.json?v=2')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setRailTracks(d))
+      .catch(() => {});
+
+    fetchTwRailScheduleSnapshot()
+      .then((d) => d && setRailSchedule(d))
       .catch(() => {});
   }, []);
 
@@ -346,6 +359,46 @@ export default function App() {
     const timer = setInterval(refreshAllLive, 5 * 60 * 1000);
     return () => clearInterval(timer);
   }, [refreshAllLive]);
+
+  const traLiveActive = Boolean(overlays.live_vehicles || overlays.tra || selectedRailStation);
+  useEffect(() => {
+    if (!traLiveActive) return undefined;
+    let alive = true;
+    const pull = () => {
+      fetchTwTraLiveBoard()
+        .then((d) => {
+          if (alive && d) setTraLiveBoard(d);
+        })
+        .catch(() => {});
+    };
+    pull();
+    const timer = setInterval(pull, 120000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [traLiveActive]);
+
+  useEffect(() => {
+    if (!selectedRailStation) return undefined;
+    const stnObj =
+      typeof selectedRailStation === 'object'
+        ? selectedRailStation
+        : findStationByCode(selectedRailStation, railTracks);
+    const op = resolveMetroOperator(stnObj?.lines?.[0] || stnObj?.system);
+    if (!op) return undefined;
+    let alive = true;
+    fetchTwMetroLiveBoard(op)
+      .then((res) => {
+        if (alive && res?.operator) {
+          setMetroLiveBoards((prev) => ({ ...prev, [res.operator]: res }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [selectedRailStation, railTracks]);
 
   const earthquakes = useMemo(
     () => mergeEarthquakes(cityLive?.earthquakes, liveData?.usgsEarthquakes),
@@ -770,6 +823,9 @@ export default function App() {
             enrichedCounties={enrichedCounties}
             highwaySegments={highwaySegments}
             railTracks={railTracks}
+            railSchedule={railSchedule}
+            traLiveBoard={traLiveBoard}
+            metroLiveBoards={metroLiveBoards}
             protectedAreasGeo={protectedAreasGeo}
             trailsData={trailsData}
             ferryRoutesData={ferryRoutesData}
@@ -845,6 +901,9 @@ export default function App() {
               station={selectedRailStation}
               stationCode={typeof selectedRailStation === 'string' ? selectedRailStation : selectedRailStation?.code}
               railTracks={railTracks}
+              railSchedule={railSchedule}
+              traLiveBoard={traLiveBoard}
+              metroLiveBoards={metroLiveBoards}
               liveData={liveData}
               poiPacks={poiPacks}
               onSelectStation={(c) => handleSelectRailStation(c, true)}

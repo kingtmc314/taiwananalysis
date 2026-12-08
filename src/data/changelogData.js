@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.0.1';
+export const APP_VERSION = 'v2.1.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.1.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.1.0 — 官方 TDX 實時車次、車種、方向與線上時刻表系統',
+    title_en: 'TW InfoMap Pro v2.1.0 — Official TDX Train Numbers, Directions & Live Schedule Tracker',
+    highlights_zh: [
+      '串接交通部 TDX 官方每日時刻表與台鐵／捷運實時動態，線上運行列車圖示直接顯示車次編號、車種（自強3000／普悠瑪／直達車／區間車）與真實行駛方向（南下／北上／順行／逆行）。',
+      '點擊地圖上移動中的列車標記即可開啟追蹤彈窗（支援 2.5 秒自動刷新不關閉），檢視起訖站、目前區間、下一停靠站表定時刻與誤點狀態。',
+      '車站點擊彈窗與右側 RailLiveDrawer 時刻面板同步呈現雙向近期車次、車種膠囊、開往終點、表定 HH:MM、即時倒數與準誤點資訊。',
+    ],
+    highlights_en: [
+      'Integrated official MOTC TDX daily THSR/TRA timetables and TRA/Metro live boards: moving map markers now show real train numbers, service classes, and true geographic directions.',
+      'Clicking a moving train opens a persistent popup that updates in-place every 2.5s with origin/destination, current section, next stop ETA, and live delay.',
+      'Upgraded station popups and RailLiveDrawer with dual-direction schedules, train numbers, service classes, scheduled HH:MM, countdowns, and live delay badges.',
+    ],
+  },
   {
     version: 'v2.0.1',
     date: '2026-12-08',

@@ -128,6 +128,9 @@ export default function TWMapCanvas({
   enrichedCounties,
   highwaySegments,
   railTracks,
+  railSchedule,
+  traLiveBoard,
+  metroLiveBoards,
   protectedAreasGeo,
   trailsData,
   ferryRoutesData,
@@ -205,7 +208,10 @@ export default function TWMapCanvas({
     onSelectPoi,
     onExpandPoi,
   };
+  const railLiveRef = useRef({});
+  railLiveRef.current = { railSchedule, traLiveBoard, metroLiveBoards };
   const stationMarkersRef = useRef({});
+  const vehicleMarkersRef = useRef({});
 
   // Immediate synchronous ref helpers with stable [] deps prevent effect rebuilds from closing opened popups
   const triggerSelectRail = useCallback((stn) => {
@@ -807,7 +813,7 @@ export default function TWMapCanvas({
       marker.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
         triggerSelectRail(stn);
-        const liveGroups = estimateLiveRailDepartures(stn, new Date(), railTracks);
+        const liveGroups = estimateLiveRailDepartures(stn, new Date(), railTracks, railLiveRef.current);
         const pills = stnLines
           .map((lc) => {
             const line = RAIL_LINE_BY_CODE[lc];
@@ -815,22 +821,33 @@ export default function TWMapCanvas({
           })
           .join('');
         const cObj = stn.countyId ? COUNTY_BY_ID[stn.countyId] : null;
-        const etaRows = liveGroups
-          .slice(0, 2)
-          .map((g) => {
-            const d0 = g.directions[0];
-            const t0 = d0?.trains?.[0];
-            if (!t0) return '';
-            return `<div style="font-size:11px;color:#334155;margin-top:3px;">• ${escapeHtml(g.lineZh.split(' ')[0])} 往 ${escapeHtml(t0.destZh)}：<b>${escapeHtml(t0.labelZh)}</b></div>`;
-          })
-          .join('');
+        const rows = [];
+        liveGroups.slice(0, 2).forEach((g) => {
+          (g.directions || []).forEach((dirObj) => {
+            if (rows.length >= 4) return;
+            const t0 = dirObj?.trains?.[0];
+            if (!t0) return;
+            const delayTag = t0.delayMin > 0
+              ? ` <span style="color:#dc2626;font-weight:800;">晚${t0.delayMin}分</span>`
+              : '';
+            const dirTag = escapeHtml(dirObj.dirLabel || t0.dirLabel || '');
+            const svcShort = escapeHtml((t0.serviceClass || '').replace(/號$/, ''));
+            rows.push(
+              `<div style="font-size:11px;color:#334155;margin-top:3px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <span><span style="display:inline-block;padding:0 4px;border-radius:3px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:10px;margin-right:3px;">${dirTag}</span><b>${escapeHtml(t0.trainNo || '')}</b> <span style="color:#64748b;">${svcShort}</span> 往${escapeHtml(t0.destZh)}</span>
+                <span style="white-space:nowrap;font-weight:800;color:${t0.min !== null && t0.min <= 3 ? '#16a34a' : '#0f172a'};">${t0.depTime ? `${escapeHtml(t0.depTime)} · ` : ''}${escapeHtml(t0.labelZh)}${delayTag}</span>
+              </div>`
+            );
+          });
+        });
+        const etaRows = rows.join('');
 
         marker
           .bindPopup(
-            `<div style="min-width:215px;">
+            `<div style="min-width:255px;">
               <div style="margin-bottom:4px;">${pills}</div>
               <div style="font-size:14px;font-weight:800;">${escapeHtml(stn.name_zh)}</div>
-              <div style="font-size:11px;color:#64748b;">${escapeHtml(stn.name_en)}${cObj ? ` · ${escapeHtml(cObj.name_zh)}` : ''}${stn.ref ? ` · #${escapeHtml(stn.ref)}` : ''}</div>
+              <div style="font-size:11px;color:#64748b;margin-bottom:3px;">${escapeHtml(stn.name_en)}${cObj ? ` · ${escapeHtml(cObj.name_zh)}` : ''}${stn.ref ? ` · #${escapeHtml(stn.ref)}` : ''}</div>
               ${etaRows}
             </div>`
           )
@@ -902,8 +919,11 @@ export default function TWMapCanvas({
   useEffect(() => {
     const grp = layerRefs.current.liveVehicles;
     if (!grp) return;
-    grp.clearLayers();
-    if (!overlays.live_vehicles || !railTracks) return;
+    if (!overlays.live_vehicles || !railTracks) {
+      grp.clearLayers();
+      vehicleMarkersRef.current = {};
+      return;
+    }
 
     const anyRailOn = overlays.thsr || overlays.tra || overlays.mrt || overlays.lrt;
     const effOverlays = {
@@ -915,8 +935,10 @@ export default function TWMapCanvas({
       ports: overlays.ports || !anyRailOn,
     };
 
-    const vehicles = estimateLiveTaiwanVehicles({
+    const allVehicles = estimateLiveTaiwanVehicles({
       railTracks,
+      railSchedule,
+      traLiveBoard,
       ferryRoutesData,
       overlays: effOverlays,
       selectedRailSystems,
@@ -924,31 +946,127 @@ export default function TWMapCanvas({
     });
 
     const bounds = mapRef.current?.getBounds?.()?.pad(0.2);
+    const inView = bounds ? allVehicles.filter((v) => bounds.contains([v.lat, v.lng])) : allVehicles;
     const urbanSysSet = new Set(['tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt']);
-    const seenUrbanAtLowZoom = new Set();
-    vehicles.forEach((v) => {
-      if (bounds && !bounds.contains([v.lat, v.lng])) return;
-      if (zoomLevel < 11 && urbanSysSet.has(v.system)) {
-        if (seenUrbanAtLowZoom.has(v.lineCode)) return;
-        seenUrbanAtLowZoom.add(v.lineCode);
+    const traBudget = zoomLevel < 10 ? 24 : zoomLevel < 12 ? 50 : 9999;
+    const urbanCap = zoomLevel < 10 ? 1 : zoomLevel < 12 ? 2 : 9999;
+
+    const sortedCandidates = [
+      ...inView.filter((v) => v.system === 'thsr'),
+      ...inView.filter((v) => v.system === 'tra').sort((a, b) => Number(Boolean(b.isExpress)) - Number(Boolean(a.isExpress))),
+      ...inView.filter((v) => urbanSysSet.has(v.system)),
+      ...inView.filter((v) => v.kind === 'FERRY'),
+    ];
+
+    const urbanCounts = {};
+    let traUsed = 0;
+    const displayVehicles = [];
+
+    sortedCandidates.forEach((v) => {
+      if (v.system === 'tra') {
+        if (traUsed >= traBudget) return;
+        traUsed += 1;
+      } else if (urbanSysSet.has(v.system)) {
+        const cur = urbanCounts[v.lineCode] || 0;
+        if (cur >= urbanCap) return;
+        urbanCounts[v.lineCode] = cur + 1;
       }
-      const icon = L.divIcon({
-        className: '',
-        iconSize: [52, 20],
-        iconAnchor: [26, 10],
-        html: `<div class="tw-live-vehicle" style="background:${v.color};"><span style="display:inline-block;transform:rotate(${Math.round(v.bearing)}deg);line-height:1;">▲</span><span>${escapeHtml(v.label)}</span></div>`,
-      });
-      const m = L.marker([v.lat, v.lng], { icon, pane: 'vehiclePane' }).addTo(grp);
-      m.bindPopup(
-        `<div class="tw-popup-no-detail" style="min-width:170px;">
-          <div style="font-size:11px;font-weight:800;color:${v.color};">${escapeHtml(v.kind)} 即時運行推估</div>
-          <div style="font-size:13px;font-weight:800;margin-top:2px;">${escapeHtml(v.label)} (${escapeHtml(v.lineCode)})</div>
-          <div style="font-size:11px;color:#64748b;">航向 ${Math.round(v.bearing)}° · OSM 實測軌道貼合</div>
-        </div>`
-      );
-      m.on('click', (e) => L.DomEvent.stopPropagation(e));
+      displayVehicles.push(v);
     });
-  }, [overlays, railTracks, ferryRoutesData, selectedRailSystems, vehicleTick, viewportTick, zoomLevel]);
+
+    const seenIds = new Set();
+    displayVehicles.forEach((v) => {
+      seenIds.add(v.id);
+      let badgeTxt = '';
+      if (zoomLevel < 11) {
+        if (v.system === 'thsr' || v.system === 'tra') {
+          badgeTxt = `${v.shortNo} ${v.dirShort}`;
+        } else {
+          badgeTxt = `${v.label} ${v.dirShort}`;
+        }
+      } else if (v.system === 'thsr') {
+        badgeTxt = `${v.shortNo} 往${v.destZh}`;
+      } else if (v.system === 'tra') {
+        const clsShort = (v.serviceClass || '').replace('號', '').replace('車', '');
+        badgeTxt = `${v.shortNo} ${clsShort} 往${v.destZh}`;
+      } else {
+        const dstShort = (v.destZh || '').split('/')[0].trim();
+        badgeTxt = `${v.shortNo} 往${dstShort}`;
+      }
+
+      const delayBadge = v.delayMin > 0 ? `<span class="tw-veh-delay">+${v.delayMin}</span>` : '';
+      const iconHtml = `<div class="tw-live-vehicle" style="background:${v.color};"><span style="display:inline-block;transform:rotate(${Math.round(v.bearing)}deg);line-height:1;">▲</span><span>${escapeHtml(badgeTxt)}</span>${delayBadge}</div>`;
+
+      const statusText = v.hasLiveBoard
+        ? v.delayMin > 0
+          ? `實時晚 ${v.delayMin} 分`
+          : '實時準點'
+        : v.isOfficial
+          ? '官方時刻'
+          : '班距推估';
+      const statusBg = v.delayMin > 0 ? '#fee2e2' : v.hasLiveBoard ? '#dcfce7' : v.isOfficial ? '#e0f2fe' : '#f1f5f9';
+      const statusFg = v.delayMin > 0 ? '#b91c1c' : v.hasLiveBoard ? '#15803d' : v.isOfficial ? '#0369a1' : '#475569';
+      const sysHeader =
+        v.kind === 'THSR' ? '台灣高鐵 THSR' : v.kind === 'TRA' ? `台鐵 ${v.lineZh}` : v.lineZh;
+      const etaLabel = v.dwelling ? '停靠中' : v.etaMin <= 1 ? '即將進站' : `約 ${v.etaMin} 分`;
+      const tripTimesRow =
+        v.originDepTime && v.finalArrTime
+          ? `<div style="font-size:10.5px;color:#64748b;margin-top:3px;">全線時刻：${escapeHtml(v.originDepTime)} 發 → ${escapeHtml(v.finalArrTime)} 抵 · ${v.speedKmh} km/h</div>`
+          : `<div style="font-size:10.5px;color:#64748b;margin-top:3px;">推估時速 ~${v.speedKmh} km/h · 航向 ${Math.round(v.bearing)}°</div>`;
+
+      const popupHtml = `<div class="tw-popup-no-detail" style="min-width:230px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span style="font-size:11px;font-weight:800;color:${v.color};">${escapeHtml(sysHeader)}</span>
+          <span style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:${statusBg};color:${statusFg};">${escapeHtml(statusText)}</span>
+        </div>
+        <div style="font-size:14px;font-weight:900;color:#0f172a;margin-top:3px;">${escapeHtml(v.trainNo)} · ${escapeHtml(v.serviceClass)}${v.tripLineTag ? ` <span style="font-size:10.5px;font-weight:700;color:#475569;">(${escapeHtml(v.tripLineTag)})</span>` : ''}</div>
+        <div style="font-size:12px;font-weight:700;color:#1e293b;margin-top:2px;">${escapeHtml(v.directionZh)} · ${escapeHtml(v.originZh)} ➔ ${escapeHtml(v.destZh)}</div>
+        <div style="font-size:11.5px;color:#334155;margin-top:4px;padding-top:4px;border-top:1px dashed #e2e8f0;">
+          <div>區間：<b>${escapeHtml(v.prevStationZh)}</b> ➔ <b>${escapeHtml(v.nextStationZh)}</b></div>
+          <div style="margin-top:2px;">下一站 <b>${escapeHtml(v.nextStationZh)}</b> · 表定 ${escapeHtml(v.nextArrTime || '--')} · <b style="color:#0b5cab;">${escapeHtml(etaLabel)}</b></div>
+        </div>
+        ${tripTimesRow}
+      </div>`;
+
+      const existing = vehicleMarkersRef.current[v.id];
+      if (existing) {
+        existing.marker.setLatLng([v.lat, v.lng]);
+        if (existing.iconHtml !== iconHtml) {
+          existing.marker.setIcon(
+            L.divIcon({
+              className: '',
+              iconSize: [0, 0],
+              iconAnchor: [0, 0],
+              html: iconHtml,
+            })
+          );
+          existing.iconHtml = iconHtml;
+        }
+        if (existing.popupHtml !== popupHtml) {
+          existing.marker.setPopupContent(popupHtml);
+          existing.popupHtml = popupHtml;
+        }
+      } else {
+        const icon = L.divIcon({
+          className: '',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+          html: iconHtml,
+        });
+        const m = L.marker([v.lat, v.lng], { icon, pane: 'vehiclePane' }).addTo(grp);
+        m.bindPopup(popupHtml);
+        m.on('click', (e) => L.DomEvent.stopPropagation(e));
+        vehicleMarkersRef.current[v.id] = { marker: m, iconHtml, popupHtml };
+      }
+    });
+
+    Object.keys(vehicleMarkersRef.current).forEach((id) => {
+      if (!seenIds.has(id)) {
+        grp.removeLayer(vehicleMarkersRef.current[id].marker);
+        delete vehicleMarkersRef.current[id];
+      }
+    });
+  }, [overlays, railTracks, railSchedule, traLiveBoard, ferryRoutesData, selectedRailSystems, vehicleTick, viewportTick, zoomLevel]);
 
   // 8c. Trails, Marine Ferries & Taiwan Major Events
   useEffect(() => {

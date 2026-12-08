@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Navigation, TrainFront, X } from 'lucide-react';
 import { COUNTY_BY_ID } from '../data/twData';
 import { TW_HOSPITALS, TW_NIGHT_MARKETS } from '../data/twPoisData';
@@ -11,11 +11,24 @@ import {
 } from '../data/twRailData';
 import { haversineKm } from '../utils/metrics';
 
+function classBadgeColor(svc) {
+  const s = String(svc || '');
+  if (s.includes('3000') || s.includes('普悠瑪') || s.includes('太魯閣') || s === '直達車') {
+    return { bg: '#fef2f2', fg: '#b91c1c' };
+  }
+  if (s.includes('自強') || s === '標準車') return { bg: '#fff7ed', fg: '#c2410c' };
+  if (s.includes('莒光') || s === '區間快') return { bg: '#eff6ff', fg: '#1d4ed8' };
+  return { bg: '#f1f5f9', fg: '#334155' };
+}
+
 export default function RailLiveDrawer({
   lang,
   station,
   stationCode,
   railTracks,
+  railSchedule,
+  traLiveBoard,
+  metroLiveBoards,
   liveData,
   poiPacks,
   onSelectStation,
@@ -24,14 +37,28 @@ export default function RailLiveDrawer({
   onClose,
 }) {
   const isZh = lang === 'zh';
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 15000);
+    return () => clearInterval(id);
+  }, []);
+
   const stn = useMemo(
     () => findStationByCode(station || stationCode, railTracks),
     [station, stationCode, railTracks]
   );
 
   const departures = useMemo(
-    () => (stn ? estimateLiveRailDepartures(stn, new Date(), railTracks) : []),
-    [stn, railTracks]
+    () =>
+      stn
+        ? estimateLiveRailDepartures(stn, new Date(nowTick), railTracks, {
+            railSchedule,
+            traLiveBoard,
+            metroLiveBoards,
+          })
+        : [],
+    [stn, nowTick, railTracks, railSchedule, traLiveBoard, metroLiveBoards]
   );
 
   const nearbyYouBike = useMemo(() => {
@@ -78,6 +105,8 @@ export default function RailLiveDrawer({
 
   if (!stn) return null;
   const county = COUNTY_BY_ID[stn.countyId];
+  const hasOfficial = departures.some((g) => g.source === 'tdx_official' || g.source === 'tdx_live');
+  const hasLiveBoard = departures.some((g) => g.source === 'tdx_live');
 
   return (
     <aside className="inspector" aria-label="Rail Station Live Schedule">
@@ -152,31 +181,129 @@ export default function RailLiveDrawer({
           </div>
         )}
 
-        <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>
-          {isZh ? '預估近期班次與到離站時刻' : 'Estimated Next Departures'}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+          <span style={{ fontSize: 12, fontWeight: 800 }}>
+            {isZh ? '近期車次、方向與到離站時刻' : 'Upcoming Trains & Directions'}
+          </span>
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 800,
+              padding: '2px 7px',
+              borderRadius: 999,
+              background: hasLiveBoard ? '#dcfce7' : hasOfficial ? '#e0f2fe' : '#f1f5f9',
+              color: hasLiveBoard ? '#15803d' : hasOfficial ? '#0369a1' : '#475569',
+            }}
+          >
+            {hasLiveBoard
+              ? 'TDX 官方實時動態'
+              : hasOfficial
+                ? `TDX 官方時刻 (${railSchedule?.date || '今日'})`
+                : '即時班距推估'}
+          </span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {departures.map((grp) => (
             <div key={grp.lineCode} className="stat-card">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                <span style={{ width: 9, height: 9, borderRadius: '50%', background: grp.color }} />
-                <span style={{ fontWeight: 800, fontSize: 12.5 }}>{isZh ? grp.lineZh : grp.lineEn}</span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: grp.color }} />
+                  <span style={{ fontWeight: 800, fontSize: 12.5 }}>{isZh ? grp.lineZh : grp.lineEn}</span>
+                </div>
               </div>
-              {grp.directions.map((dir) => (
-                <div key={dir.dest} style={{ marginTop: 5, paddingTop: 5, borderTop: '1px dashed var(--border-light)' }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 3 }}>
-                    {isZh ? '往' : 'To'} {RAIL_STATIONS[dir.dest]?.name_zh || dir.dest}
+              {grp.directions.map((dir, di) => (
+                <div
+                  key={`${dir.dirLabel || ''}-${dir.dest}-${di}`}
+                  style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed var(--border-light)' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    <span className="tw-rail-dir-pill">{dir.dirLabel || '方向'}</span>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                      {isZh ? '往' : 'To'} {RAIL_STATIONS[dir.dest]?.name_zh || dir.dest}
+                    </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    {dir.trains.map((tr, idx) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                        <span style={{ color: 'var(--text-secondary)' }}>{tr.trainNo || tr.tag}</span>
-                        <span className="num" style={{ fontWeight: 800, color: tr.min <= 3 ? '#16a34a' : '#0f172a' }}>
-                          {isZh ? tr.labelZh : tr.labelEn}
-                        </span>
-                      </div>
-                    ))}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {dir.trains.map((tr, idx) => {
+                      const cStyle = classBadgeColor(tr.serviceClass);
+                      return (
+                        <div
+                          key={idx}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                            fontSize: 11.5,
+                            padding: '3px 0',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flexWrap: 'wrap' }}>
+                            <span className="num" style={{ fontWeight: 800, color: '#0f172a' }}>
+                              {tr.trainNo || '--'}
+                            </span>
+                            {tr.serviceClass && (
+                              <span
+                                className="tw-rail-class-pill"
+                                style={{ background: cStyle.bg, color: cStyle.fg }}
+                              >
+                                {tr.serviceClass}
+                              </span>
+                            )}
+                            {tr.tripLineTag && (
+                              <span className="tw-rail-class-pill">{tr.tripLineTag}</span>
+                            )}
+                            <span style={{ fontSize: 11, color: '#475569', whiteSpace: 'nowrap' }}>
+                              往 {tr.destZh}
+                            </span>
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                            {tr.depTime && (
+                              <span className="num" style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+                                {tr.depTime}
+                              </span>
+                            )}
+                            {tr.delayMin > 0 ? (
+                              <span
+                                className="num"
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  padding: '1px 4px',
+                                  borderRadius: 4,
+                                  background: '#fee2e2',
+                                  color: '#b91c1c',
+                                }}
+                              >
+                                晚{tr.delayMin}分
+                              </span>
+                            ) : tr.hasLiveBoard ? (
+                              <span
+                                style={{
+                                  fontSize: 9.5,
+                                  fontWeight: 700,
+                                  color: '#15803d',
+                                }}
+                              >
+                                準點
+                              </span>
+                            ) : null}
+                            <span
+                              className="num"
+                              style={{
+                                fontWeight: 800,
+                                minWidth: 42,
+                                textAlign: 'right',
+                                color: tr.min !== null && tr.min <= 3 ? '#16a34a' : '#0f172a',
+                              }}
+                            >
+                              {isZh ? tr.labelZh : tr.labelEn}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
