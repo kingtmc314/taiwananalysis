@@ -1,7 +1,25 @@
-export const APP_VERSION = 'v2.4.0';
+export const APP_VERSION = 'v2.5.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.5.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.5.0 — 台灣乘換案內、全班次列車詳情、向量車體圖示與圖層重組',
+    title_en: 'TW InfoMap Pro v2.5.0 — Taiwan Norikae Planner, Train Detail Drawer, SVG Vehicle Pods & 4-Pillar UI',
+    highlights_zh: [
+      '全新 TrainDetailDrawer「車次完整詳情」：點擊車站時刻表、共同轉乘看板、乘換案內班次，或地圖列車追蹤彈窗「詳情 ›」，即可檢視列車全線停靠站時刻、月台番線、編組規格、自由座／電子票證規定與沿途路線高亮。',
+      '升級台灣乘換案內（Norikae Annai）：串連全台 37 座高鐵／台鐵／捷運共同轉乘樞紐，支援出發／經由／抵達搜尋、現在／出發／抵達／首末班時間與「◀ 前1班／後1班 ▶」、官方時刻表與台鐵誤點連動、「早／樂／安」三維排序、IC 卡 vs 現金票價、可展開途經車站及 OSRM+ETC 自駕比較。',
+      '全新 6 款客製向量 SVG 移動載具圖示（高鐵子彈頭／對號城際列車／區間電聯車／都會捷運／輕軌電車／離島渡輪），搭配動態方位指向箭頭與霧面膠囊車次標記。',
+      '全面重組圖層與行動版排版：左側面板整理為 3 鍵出行快捷列、已開啟圖層膠囊管理與 4 大分類摺疊手風琴；精簡頂部 KPI 指標並優化手機底部抽屜視高與車站編號（如高鐵 06 站）。',
+    ],
+    highlights_en: [
+      'Added TrainDetailDrawer with stop-by-stop calling times, platform tracks, rolling stock specs, IC/reserved-seat policies, fare summary, and live map route highlight from timetables, joint boards, Norikae routes, and live train popups.',
+      'Upgraded JourneyPlannerDrawer into full Taiwan Norikae Annai across all 37 multi-rail hubs with Via support, Now/Depart/Arrive/First/Last modes, Earlier/Later +/-15m steps, official THSR/TRA schedule & delay sync, Fast/Easy/Cheap sorting, IC vs Cash fares, and expandable calling stops.',
+      'Replaced plain live vehicle boxes with 6 custom SVG vehicle silhouettes (THSR bullet, express rail, local EMU, metro car, LRT tram, ferry) with heading triangles and frosted callsign pills.',
+      'Reorganized LeftControlPanel into a 3-button transit dock, active-layer chip tray, and 4 collapsible Layer Pillars; streamlined TopBar KPI chips and fixed mobile bottom-sheet scrolling.',
+    ],
+  },
   {
     version: 'v2.4.0',
     date: '2026-12-08',

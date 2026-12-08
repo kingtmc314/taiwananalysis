@@ -1,0 +1,1101 @@
+import {
+  RAIL_LINE_BY_CODE,
+  RAIL_STATION_LIST,
+  RAIL_STATIONS,
+  formatTaipeiHHMM,
+  getThsrFareNt,
+  normalizeTwStationName,
+} from '../data/twRailData';
+import { RAIL_LINE_SHORT, getRailTextColor, resolveRailPlatform } from './railPlatform';
+import { haversineKm } from './metrics';
+
+export const THSR_STATION_META = {
+  '01': {
+    code: '01',
+    thsrIdx: 0,
+    stationCode: 'THSR_NAG',
+    nameZh: '南港',
+    km: 0.0,
+    structureZh: '地下3F · 島式月台 3座6股 (1A–3B)',
+    platformLayoutZh: '1A/1B–2A/2B 南下/北上待避調度、3A/3B 始發終點',
+    facilitiesZh: '三鐵共構(高鐵/台鐵/北捷板南線)、CITYLINK商場、超商、哺集乳室、無障礙電梯',
+  },
+  '02': {
+    code: '02',
+    thsrIdx: 1,
+    stationCode: 'THSR_TPE',
+    nameZh: '台北',
+    km: 9.2,
+    structureZh: '地下4F · 島式月台 2座4股 (1A–2B)',
+    platformLayoutZh: '第1月台(1A/1B)主要南下往左營、第2月台(2A/2B)主要北上往南港',
+    facilitiesZh: '五鐵共構(高鐵/台鐵/北捷紅藍綠線/機捷A1)、台北轉運站、多語售票與旅客中心',
+  },
+  '03': {
+    code: '03',
+    thsrIdx: 2,
+    stationCode: 'THSR_BNQ',
+    nameZh: '板橋',
+    km: 16.4,
+    structureZh: '地下3F · 島式/側式 2月台 (1A/1B/2A/2B)',
+    platformLayoutZh: '1B/1A 南下往左營、2A/2B 北上往南港（B2 貫通台鐵/板南線）',
+    facilitiesZh: '四鐵共構(高鐵/台鐵/北捷板南/新北環狀)、板橋轉運站、大遠百連通道、電梯',
+  },
+  '04': {
+    code: '04',
+    thsrIdx: 3,
+    stationCode: 'THSR_TYN',
+    nameZh: '桃園',
+    km: 42.3,
+    structureZh: '地下2F · 島式月台 2座4股 (1A–2B)',
+    platformLayoutZh: '1A/1B 南下往台中/左營、2A/2B 北上往台北/南港（正線中央通過軌）',
+    facilitiesZh: '機場捷運A18直通桃園機場、華泰名品城連通、高鐵快捷公車、大型停車場與租車櫃台',
+  },
+  '05': {
+    code: '05',
+    thsrIdx: 4,
+    stationCode: 'THSR_HSZ',
+    nameZh: '新竹',
+    km: 72.2,
+    structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
+    platformLayoutZh: '第1月台(1月台) 南下往台中/左營、第2月台(2月台) 北上往桃園/南港',
+    facilitiesZh: '空橋直通台鐵六家站(進新竹市區)、竹科巡迴巴士、便利商店、哺集乳室與電梯',
+  },
+  '06': {
+    code: '06',
+    thsrIdx: 5,
+    stationCode: 'THSR_MIA',
+    nameZh: '苗栗',
+    km: 104.9,
+    structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
+    platformLayoutZh: '第1月台(1月台) 南下往台中/左營、第2月台(2月台) 北上往新竹/台北/南港',
+    facilitiesZh: '鄰近台鐵豐富站(步行約3分)、高鐵快捷公車往竹南/後龍/市區、無障礙電梯、哺乳室',
+  },
+  '07': {
+    code: '07',
+    thsrIdx: 6,
+    stationCode: 'THSR_TXG',
+    nameZh: '台中',
+    km: 165.7,
+    structureZh: '高架3F · 島式月台 2座4股 (1A–2B)',
+    platformLayoutZh: '1A/1B 南下往嘉義/台南/左營、2A/2B 北上往苗栗/台北/南港',
+    facilitiesZh: '三鐵共構(高鐵/台鐵新烏日/中捷綠線)、租車中心、商店街、國道與台灣好行轉運站',
+  },
+  '08': {
+    code: '08',
+    thsrIdx: 7,
+    stationCode: 'THSR_CHH',
+    nameZh: '彰化',
+    km: 193.9,
+    structureZh: '高架3F · 島式月台 2座4股 (1A–2B)',
+    platformLayoutZh: '第1月台 南下往左營、第2月台 北上往台中/南港',
+    facilitiesZh: '花海意象綠建築站體、高鐵快捷公車往員林/田中台鐵、大型停車場與租車服務',
+  },
+  '09': {
+    code: '09',
+    thsrIdx: 8,
+    stationCode: 'THSR_YUL',
+    nameZh: '雲林',
+    km: 218.5,
+    structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
+    platformLayoutZh: '第1月台 南下往嘉義/左營、第2月台 北上往台中/南港',
+    facilitiesZh: '高鐵快捷公車往虎尾/斗六車站/雲林科技園區、超商與無障礙設施',
+  },
+  '10': {
+    code: '10',
+    thsrIdx: 9,
+    stationCode: 'THSR_CHY',
+    nameZh: '嘉義',
+    km: 251.5,
+    structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
+    platformLayoutZh: '第1月台 南下往台南/左營、第2月台 北上往台中/南港',
+    facilitiesZh: '嘉義BRT公車捷運專用道直達嘉義台鐵站及故宮南院、台灣好行阿里山線轉乘',
+  },
+  '11': {
+    code: '11',
+    thsrIdx: 10,
+    stationCode: 'THSR_TNN',
+    nameZh: '台南',
+    km: 313.8,
+    structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
+    platformLayoutZh: '第1月台 南下往左營、第2月台 北上往嘉義/台中/南港',
+    facilitiesZh: '連通道直達台鐵沙崙站(22分鐘進台南火車站)、MITSUI OUTLET PARK、大臺南會展中心',
+  },
+  '12': {
+    code: '12',
+    thsrIdx: 11,
+    stationCode: 'THSR_ZUY',
+    nameZh: '左營',
+    km: 345.2,
+    structureZh: '地面1F · 島式月台 3座6股 (1A–3B)',
+    platformLayoutZh: '1A/1B 南下終點抵站、2A/2B–3A/3B 北上往台北/南港始發月台',
+    facilitiesZh: '三鐵共構(高鐵/台鐵新左營/高捷紅線R16)、墾丁快線客運、新光三越與環球購物中心',
+  },
+};
+
+const THSR_META_BY_NORM = Object.fromEntries(
+  Object.values(THSR_STATION_META).map((m) => [m.nameZh, m])
+);
+
+const SYSTEM_OPERATOR_LABEL = {
+  thsr: { zh: '台灣高速鐵路 (THSR)', en: 'Taiwan High Speed Rail' },
+  tra: { zh: '國營臺灣鐵路 (TRA)', en: 'Taiwan Railways (TRA)' },
+  tpe_mrt: { zh: '臺北大眾捷運 (TRTC)', en: 'Taipei Metro' },
+  ty_mrt: { zh: '桃園大眾捷運 (TYMC)', en: 'Taoyuan Airport MRT' },
+  txg_mrt: { zh: '臺中捷運 (TMRT)', en: 'Taichung MRT' },
+  khh_mrt: { zh: '高雄捷運 (KRTC)', en: 'Kaohsiung Metro' },
+  lrt: { zh: '新北／高雄輕軌系統', en: 'Taiwan Light Rail (LRT)' },
+};
+
+export function formatDurationZh(mins, isZh = true) {
+  const m = Math.max(0, Math.round(Number(mins) || 0));
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  if (h > 0 && rem > 0) return isZh ? `${h}小時${rem}分` : `${h}h ${rem}m`;
+  if (h > 0) return isZh ? `${h}小時` : `${h}h`;
+  return isZh ? `${rem}分` : `${rem}m`;
+}
+
+export function getTrainSpecs(system, serviceClass = '', lineCode = '', tripLineTag = '') {
+  const svc = String(serviceClass || '');
+  if (system === 'thsr') {
+    const isExpress = svc === '直達車';
+    const isAllStop = svc === '各站停';
+    return {
+      rollingStock: '700T 電聯車（川崎/日立新幹線改良型，最高營運時速 300 km/h）',
+      rollingStockEn: '700T Shinkansen EMU (12 Cars, up to 300 km/h)',
+      cars: '12 節車廂編成',
+      seatPolicy: isExpress
+        ? '1–9 車對號座（第6車商務車廂），10–12 車自由座'
+        : isAllStop
+          ? '1–9 車對號座（第6車商務車廂），10–12 車常態自由座（尖峰加開第9車）'
+          : '1–9 車對號座（第6車商務車廂），10–12 車自由座',
+      icCardPolicy: '支援悠遊聯名卡（開自動加值）/ 一卡通聯名卡 直接感應進站搭自由座',
+      amenities: '全車免費 Wi-Fi、商務車廂專屬飲品點心與插座、4/12車大型行李區、7車無障礙座位',
+      serviceTypeLabel: isExpress ? '直達車（僅停重點大站）' : isAllStop ? '各站停靠列車' : '標準跳蛙班次',
+    };
+  }
+
+  if (system === 'tra') {
+    if (svc.includes('3000')) {
+      return {
+        rollingStock: `EMU3000 新自強號城際列車${tripLineTag ? `（經${tripLineTag}）` : ''}`,
+        rollingStockEn: 'EMU3000 InterCity Express (12 Cars)',
+        cars: '12 節編組（第6車騰雲座艙商務車廂）',
+        seatPolicy: '全車對號座（需預購指定席車票，不適用電子票證直接乘車）',
+        icCardPolicy: '不可使用悠遊卡／一卡通／icash（未持當次對號票乘車需補票加收50%）',
+        amenities: '每座配備 USB + AC110V 插座、全車免費 Wi-Fi、第6車騰雲座艙餐飲服務',
+        serviceTypeLabel: `自強(3000)${tripLineTag ? ` · 經${tripLineTag}` : ''}`,
+      };
+    }
+    if (svc.includes('普悠瑪') || svc.includes('太魯閣')) {
+      const isP = svc.includes('普悠瑪');
+      return {
+        rollingStock: isP ? 'TEMU2000 普悠瑪傾斜式列車' : 'TEMU1000 太魯閣傾斜式列車',
+        rollingStockEn: isP ? 'TEMU2000 Puyuma Express (8 Cars)' : 'TEMU1000 Taroko Express (8 Cars)',
+        cars: '8 節編組',
+        seatPolicy: '全車對號入座（彎道傾斜高速通過，限乘當次對號車票）',
+        icCardPolicy: '禁止刷電子票證乘車（違規乘車依規定補票並加收50%票價）',
+        amenities: '四人對座桌型區(普悠瑪)、頭枕靠墊與腳踏墊、商務級空調',
+        serviceTypeLabel: `${svc}${tripLineTag ? ` · 經${tripLineTag}` : ''}`,
+      };
+    }
+    if (svc.includes('自強')) {
+      return {
+        rollingStock: `推拉式 PP 自強號 / EMU 自強號${tripLineTag ? `（經${tripLineTag}）` : ''}`,
+        rollingStockEn: 'Tze-Chiang Limited Express (12 Cars)',
+        cars: '12 節編組（親子車廂或無障礙車廂）',
+        seatPolicy: '提供對號座位，另開放電子票證刷卡乘車之無座立ち席（部分加班車除外）',
+        icCardPolicy: '可使用悠遊卡／一卡通／icash 依區間里程9折計費（單程逾50km限以區間里程另計）',
+        amenities: '沿途停靠一等／特等大站，附設飲料販賣與洗手間',
+        serviceTypeLabel: `${svc}${tripLineTag ? ` · 經${tripLineTag}` : ''}`,
+      };
+    }
+    if (svc.includes('莒光')) {
+      return {
+        rollingStock: `莒光號對號快車${tripLineTag ? `（經${tripLineTag}）` : ''}`,
+        rollingStockEn: 'Chu-Kuang Express',
+        cars: '8–11 節客車編組（部分附觀光/商務車廂）',
+        seatPolicy: '對號入座為主，開放持悠遊卡／一卡通／區間票無座搭乘',
+        icCardPolicy: '電子票證按復興／區間車里程計費（免加價，超程照計）',
+        amenities: '手動/自動門懷舊車廂與大面車窗、沿線中型站點皆停靠',
+        serviceTypeLabel: `${svc}${tripLineTag ? ` · 經${tripLineTag}` : ''}`,
+      };
+    }
+    return {
+      rollingStock: `EMU900 / EMU800 / EMU700 電聯車${tripLineTag ? `（經${tripLineTag}）` : ''}`,
+      rollingStockEn: 'TRA Local / Fast Local EMU',
+      cars: svc.includes('區間快') ? '8–10 節通勤電聯車' : '8–10 節通勤電聯車（支線4節柴油/電聯）',
+      seatPolicy: '全車自由入座（先到先坐，免劃位對號）',
+      icCardPolicy: '支援悠遊卡／一卡通／icash 2.0、TPASS 都會通勤月票直接刷卡進出',
+      amenities: '自行車兩鐵車廂、好孕專座、動態車廂跑馬燈、多門上下快速',
+      serviceTypeLabel: `${svc || '區間車'}${tripLineTag ? ` · 經${tripLineTag}` : ''}`,
+    };
+  }
+
+  if (system === 'ty_mrt') {
+    const isExp = svc === '直達車';
+    return {
+      rollingStock: isExp ? '紫色 2000 型直達電聯車（預辦登機行李專用車廂）' : '藍色 1000 型普通電聯車',
+      rollingStockEn: isExp ? 'Taoyuan Airport MRT Express (5 Cars)' : 'Airport MRT Commuter (4 Cars)',
+      cars: isExp ? '5 節（含1節行李專用車廂）' : '4 節通勤車廂',
+      seatPolicy: '自由入座 · 直達車配置航空級對座與無線充電',
+      icCardPolicy: '支援悠遊卡／一卡通／icash／TPASS 基北北桃 1200 月票，閘門感應進出',
+      amenities: isExp ? 'A1 預辦登機行李掛載、USB充電與航班動態顯示、約35分鐘直達機場' : '站站皆停聯絡青埔／新莊／泰山',
+      serviceTypeLabel: isExp ? '直達車（A1–A3–A8–A12–A13–A18/A21）' : '普通車（全線各站皆停）',
+    };
+  }
+
+  if (lineCode === 'TPE_BR' || lineCode === 'TPE_Y') {
+    return {
+      rollingStock: lineCode === 'TPE_BR' ? '文湖線中運量無人駕駛膠輪列車（VAL/BT370）' : '新北環狀線鋼輪無人駕駛中運量列車（日立）',
+      rollingStockEn: 'Automated Medium-Capacity Metro (4 Cars)',
+      cars: '4 節全自動無人駕駛車廂',
+      seatPolicy: '全車自由席 · 前後端全視野景觀窗',
+      icCardPolicy: '悠遊卡／一卡通／icash／TPASS 基北北桃都會通，轉乘雙北公車享雙向優惠',
+      amenities: '全高架景觀視野、全線月台門、空調車廂與輪椅專用區',
+      serviceTypeLabel: '中運量無人駕駛捷運',
+    };
+  }
+
+  if (system === 'txg_mrt') {
+    return {
+      rollingStock: '台中捷運綠線無人駕駛鋼軌電聯車（川崎重工）',
+      rollingStockEn: 'Taichung MRT Green Line (2 Cars)',
+      cars: '2 節連通無人駕駛車廂',
+      seatPolicy: '全車自由席',
+      icCardPolicy: '支援悠遊卡／一卡通／icash 2.0 及中彰投苗 TPASS 通勤月票',
+      amenities: '全線月台門、貫通大視窗車廂、高鐵台中/松竹/大慶直轉台鐵高鐵',
+      serviceTypeLabel: '中運量自動駕駛',
+    };
+  }
+
+  if (system === 'khh_mrt') {
+    return {
+      rollingStock: '高雄捷運西門子高運量電聯車',
+      rollingStockEn: 'Kaohsiung Metro (3 Cars)',
+      cars: '3 節高運量編組',
+      seatPolicy: '全車自由席',
+      icCardPolicy: '一卡通／悠遊卡／icash／信用卡感應乘車與高雄 MeNGo TPASS 月票',
+      amenities: '高架與地下雙景觀路段、全站月台門、美麗島十字雙線轉乘',
+      serviceTypeLabel: '高雄都會高運量捷運',
+    };
+  }
+
+  if (system === 'lrt') {
+    return {
+      rollingStock: '100% 低地板輕軌電車（5節模組化）',
+      rollingStockEn: 'Taiwan Modern Low-Floor LRT (5 Modules)',
+      cars: '5 節低地板連通車廂',
+      seatPolicy: '全車自由席（上下車或車站依系統刷卡）',
+      icCardPolicy: '一卡通／悠遊卡／icash 感應收費，支援當地都會 TPASS 月票',
+      amenities: '無架空線超級電容供電、與地面公園景觀共生、無障礙平順乘降',
+      serviceTypeLabel: '低地板地面輕軌',
+    };
+  }
+
+  return {
+    rollingStock: '臺北捷運高運量電聯車（C301/C371/C381）',
+    rollingStockEn: 'Taipei Metro High-Capacity EMU (6 Cars)',
+    cars: '6 節高運量連通編組',
+    seatPolicy: '全車自由入座 · 車頭/車尾配置自行車與大型推車空間',
+    icCardPolicy: '悠遊卡／一卡通／icash／Samsung Pay／TPASS 基北北桃 1200 月票，轉乘公車半價',
+    amenities: '動態LCD路線圖、全站防墜月台門、無障礙電梯與哺集乳室',
+    serviceTypeLabel: '都會高運量捷運',
+  };
+}
+
+export function estimateRailFare(system, serviceClass = '', originZh = '', destZh = '', stopsCount = 8, lineCode = '') {
+  if (system === 'thsr') {
+    const oMeta = THSR_META_BY_NORM[normalizeTwStationName(originZh)];
+    const dMeta = THSR_META_BY_NORM[normalizeTwStationName(destZh)];
+    if (oMeta && dMeta && oMeta.stationCode !== dMeta.stationCode) {
+      const std = getThsrFareNt(oMeta.stationCode, dMeta.stationCode);
+      if (std) {
+        const free = Math.max(35, Math.round((std * 0.97) / 5) * 5);
+        const biz = Math.round((std * 1.48 + 200) / 10) * 10;
+        const distKm = Math.round(Math.abs(oMeta.km - dMeta.km) * 10) / 10;
+        return {
+          summaryZh: `標準車廂 NT$${std.toLocaleString()} · 自由座 NT$${free.toLocaleString()} · 商務 NT$${biz.toLocaleString()}`,
+          standardNt: std,
+          freeNt: free,
+          businessNt: biz,
+          distKm,
+        };
+      }
+    }
+    return {
+      summaryZh: '高鐵標準 NT$40–1,530（自由座約97折，依實際起訖區間）',
+      standardNt: null,
+    };
+  }
+
+  if (system === 'tra') {
+    // Approximate haversine rail distance * 1.15 route curvature factor
+    const oNorm = normalizeTwStationName(originZh);
+    const dNorm = normalizeTwStationName(destZh);
+    const oStn = RAIL_STATION_LIST.find((s) => s.system === 'tra' && normalizeTwStationName(s.name_zh) === oNorm);
+    const dStn = RAIL_STATION_LIST.find((s) => s.system === 'tra' && normalizeTwStationName(s.name_zh) === dNorm);
+    let distKm = Math.max(6, (stopsCount - 1) * 7.5);
+    if (oStn && dStn) {
+      distKm = Math.max(4, Math.round(haversineKm([oStn.lat, oStn.lng], [dStn.lat, dStn.lng]) * 1.18 * 10) / 10);
+    }
+    const svc = String(serviceClass || '');
+    const isTzeChiang = svc.includes('自強') || svc.includes('普悠瑪') || svc.includes('太魯閣');
+    const isChu = svc.includes('莒光');
+    const rate = isTzeChiang ? 2.27 : isChu ? 1.75 : 1.46;
+    const baseFare = Math.max(15, Math.round((distKm * rate) / 1) * 1);
+    const eTicket = isTzeChiang && (svc.includes('3000') || svc.includes('普悠瑪') || svc.includes('太魯閣'))
+      ? null
+      : Math.max(14, Math.round(distKm * 1.46 * 0.9));
+    return {
+      summaryZh: eTicket
+        ? `參考票價約 NT$${baseFare}（電子票證/區間9折約 NT$${eTicket} · 里程約 ${Math.round(distKm)} km）`
+        : `全程對號全票約 NT$${baseFare}（約 ${Math.round(distKm)} km，不適用電子票證）`,
+      standardNt: baseFare,
+      distKm,
+    };
+  }
+
+  if (system === 'ty_mrt') {
+    return {
+      summaryZh: '區間票價 NT$30–160（台北A1–桃園機場 NT$160 / 支持TPASS月票）',
+      standardNt: 160,
+    };
+  }
+
+  if (system === 'lrt') {
+    return {
+      summaryZh: lineCode === 'KHH_LRT'
+        ? '里程計費 NT$20–35（起跳20元，上限35元）'
+        : '單程票 NT$20–25（電子票證享轉乘優惠）',
+      standardNt: 25,
+    };
+  }
+
+  if (system === 'khh_mrt') {
+    return {
+      summaryZh: '單程里程計費 NT$20–60（刷一卡通／悠遊卡同價，支持 TPASS）',
+      standardNt: 35,
+    };
+  }
+
+  if (system === 'txg_mrt') {
+    return {
+      summaryZh: '單程里程計費 NT$20–50（高鐵台中–北屯總站全程 NT$50）',
+      standardNt: 35,
+    };
+  }
+
+  return {
+    summaryZh: '單程里程計費 NT$20–65（台北1280/基北北桃1200 TPASS 全程暢搭）',
+    standardNt: 30,
+  };
+}
+
+function findTrackStationCoords(nameOrSid, system, lineCode, railTracks, stationMap) {
+  const pool = railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST;
+  const raw = String(nameOrSid || '').trim();
+  const mappedName = stationMap?.[raw] || raw;
+  const norm = normalizeTwStationName(mappedName);
+
+  const byRef = pool.find(
+    (s) =>
+      (s.system === system || (lineCode && (s.lines || []).includes(lineCode))) &&
+      (s.ref === raw || s.ref === raw.replace(/^0+/, '') || s.code === raw)
+  );
+  if (byRef) return { station: byRef, nameZh: mappedName };
+
+  const byNorm = pool.find(
+    (s) =>
+      (s.system === system || (lineCode && (s.lines || []).includes(lineCode))) &&
+      normalizeTwStationName(s.name_zh) === norm
+  );
+  if (byNorm) return { station: byNorm, nameZh: mappedName };
+
+  const fallback = RAIL_STATION_LIST.find(
+    (s) =>
+      (s.system === system || (lineCode && (s.lines || []).includes(lineCode))) &&
+      (s.ref === raw || normalizeTwStationName(s.name_zh) === norm)
+  );
+  return { station: fallback || null, nameZh: mappedName };
+}
+
+function findBestTrainRecord(rawNo, system, trainRef, railSchedule) {
+  if (!railSchedule) return null;
+  const cleanNo = String(rawNo || '').replace(/次$/, '').trim();
+  if (!cleanNo) return null;
+
+  if (system === 'thsr' && Array.isArray(railSchedule.thsr)) {
+    const exact = railSchedule.thsr.find((r) => r[0] === cleanNo || r[0] === cleanNo.padStart(4, '0'));
+    if (exact) return { type: 'thsr', rec: exact };
+  }
+
+  if (system === 'tra' && Array.isArray(railSchedule.tra)) {
+    const exact = railSchedule.tra.find((r) => r[0] === cleanNo);
+    if (exact) return { type: 'tra', rec: exact };
+  }
+
+  // Fallback match by depTime + destZh if trainNo had minor formatting difference
+  if (system === 'thsr' && Array.isArray(railSchedule.thsr) && trainRef?.destZh) {
+    const dNorm = normalizeTwStationName(trainRef.destZh);
+    const byDest = railSchedule.thsr.find((r) => normalizeTwStationName(r[3]) === dNorm);
+    if (byDest) return { type: 'thsr', rec: byDest };
+  }
+
+  return null;
+}
+
+export function lookupTrainDetail(
+  trainRef,
+  now = new Date(),
+  railSchedule = null,
+  traLiveBoard = null,
+  railTracks = null
+) {
+  if (!trainRef) return null;
+  const twHour = (now.getUTCHours() + 8) % 24;
+  const twMin = now.getUTCMinutes();
+  const twSec = now.getUTCSeconds();
+  const curMin = twHour * 60 + twMin + twSec / 60;
+
+  const lineCode = trainRef.lineCode || (trainRef.system === 'thsr' ? 'THSR' : trainRef.system === 'tra' ? 'TRA_WEST' : 'TPE_BL');
+  const lineMeta = RAIL_LINE_BY_CODE[lineCode] || {};
+  const system = trainRef.system || lineMeta.system || (lineCode === 'THSR' ? 'thsr' : lineCode.startsWith('TRA_') ? 'tra' : 'tpe_mrt');
+  const color = trainRef.color || trainRef.lineColor || lineMeta.color || '#0b5cab';
+  const textColor = trainRef.textColor || trainRef.lineTextColor || getRailTextColor(color);
+  const shortLineZh = RAIL_LINE_SHORT[lineCode]?.zh || lineMeta.name_zh?.split(' ')[0] || lineCode;
+  const rawNo = String(trainRef.rawTrainNo || trainRef.shortNo || trainRef.trainNo || '').replace(/次$/, '').trim();
+  const focusNorm = normalizeTwStationName(trainRef.focusStationZh || trainRef.stationZh || '');
+
+  // 1. Official THSR Schedule Lookup
+  const matched = findBestTrainRecord(rawNo, system, trainRef, railSchedule);
+  if (matched?.type === 'thsr') {
+    const [trainNo, dir, startZh, endZh, serviceClass, rawStops] = matched.rec;
+    const dKey = dir === 1 ? 1 : 0;
+    const dLabel = dKey === 0 ? '南下' : '北上';
+    const stnMap = railSchedule?.thsrStations || {};
+    const firstDepM = rawStops[0]?.[2] ?? rawStops[0]?.[1] ?? 0;
+    const lastArrM = rawStops[rawStops.length - 1]?.[1] ?? rawStops[rawStops.length - 1]?.[2] ?? firstDepM;
+    const totalDurationMin = Math.max(1, lastArrM - firstDepM);
+
+    let activeIdx = -1;
+    let isRunning = false;
+    let dwellNextIdx = -1;
+    let prevStationZh = `${startZh}站`;
+    let nextStationZh = `${endZh}站`;
+    let nextPlatform = '';
+    let etaMin = null;
+    let progressPct = 0;
+
+    if (curMin >= firstDepM - 2 && curMin <= lastArrM + 1) {
+      isRunning = true;
+      for (let i = 0; i < rawStops.length - 1; i++) {
+        const a = rawStops[i];
+        const b = rawStops[i + 1];
+        if (curMin >= a[1] && curMin <= a[2]) {
+          activeIdx = i;
+          dwellNextIdx = i + 1;
+          break;
+        }
+        if (curMin >= a[2] && curMin <= b[1]) {
+          activeIdx = i;
+          dwellNextIdx = i + 1;
+          break;
+        }
+      }
+      if (activeIdx === -1 && curMin >= rawStops[rawStops.length - 1][1] - 1) {
+        activeIdx = rawStops.length - 1;
+        dwellNextIdx = rawStops.length - 1;
+      }
+      progressPct = Math.max(0, Math.min(100, Math.round(((curMin - firstDepM) / totalDurationMin) * 100)));
+    } else if (curMin > lastArrM + 1) {
+      progressPct = 100;
+    }
+
+    const stops = rawStops.map(([sid, arrM, depM], i) => {
+      const { station, nameZh } = findTrackStationCoords(sid, 'thsr', 'THSR', railTracks, stnMap);
+      const tMeta = THSR_STATION_META[sid] || THSR_META_BY_NORM[normalizeTwStationName(nameZh)];
+      const plat = resolveRailPlatform(nameZh, 'THSR', dKey, serviceClass || '標準車', trainNo, dLabel, endZh);
+      const dwellMin = Math.max(0, (depM ?? arrM) - arrM);
+      const cumMin = Math.max(0, arrM - firstDepM);
+      let status = 'upcoming';
+      if (isRunning) {
+        if (i < activeIdx) status = 'passed';
+        else if (i === activeIdx) status = 'current';
+        else if (i === dwellNextIdx) status = 'next';
+      } else if (curMin > lastArrM + 1) {
+        status = 'passed';
+      }
+      return {
+        index: i,
+        sid,
+        stationCode: station?.code || tMeta?.stationCode || `THSR_${sid}`,
+        nameZh,
+        lat: station?.lat ?? null,
+        lng: station?.lng ?? null,
+        arrM,
+        depM,
+        arrTime: formatTaipeiHHMM(arrM),
+        depTime: formatTaipeiHHMM(depM ?? arrM),
+        dwellMin,
+        cumMin,
+        platform: plat.platform,
+        trackShort: plat.short,
+        platformNote: plat.note,
+        status,
+        isOrigin: i === 0,
+        isTerminus: i === rawStops.length - 1,
+        isFocused: Boolean(focusNorm && normalizeTwStationName(nameZh) === focusNorm),
+      };
+    });
+
+    if (isRunning && activeIdx >= 0) {
+      const pStop = stops[activeIdx];
+      const nStop = stops[dwellNextIdx] || pStop;
+      prevStationZh = `${pStop.nameZh}站`;
+      nextStationZh = `${nStop.nameZh}站`;
+      nextPlatform = nStop.platform;
+      etaMin = Math.max(0, Math.round(nStop.arrM - curMin));
+    }
+
+    const callingPatternZh =
+      stops.length >= 11 ? '各站停靠' : stops.length <= 6 ? `直達跳蛙 (停靠 ${stops.length} 站)` : `標準停靠 (共 ${stops.length} 站)`;
+    const specs = getTrainSpecs('thsr', serviceClass || '標準車', 'THSR', '');
+    const fare = estimateRailFare('thsr', serviceClass || '標準車', startZh, endZh, stops.length, 'THSR');
+
+    return {
+      id: `thsr-${trainNo}`,
+      system: 'thsr',
+      lineCode: 'THSR',
+      lineZh: lineMeta.name_zh || '台灣高鐵 (南港－左營)',
+      shortLineZh,
+      color,
+      textColor,
+      trainNo: `${trainNo}次`,
+      rawTrainNo: trainNo,
+      serviceClass: serviceClass || '標準車',
+      tripLineTag: '',
+      dirKey: dKey,
+      directionZh: `${dLabel} · ${startZh} ➔ ${endZh}`,
+      dirLabel: dLabel,
+      originZh: startZh,
+      destZh: endZh,
+      originDepTime: formatTaipeiHHMM(firstDepM),
+      finalArrTime: formatTaipeiHHMM(lastArrM),
+      totalDurationMin,
+      callingPatternZh,
+      isRunning,
+      hasLiveBoard: Boolean(trainRef.hasLiveBoard),
+      hasOfficial: true,
+      delayMin: 0,
+      prevStationZh,
+      nextStationZh,
+      nextPlatform,
+      etaMin,
+      progressPct,
+      speedKmh: serviceClass === '直達車' ? 285 : 245,
+      specs,
+      fare,
+      stops,
+    };
+  }
+
+  // 2. Official TRA Schedule Lookup (+ LiveBoard Delay Overlay)
+  if (matched?.type === 'tra') {
+    const [trainNo, dir, typeZh, tripLine, startZh, endZh, rawStops] = matched.rec;
+    const dKey = dir === 1 ? 1 : 0;
+    const dirLabel = dKey === 0 ? '順行' : '逆行';
+    const tripLineTag = tripLine === 1 ? '山線' : tripLine === 2 ? '海線' : tripLine === 3 ? '成追線' : '';
+    const stnMap = railSchedule?.traStations || {};
+    const liveInfo = traLiveBoard?.byTrainNo?.[trainNo];
+    const delayMin = liveInfo ? liveInfo.delayMin || 0 : trainRef.delayMin || 0;
+
+    const firstDepM = (rawStops[0]?.[2] ?? rawStops[0]?.[1] ?? 0) + delayMin;
+    const lastArrM = (rawStops[rawStops.length - 1]?.[1] ?? rawStops[rawStops.length - 1]?.[2] ?? firstDepM) + delayMin;
+    const totalDurationMin = Math.max(1, (rawStops[rawStops.length - 1]?.[1] ?? 0) - (rawStops[0]?.[2] ?? 0));
+
+    let activeIdx = -1;
+    let isRunning = false;
+    let dwellNextIdx = -1;
+    let progressPct = 0;
+
+    if (curMin >= firstDepM - 2 && curMin <= lastArrM + 1) {
+      isRunning = true;
+      for (let i = 0; i < rawStops.length - 1; i++) {
+        const aArr = rawStops[i][1] + delayMin;
+        const aDep = rawStops[i][2] + delayMin;
+        const bArr = rawStops[i + 1][1] + delayMin;
+        if (curMin >= aArr && curMin <= aDep) {
+          activeIdx = i;
+          dwellNextIdx = i + 1;
+          break;
+        }
+        if (curMin >= aDep && curMin <= bArr) {
+          activeIdx = i;
+          dwellNextIdx = i + 1;
+          break;
+        }
+      }
+      if (activeIdx === -1 && curMin >= rawStops[rawStops.length - 1][1] + delayMin - 1) {
+        activeIdx = rawStops.length - 1;
+        dwellNextIdx = rawStops.length - 1;
+      }
+      progressPct = Math.max(0, Math.min(100, Math.round(((curMin - firstDepM) / Math.max(1, lastArrM - firstDepM)) * 100)));
+    } else if (curMin > lastArrM + 1) {
+      progressPct = 100;
+    }
+
+    const stops = rawStops.map(([sid, arrM, depM], i) => {
+      const { station, nameZh } = findTrackStationCoords(sid, 'tra', lineCode, railTracks, stnMap);
+      const effArr = arrM + delayMin;
+      const effDep = (depM ?? arrM) + delayMin;
+      const plat = resolveRailPlatform(nameZh, lineCode, dKey, typeZh || '區間車', trainNo, dirLabel, endZh || '');
+      const dwellMin = Math.max(0, (depM ?? arrM) - arrM);
+      const cumMin = Math.max(0, arrM - (rawStops[0]?.[2] ?? rawStops[0]?.[1] ?? 0));
+      let status = 'upcoming';
+      if (isRunning) {
+        if (i < activeIdx) status = 'passed';
+        else if (i === activeIdx) status = 'current';
+        else if (i === dwellNextIdx) status = 'next';
+      } else if (curMin > lastArrM + 1) {
+        status = 'passed';
+      }
+      return {
+        index: i,
+        sid,
+        stationCode: station?.code || `TRA_${sid}`,
+        nameZh: nameZh.replace(/車站$/, ''),
+        lat: station?.lat ?? null,
+        lng: station?.lng ?? null,
+        arrM: effArr,
+        depM: effDep,
+        arrTime: formatTaipeiHHMM(effArr),
+        depTime: formatTaipeiHHMM(effDep),
+        schedDepTime: formatTaipeiHHMM(depM ?? arrM),
+        dwellMin,
+        cumMin,
+        platform: plat.platform,
+        trackShort: plat.short,
+        platformNote: plat.note,
+        status,
+        isOrigin: i === 0,
+        isTerminus: i === rawStops.length - 1,
+        isFocused: Boolean(focusNorm && normalizeTwStationName(nameZh) === focusNorm),
+      };
+    });
+
+    const pStop = activeIdx >= 0 ? stops[activeIdx] : stops[0];
+    const nStop = activeIdx >= 0 ? (stops[dwellNextIdx] || pStop) : stops[Math.min(1, stops.length - 1)];
+    const specs = getTrainSpecs('tra', typeZh || '區間車', lineCode, tripLineTag);
+    const fare = estimateRailFare('tra', typeZh || '區間車', startZh, endZh, stops.length, lineCode);
+
+    return {
+      id: `tra-${trainNo}`,
+      system: 'tra',
+      lineCode,
+      lineZh: lineMeta.name_zh || '台鐵幹線',
+      shortLineZh,
+      color,
+      textColor,
+      trainNo: `${trainNo}次`,
+      rawTrainNo: trainNo,
+      serviceClass: typeZh || '區間車',
+      tripLineTag,
+      dirKey: dKey,
+      directionZh: `${dirLabel}${tripLineTag ? ` (${tripLineTag})` : ''} · ${startZh} ➔ ${endZh}`,
+      dirLabel,
+      originZh: startZh,
+      destZh: endZh,
+      originDepTime: formatTaipeiHHMM(firstDepM),
+      finalArrTime: formatTaipeiHHMM(lastArrM),
+      totalDurationMin,
+      callingPatternZh: `共停靠 ${stops.length} 站${tripLineTag ? ` · 經${tripLineTag}` : ''}`,
+      isRunning,
+      hasLiveBoard: Boolean(liveInfo),
+      hasOfficial: true,
+      delayMin,
+      prevStationZh: pStop ? `${pStop.nameZh}站` : startZh,
+      nextStationZh: nStop ? `${nStop.nameZh}站` : endZh,
+      nextPlatform: nStop?.platform || '',
+      etaMin: isRunning && nStop ? Math.max(0, Math.round(nStop.arrM - curMin)) : null,
+      progressPct,
+      speedKmh: (typeZh || '').includes('自強') || (typeZh || '').includes('普悠瑪') || (typeZh || '').includes('太魯閣') ? 110 : 75,
+      specs,
+      fare,
+      stops,
+    };
+  }
+
+  // 3. Metro / Airport MRT / LRT / Fallback Line Stop Synthesis along authentic line station order
+  const stnCodes = [...(lineMeta.stations || [])];
+  const destNorm = normalizeTwStationName(trainRef.destZh || '');
+  const pool = railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST;
+
+  const lineStations = stnCodes
+    .map((sc) => RAIL_STATIONS[sc] || pool.find((s) => s.code === sc || s.ref === sc))
+    .filter(Boolean);
+
+  if (lineStations.length >= 2 && destNorm) {
+    const destIdx = lineStations.findIndex((s) => normalizeTwStationName(s.name_zh).includes(destNorm) || destNorm.includes(normalizeTwStationName(s.name_zh)));
+    if (destIdx !== -1 && destIdx < Math.floor(lineStations.length / 2)) {
+      lineStations.reverse();
+    }
+  }
+
+  // Parse depTime HH:MM if given to anchor timeline around focusStationZh
+  let anchorMin = Math.round(curMin) + (trainRef.min ?? trainRef.etaMin ?? 3);
+  if (typeof trainRef.depTime === 'string' && /^\d{2}:\d{2}$/.test(trainRef.depTime)) {
+    const [hh, mm] = trainRef.depTime.split(':').map(Number);
+    if (Number.isFinite(hh) && Number.isFinite(mm)) {
+      anchorMin = hh * 60 + mm;
+    }
+  }
+
+  const hopMin = system === 'ty_mrt' ? (trainRef.serviceClass === '直達車' ? 5 : 3) : system === 'lrt' ? 2.5 : 2;
+
+  // For Express Airport MRT, filter to Express stations
+  const expressNorms = new Set(['台北', '新北產業園區', '長庚醫院', '機場第一航廈', '機場第二航廈', '機場旅館', '高鐵桃園', '老街溪']);
+  const filteredStations =
+    system === 'ty_mrt' && trainRef.serviceClass === '直達車'
+      ? lineStations.filter((s, idx) => idx === 0 || idx === lineStations.length - 1 || expressNorms.has(normalizeTwStationName(s.name_zh)))
+      : lineStations;
+
+  const anchorFinalIdx = focusNorm
+    ? Math.max(0, filteredStations.findIndex((s) => normalizeTwStationName(s.name_zh) === focusNorm))
+    : 0;
+
+  const startDepM = Math.round(anchorMin - anchorFinalIdx * hopMin);
+  const dLabel = trainRef.dirLabel || trainRef.directionZh?.split('·')[0]?.trim() || '順行';
+  const destTitle = trainRef.destZh || filteredStations[filteredStations.length - 1]?.name_zh || '終點站';
+  const origTitle = trainRef.originZh || filteredStations[0]?.name_zh || '起點站';
+
+  const stops = filteredStations.map((s, i) => {
+    const tM = Math.round(startDepM + i * hopMin);
+    const plat = resolveRailPlatform(s.name_zh || s.code, lineCode, 0, trainRef.serviceClass || '', rawNo, dLabel, destTitle);
+    const cumMin = Math.round(i * hopMin);
+    let status = 'upcoming';
+    if (curMin > tM + 1) status = 'passed';
+    else if (i === anchorFinalIdx && (trainRef.min ?? 9) <= 2) status = 'current';
+    return {
+      index: i,
+      sid: s.ref || s.code,
+      stationCode: s.code,
+      nameZh: s.name_zh,
+      lat: s.lat,
+      lng: s.lng,
+      arrM: tM,
+      depM: tM,
+      arrTime: formatTaipeiHHMM(tM),
+      depTime: formatTaipeiHHMM(tM),
+      dwellMin: 0,
+      cumMin,
+      platform: plat.platform,
+      trackShort: plat.short,
+      platformNote: plat.note,
+      status,
+      isOrigin: i === 0,
+      isTerminus: i === filteredStations.length - 1,
+      isFocused: Boolean(focusNorm && normalizeTwStationName(s.name_zh) === focusNorm),
+    };
+  });
+
+  const totalDurationMin = Math.max(5, Math.round((stops.length - 1) * hopMin));
+  const specs = getTrainSpecs(system, trainRef.serviceClass, lineCode, trainRef.tripLineTag);
+  const fare = estimateRailFare(system, trainRef.serviceClass, origTitle, destTitle, stops.length, lineCode);
+
+  return {
+    id: trainRef.id || `est-${lineCode}-${rawNo}`,
+    system,
+    lineCode,
+    lineZh: trainRef.lineZh || lineMeta.name_zh || shortLineZh,
+    shortLineZh,
+    color,
+    textColor,
+    trainNo: trainRef.trainNo || `${rawNo || '區間'}次`,
+    rawTrainNo: rawNo,
+    serviceClass: trainRef.serviceClass || '一般列車',
+    tripLineTag: trainRef.tripLineTag || '',
+    dirKey: 0,
+    directionZh: `${dLabel} · 往 ${destTitle}`,
+    dirLabel: dLabel,
+    originZh: origTitle,
+    destZh: destTitle,
+    originDepTime: stops[0]?.depTime || '--:--',
+    finalArrTime: stops[stops.length - 1]?.arrTime || '--:--',
+    totalDurationMin,
+    callingPatternZh: `全線停靠 ${stops.length} 站`,
+    isRunning: Boolean(trainRef.prevStationZh && trainRef.nextStationZh),
+    hasLiveBoard: Boolean(trainRef.hasLiveBoard),
+    hasOfficial: false,
+    delayMin: trainRef.delayMin || 0,
+    prevStationZh: trainRef.prevStationZh || '',
+    nextStationZh: trainRef.nextStationZh || '',
+    nextPlatform: trainRef.nextPlatform || stops[Math.min(1, stops.length - 1)]?.platform || '',
+    etaMin: trainRef.etaMin ?? trainRef.min ?? null,
+    progressPct: trainRef.prevStationZh ? 50 : 0,
+    speedKmh: trainRef.speedKmh || (system === 'ty_mrt' ? 65 : 46),
+    specs,
+    fare,
+    stops,
+  };
+}
+
+export function getStationFullSchedule(
+  stn,
+  now = new Date(),
+  railSchedule = null,
+  traLiveBoard = null,
+  railTracks = null
+) {
+  if (!stn) return null;
+  const twHour = (now.getUTCHours() + 8) % 24;
+  const twMin = now.getUTCMinutes();
+  const nowMin = twHour * 60 + twMin;
+  const stnNorm = normalizeTwStationName(stn.name_zh);
+
+  // THSR Official Daily Full Timetable
+  if (stn.system === 'thsr' && Array.isArray(railSchedule?.thsr)) {
+    const stnMap = railSchedule.thsrStations || {};
+    const matchingIds = new Set(
+      Object.entries(stnMap)
+        .filter(([, nm]) => normalizeTwStationName(nm) === stnNorm)
+        .map(([sid]) => sid)
+    );
+    const trains = [];
+    const classes = new Set();
+    const lineColor = RAIL_LINE_BY_CODE.THSR?.color || '#ea580c';
+    const textColor = getRailTextColor(lineColor);
+
+    railSchedule.thsr.forEach((rec) => {
+      const [trainNo, dir, startZh, endZh, serviceClass, stops] = rec;
+      const stopIdx = stops.findIndex(([sid]) => matchingIds.has(sid));
+      if (stopIdx === -1) return;
+      const isTerminusOnly = stopIdx === stops.length - 1;
+      if (isTerminusOnly) return;
+      const [sid, arrM, depM] = stops[stopIdx];
+      const schedDepM = depM ?? arrM;
+      const dKey = dir === 1 ? 1 : 0;
+      const dLabel = dKey === 0 ? '南下' : '北上';
+      const plat = resolveRailPlatform(stn.name_zh || stn.code, 'THSR', dKey, serviceClass || '標準車', trainNo, dLabel, endZh);
+      const isPast = schedDepM < nowMin - 1;
+      classes.add(serviceClass || '標準車');
+      trains.push({
+        rawTrainNo: trainNo,
+        trainNo: `${trainNo}次`,
+        serviceClass: serviceClass || '標準車',
+        tripLineTag: '',
+        dirKey: dKey,
+        dirLabel: dLabel,
+        originZh: startZh,
+        destZh: endZh,
+        arrTime: formatTaipeiHHMM(arrM),
+        depTime: formatTaipeiHHMM(schedDepM),
+        schedDepM,
+        delayMin: 0,
+        hasLiveBoard: false,
+        isPast,
+        minUntil: schedDepM - nowMin,
+        platform: plat.platform,
+        trackShort: plat.short,
+        stopsCount: stops.length,
+        remainingStops: stops.length - 1 - stopIdx,
+        totalDurationMin: (stops[stops.length - 1]?.[1] ?? schedDepM) - (stops[0]?.[2] ?? schedDepM),
+        lineCode: 'THSR',
+        system: 'thsr',
+        color: lineColor,
+        textColor,
+        sid,
+      });
+    });
+
+    trains.sort((a, b) => a.schedDepM - b.schedDepM);
+    const dir0Count = trains.filter((t) => t.dirKey === 0).length;
+    const dir1Count = trains.filter((t) => t.dirKey === 1).length;
+    return {
+      isOfficialDaily: true,
+      isMetroHeadway: false,
+      totalToday: trains.length,
+      dir0Count,
+      dir1Count,
+      dir0Label: '南下',
+      dir1Label: '北上',
+      firstDep: trains[0]?.depTime || '--:--',
+      lastDep: trains[trains.length - 1]?.depTime || '--:--',
+      classes: Array.from(classes),
+      trains,
+    };
+  }
+
+  // TRA Official Daily Full Timetable
+  if (stn.system === 'tra' && Array.isArray(railSchedule?.tra)) {
+    const traMap = railSchedule.traStations || {};
+    const matchingIds = new Set();
+    if (stn.ref) {
+      const rawRef = String(stn.ref).trim();
+      const padded = /^\d+$/.test(rawRef) ? rawRef.padStart(4, '0') : rawRef;
+      if (traMap[rawRef]) matchingIds.add(rawRef);
+      if (traMap[padded]) matchingIds.add(padded);
+    }
+    Object.entries(traMap).forEach(([sid, nm]) => {
+      if (normalizeTwStationName(nm) === stnNorm) matchingIds.add(sid);
+    });
+
+    const primaryTraLine = (stn.lines || []).find((lc) => lc.startsWith('TRA_')) || 'TRA_WEST';
+    const lineColor = RAIL_LINE_BY_CODE[primaryTraLine]?.color || '#1e3a8a';
+    const textColor = getRailTextColor(lineColor);
+    const liveByNo = traLiveBoard?.byTrainNo || {};
+    const trains = [];
+    const classes = new Set();
+
+    railSchedule.tra.forEach((rec) => {
+      const [trainNo, dir, typeZh, tripLine, startZh, endZh, stops] = rec;
+      const stopIdx = stops.findIndex(([sid]) => matchingIds.has(sid));
+      if (stopIdx === -1 || stopIdx === stops.length - 1) return;
+      const [sid, arrM, depM] = stops[stopIdx];
+      const liveInfo = liveByNo[trainNo];
+      const delayMin = liveInfo ? liveInfo.delayMin || 0 : 0;
+      const schedDepM = depM ?? arrM;
+      const effDepM = schedDepM + delayMin;
+      const dKey = dir === 1 ? 1 : 0;
+      const dLabel = dKey === 0 ? '順行' : '逆行';
+      const tripLineTag = tripLine === 1 ? '山線' : tripLine === 2 ? '海線' : tripLine === 3 ? '成追線' : '';
+      const plat = resolveRailPlatform(stn.name_zh || stn.code, primaryTraLine, dKey, typeZh || '區間車', trainNo, dLabel, endZh || '');
+      const svc = typeZh || '區間車';
+      classes.add(svc);
+      trains.push({
+        rawTrainNo: trainNo,
+        trainNo: `${trainNo}次`,
+        serviceClass: svc,
+        tripLineTag,
+        dirKey: dKey,
+        dirLabel: dLabel,
+        originZh: startZh,
+        destZh: endZh,
+        arrTime: formatTaipeiHHMM(arrM),
+        depTime: formatTaipeiHHMM(schedDepM),
+        schedDepM,
+        delayMin,
+        hasLiveBoard: Boolean(liveInfo),
+        isPast: effDepM < nowMin - 1,
+        minUntil: effDepM - nowMin,
+        platform: plat.platform,
+        trackShort: plat.short,
+        stopsCount: stops.length,
+        remainingStops: stops.length - 1 - stopIdx,
+        totalDurationMin: (stops[stops.length - 1]?.[1] ?? schedDepM) - (stops[0]?.[2] ?? schedDepM),
+        lineCode: primaryTraLine,
+        system: 'tra',
+        color: lineColor,
+        textColor,
+        sid,
+      });
+    });
+
+    trains.sort((a, b) => a.schedDepM - b.schedDepM);
+    const dir0Count = trains.filter((t) => t.dirKey === 0).length;
+    const dir1Count = trains.filter((t) => t.dirKey === 1).length;
+    return {
+      isOfficialDaily: true,
+      isMetroHeadway: false,
+      totalToday: trains.length,
+      dir0Count,
+      dir1Count,
+      dir0Label: '順行',
+      dir1Label: '逆行',
+      firstDep: trains[0]?.depTime || '--:--',
+      lastDep: trains[trains.length - 1]?.depTime || '--:--',
+      classes: Array.from(classes),
+      trains,
+    };
+  }
+
+  // Metro / Airport MRT / LRT Operating Hours & Headway Table + Upcoming Horizon
+  const primaryLc = (stn.lines || [])[0] || 'TPE_BL';
+  const lineMeta = RAIL_LINE_BY_CODE[primaryLc] || {};
+  const hw = lineMeta.headwayMin || 6;
+  const color = lineMeta.color || '#0070bd';
+  const textColor = getRailTextColor(color);
+  const totalLineStations = lineMeta.stations?.length || (railTracks?.stations || []).filter((s) => (s.lines || []).includes(primaryLc)).length || 20;
+
+  return {
+    isOfficialDaily: false,
+    isMetroHeadway: true,
+    operatingHoursZh: stn.system === 'ty_mrt' ? '05:57 – 23:37（機捷末班視機場班次）' : '06:00 – 00:00（全年無休）',
+    peakHeadwayZh: `${Math.max(2, Math.round(hw * 0.7))}–${Math.max(3, Math.round(hw * 0.9))} 分鐘/班`,
+    offPeakHeadwayZh: `${hw}–${hw + 3} 分鐘/班`,
+    lateHeadwayZh: `${Math.min(15, hw + 5)}–15 分鐘/班（23:00 後）`,
+    totalLineStations,
+    color,
+    textColor,
+    trains: [],
+  };
+}
+
+export function getStationDetailedInfo(stn, railTracks = null, railSchedule = null) {
+  if (!stn) return null;
+  const stnNorm = normalizeTwStationName(stn.name_zh);
+  const fullSched = getStationFullSchedule(stn, new Date(), railSchedule, null, railTracks);
+  const cleanRef = stn.ref && !/^_[nN]\d+$/.test(stn.ref) ? String(stn.ref).trim() : '';
+  const cleanCodeToken = stn.code && !/_[nN]\d+$/i.test(String(stn.code)) ? stn.code : '';
+  const opMeta = SYSTEM_OPERATOR_LABEL[stn.system] || SYSTEM_OPERATOR_LABEL.tpe_mrt;
+
+  if (stn.system === 'thsr') {
+    const tMeta = THSR_META_BY_NORM[stnNorm];
+    const displayCode = tMeta ? `高鐵 ${tMeta.code} 站` : cleanRef ? `高鐵 ${cleanRef} 站` : '台灣高鐵車站';
+    return {
+      displayCode,
+      operatorZh: opMeta.zh,
+      operatorEn: opMeta.en,
+      kmLabel: tMeta ? `南港起點 ${tMeta.km} km` : '',
+      structureZh: tMeta?.structureZh || '高鐵高架／地下車站',
+      platformLayoutZh: tMeta?.platformLayoutZh || '第1月台 南下往左營、第2月台 北上往南港',
+      ticketPolicyZh: '支援高鐵對號座、10–12車自由座、T Express 手機QR進站及悠遊/一卡通聯名卡（開自動加值）直刷',
+      facilitiesZh: tMeta?.facilitiesZh || '人工與自動售票機、超商、哺乳室、無障礙電梯、計程車與快捷公車接駁區',
+      firstLastSummary: fullSched?.isOfficialDaily
+        ? `今日共 ${fullSched.totalToday} 班（首班 ${fullSched.firstDep} / 末班 ${fullSched.lastDep}）`
+        : '營運時間 06:00 – 24:00',
+      dailyTrainCount: fullSched?.totalToday || null,
+    };
+  }
+
+  if (stn.system === 'tra') {
+    let traSid = cleanRef;
+    if (!traSid && railSchedule?.traStations) {
+      const hit = Object.entries(railSchedule.traStations).find(([, nm]) => normalizeTwStationName(nm) === stnNorm);
+      if (hit) traSid = hit[0];
+    }
+    const displayCode = traSid ? `台鐵 ${traSid}` : cleanCodeToken || '台鐵車站';
+    return {
+      displayCode,
+      operatorZh: opMeta.zh,
+      operatorEn: opMeta.en,
+      kmLabel: '',
+      structureZh: '臺鐵環島鐵路車站（含岸式/島式月台，依站等設有地下道或跨站天橋）',
+      platformLayoutZh: '台北/萬華/板橋/松山採南北向獨立股道；一般站依南下(逆行)/北上(順行)月台候車',
+      ticketPolicyZh: '悠遊卡／一卡通／icash 2.0 享區間里程9折（不適用 EMU3000、普悠瑪、太魯閣及特定觀光專列）；支援 TPASS 通勤月票',
+      facilitiesZh: '自動售票機與驗票閘門、無障礙電梯、候車大廳，重點大站設有無障礙服務台與便當販賣',
+      firstLastSummary: fullSched?.isOfficialDaily
+        ? `今日表定停靠 ${fullSched.totalToday} 班（首班 ${fullSched.firstDep} / 末班 ${fullSched.lastDep}）`
+        : '依各線每日首末班車時刻營運',
+      dailyTrainCount: fullSched?.totalToday || null,
+    };
+  }
+
+  const displayCode = cleanRef || cleanCodeToken || (stn.system === 'lrt' ? 'LRT 車站' : 'MRT 車站');
+  return {
+    displayCode,
+    operatorZh: opMeta.zh,
+    operatorEn: opMeta.en,
+    kmLabel: '',
+    structureZh: stn.system === 'lrt' ? '地面無障礙低地板月台車站' : '地下／高架捷運車站（配備全罩/半罩式月台門）',
+    platformLayoutZh: stn.system === 'ty_mrt'
+      ? '依指標分流直達車（A1為3/4月台）與普通車月台候車'
+      : '雙向獨立或平行跨線月台（見時刻表各方向月台編號）',
+    ticketPolicyZh: stn.system === 'lrt'
+      ? '支援一卡通／悠遊卡／icash 與在地 TPASS 月票'
+      : '單程代幣／QR 乘車碼／悠遊卡／一卡通／icash 2.0 及 TPASS 通勤月票全線適用，轉乘市區公車享折扣',
+    facilitiesZh: '自動加值售票機、無障礙電梯、哺乳室、充電座、緊急通話對講機與洗手間',
+    firstLastSummary: fullSched?.operatingHoursZh || '營運時間 06:00 – 00:00',
+    dailyTrainCount: null,
+  };
+}

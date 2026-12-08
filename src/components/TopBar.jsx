@@ -11,12 +11,9 @@ import {
   History,
   Map as MapIcon,
   Menu,
-  Newspaper,
-  Plane,
   RefreshCw,
   ShieldAlert,
   Sparkles,
-  Wind,
 } from 'lucide-react';
 import { APP_VERSION } from '../data/changelogData';
 import { TW_HIGHWAYS, evaluateHighwayLive } from '../data/twHighwaysData';
@@ -57,7 +54,6 @@ export default function TopBar({
   onOpenMedicalDrawer,
   onOpenWeatherDrawer,
   onOpenAlertsDrawer,
-  onQuickAction,
 }) {
   const isZh = lang === 'zh';
   const [openMenu, setOpenMenu] = useState(null);
@@ -141,7 +137,7 @@ export default function TopBar({
     return ev.flowKey === 'incident' || ev.flowKey === 'congested';
   }).length;
 
-  const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways', 'interchange', 'bus', 'ports', 'running'].includes(activeDrawer);
+  const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways', 'interchange', 'train', 'bus', 'ports', 'running'].includes(activeDrawer);
   const monitorDrawerActive = ['alerts', 'weather', 'events', 'medical'].includes(activeDrawer);
 
   const hasSevereBanner =
@@ -205,6 +201,14 @@ export default function TopBar({
               <div className="nav-dropdown-menu" role="menu">
                 <button
                   type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'journey' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenJourneyPlanner)}
+                >
+                  <span>🧭 {isZh ? '台灣乘換案內（班次・月台・早/樂/安）' : 'Taiwan Norikae Journey Planner'}</span>
+                  <span className="nav-dropdown-badge on">NEW</span>
+                </button>
+                <button
+                  type="button"
                   className={`nav-dropdown-item ${activeDrawer === 'interchange' ? 'active' : ''}`}
                   onClick={() => runNavAction(() => onOpenInterchangeDrawer?.())}
                 >
@@ -225,13 +229,6 @@ export default function TopBar({
                   onClick={() => runNavAction(onOpenRouteSearch)}
                 >
                   <span>🔍 {isZh ? '搜尋車站 / 公車 / 國道走廊' : 'Search Rail, Bus & Hwys'}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`nav-dropdown-item ${activeDrawer === 'journey' ? 'active' : ''}`}
-                  onClick={() => runNavAction(onOpenJourneyPlanner)}
-                >
-                  <span>🧭 {isZh ? '高鐵/台鐵/捷運/自駕車程規劃' : 'Multimodal Journey Planner'}</span>
                 </button>
                 <button
                   type="button"
@@ -486,74 +483,27 @@ export default function TopBar({
         <button
           type="button"
           className="kpi-chip"
-          onClick={() => runNavAction(onOpenWeatherDrawer)}
-          title={isZh ? '查看 22 縣市實時天氣、雷達與7日預報' : 'View 22 Counties Weather & Radar'}
+          onClick={() => runNavAction(onOpenJourneyPlanner)}
+          title={isZh ? '開啟台灣乘換案內（班次・轉乘・月台・早/樂/安）' : 'Open Taiwan Norikae Journey Planner'}
+          style={activeDrawer === 'journey' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
         >
-          <CloudSun size={12} color="#0b5cab" />
-          <span className="kpi-label">{isZh ? '氣溫' : 'Temp'}</span>
-          <span className="kpi-value num">
-            {tpeWeather?.liveTemp != null ? `${tpeWeather.liveTemp}°C` : '—'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="kpi-chip kpi-desktop-only"
-          onClick={() => runNavAction(() => onQuickAction?.('aqi'))}
-          title={isZh ? '顯示全台空氣品質 (US AQI) 測站' : 'Show Taiwan Live AQI'}
-        >
-          <Wind size={12} color={aqiStyle.dot} />
-          <span className="kpi-label">AQI</span>
-          <span className="kpi-value num" style={{ color: aqiStyle.color }}>
-            {tpeAqi != null ? `${tpeAqi} ${isZh ? aqiStyle.zh : aqiStyle.en}` : '—'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={`kpi-chip ${latestEq?.magnitude >= 4.5 ? 'kpi-chip-warn' : ''}`}
-          onClick={() => runNavAction(() => onOpenAlertsDrawer('eq'))}
-          title={isZh ? '查看中央氣象署與 USGS 台灣即時地震報告' : 'View CWA + USGS Earthquakes'}
-        >
-          <Activity size={12} color={latestEq?.magnitude >= 4.5 ? '#dc2626' : '#ea580c'} />
-          <span className="kpi-label">{isZh ? '地震' : 'Quake'}</span>
-          <span className="kpi-value num" style={{ color: latestEq?.magnitude >= 4.5 ? '#dc2626' : '#ea580c' }}>
-            {latestEq ? `M${latestEq.magnitude} (${eqCount})` : eqCount}
+          <Compass size={12} color="#0b5cab" />
+          <span className="kpi-label">{isZh ? '乘換案內' : 'Norikae'}</span>
+          <span className="kpi-value" style={{ color: '#0b5cab' }}>
+            {isZh ? '早/樂/安' : 'Plan'}
           </span>
         </button>
 
         <button
           type="button"
           className="kpi-chip"
-          onClick={() => runNavAction(() => onOpenAlertsDrawer('news'))}
-          title={isZh ? '查看台灣即時新聞與自動地理定位' : 'View Live Geocoded Taiwan News'}
-        >
-          <Newspaper size={12} color="#4f46e5" />
-          <span className="kpi-label">{isZh ? '即時新聞' : 'News'}</span>
-          <span className="kpi-value num" style={{ color: '#4f46e5' }}>{newsCount}</span>
-        </button>
-
-        <button
-          type="button"
-          className="kpi-chip"
-          onClick={() => runNavAction(() => onOpenHighwaysDrawer?.('corridors'))}
-          title={isZh ? '查看全台 54 段國道、ETC 門架與費率分類' : 'View 54 Highways, ETC & Tolls'}
-          style={activeDrawer === 'highways' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
-        >
-          <span className="kpi-label">{isZh ? '國道 / ETC' : 'Hwy / ETC'}</span>
-          <span className="kpi-value num" style={{ color: hwAlerts > 0 ? '#ea580c' : '#0b5cab' }}>
-            54{hwAlerts > 0 ? ` (${hwAlerts}擠)` : ''}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="kpi-chip kpi-desktop-only"
           onClick={() => runNavAction(() => onOpenInterchangeDrawer?.())}
-          title={isZh ? '開啟全台 32 座高鐵/台鐵/捷運共同轉乘看板（路線色／月台／車次／方向）' : 'Open Taiwan 32-Hub Joint Rail Interchange Board'}
+          title={isZh
+            ? `開啟全台 ${RAIL_INTERCHANGE_HUBS.length} 座高鐵/台鐵/捷運共同轉乘看板（路線色／月台／車次／方向）`
+            : `Open Taiwan ${RAIL_INTERCHANGE_HUBS.length}-Hub Joint Rail Interchange Board`}
           style={activeDrawer === 'interchange' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
         >
-          <span className="kpi-label">{isZh ? '🚉 鐵路轉乘' : '🚉 Rail Hubs'}</span>
+          <span className="kpi-label">{isZh ? '🚉 轉乘看板' : '🚉 Hubs'}</span>
           <span className="kpi-value num" style={{ color: '#0b5cab' }}>{RAIL_INTERCHANGE_HUBS.length}樞紐</span>
         </button>
 
@@ -570,13 +520,46 @@ export default function TopBar({
 
         <button
           type="button"
-          className="kpi-chip kpi-desktop-only"
-          onClick={() => runNavAction(onOpenAirportDrawer)}
-          title={isZh ? '查看桃園機場 (TPE) 實時航班起降' : 'Open TPE Airport Live Flights'}
+          className="kpi-chip"
+          onClick={() => runNavAction(() => onOpenHighwaysDrawer?.('corridors'))}
+          title={isZh ? '查看全台 54 段國道、ETC 門架與費率分類' : 'View 54 Highways, ETC & Tolls'}
+          style={activeDrawer === 'highways' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
         >
-          <Plane size={12} color="#0369a1" />
-          <span className="kpi-label">{isZh ? '桃園航班' : 'TPE Flights'}</span>
-          <span className="kpi-value num" style={{ color: '#0369a1' }}>{totalFlights || '—'}</span>
+          <span className="kpi-label">{isZh ? '🛣️ 國道 / ETC' : '🛣️ Hwy / ETC'}</span>
+          <span className="kpi-value num" style={{ color: hwAlerts > 0 ? '#ea580c' : '#0b5cab' }}>
+            54{hwAlerts > 0 ? ` (${hwAlerts}擠)` : ''}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip"
+          onClick={() => runNavAction(onOpenWeatherDrawer)}
+          title={isZh ? '查看 22 縣市實時天氣、雷達與空品 AQI' : 'View 22 Counties Weather, Radar & AQI'}
+        >
+          <CloudSun size={12} color="#0b5cab" />
+          <span className="kpi-label">{isZh ? '天氣 / AQI' : 'Wx / AQI'}</span>
+          <span className="kpi-value num">
+            {tpeWeather?.liveTemp != null ? `${tpeWeather.liveTemp}°C` : '—'}
+          </span>
+          {tpeAqi != null && (
+            <span className="kpi-value num" style={{ color: aqiStyle.color, fontSize: 10.5 }}>
+              · {tpeAqi}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          className={`kpi-chip ${latestEq?.magnitude >= 4.5 ? 'kpi-chip-warn' : ''}`}
+          onClick={() => runNavAction(() => onOpenAlertsDrawer('eq'))}
+          title={isZh ? '查看中央氣象署與 USGS 台灣即時地震報告' : 'View CWA + USGS Earthquakes'}
+        >
+          <Activity size={12} color={latestEq?.magnitude >= 4.5 ? '#dc2626' : '#ea580c'} />
+          <span className="kpi-label">{isZh ? '地震' : 'Quake'}</span>
+          <span className="kpi-value num" style={{ color: latestEq?.magnitude >= 4.5 ? '#dc2626' : '#ea580c' }}>
+            {latestEq ? `M${latestEq.magnitude} (${eqCount})` : eqCount}
+          </span>
         </button>
 
         <button

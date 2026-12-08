@@ -703,7 +703,7 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
   const lineColor = line.color;
   const lineTextColor = getRailTextColor(lineColor);
   thsrTrains.forEach((rec) => {
-    const [trainNo, dir, , endZh, serviceClass, stops] = rec;
+    const [trainNo, dir, startZh, endZh, serviceClass, stops] = rec;
     const stopIdx = stops.findIndex(([sid]) => matchingIds.has(sid));
     if (stopIdx === -1 || stopIdx === stops.length - 1) return;
     const depM = stops[stopIdx][2];
@@ -720,15 +720,23 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
       labelZh: min <= 1 ? '進站中' : `${min} 分鐘`,
       labelEn: min <= 1 ? 'Arriving' : `${min} min`,
       trainNo: `${trainNo}次`,
+      rawTrainNo: trainNo,
       serviceClass: serviceClass || '標準車',
       dirLabel: dLabel,
+      originZh: startZh || (dKey === 0 ? '南港' : '左營'),
       destZh: dZh,
       destEn: dKey === 0 ? 'Zuoying' : 'Nangang',
+      arrTime: formatTaipeiHHMM(stops[stopIdx][1]),
       depTime: formatTaipeiHHMM(depM),
       delayMin: 0,
       hasLiveBoard: false,
       source: 'tdx_official',
       tag: `${serviceClass} · ${dLabel}`,
+      stopsCount: stops.length,
+      remainingStops: Math.max(1, stops.length - 1 - stopIdx),
+      totalDurationMin: Math.max(1, (stops[stops.length - 1]?.[1] ?? depM) - (stops[0]?.[2] ?? depM)),
+      lineCode: 'THSR',
+      system: 'thsr',
       platform: plat.platform,
       trackShort: plat.short,
       platformNote: plat.note,
@@ -740,11 +748,11 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
   const directions = [];
   if (byDir[0].length) {
     byDir[0].sort((a, b) => a.min - b.min);
-    directions.push({ dest: '左營', dirLabel: '南下', trains: byDir[0].slice(0, 4) });
+    directions.push({ dest: '左營', dirLabel: '南下', trains: byDir[0].slice(0, 8) });
   }
   if (byDir[1].length) {
     byDir[1].sort((a, b) => a.min - b.min);
-    directions.push({ dest: '南港', dirLabel: '北上', trains: byDir[1].slice(0, 4) });
+    directions.push({ dest: '南港', dirLabel: '北上', trains: byDir[1].slice(0, 8) });
   }
   if (!directions.length) return null;
   return {
@@ -784,7 +792,7 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
   const liveByNo = traLiveBoard?.byTrainNo || {};
   const byDir = { 0: [], 1: [] };
   traTrains.forEach((rec) => {
-    const [trainNo, dir, typeZh, tripLine, , endZh, stops] = rec;
+    const [trainNo, dir, typeZh, tripLine, startZh, endZh, stops] = rec;
     const stopIdx = stops.findIndex(([sid]) => matchingIds.has(sid));
     if (stopIdx === -1 || stopIdx === stops.length - 1) return;
     const schedDepM = stops[stopIdx][2];
@@ -804,16 +812,24 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
       labelZh: min <= 1 ? '進站中' : `${min} 分鐘`,
       labelEn: min <= 1 ? 'Arriving' : `${min} min`,
       trainNo: `${trainNo}次`,
+      rawTrainNo: trainNo,
       serviceClass: typeZh || '區間車',
       tripLineTag,
       dirLabel,
+      originZh: startZh || '',
       destZh: endZh || '',
       destEn: endZh || '',
+      arrTime: formatTaipeiHHMM(stops[stopIdx][1]),
       depTime: formatTaipeiHHMM(schedDepM),
       delayMin,
       hasLiveBoard: Boolean(liveInfo),
       source: liveInfo ? 'tdx_live' : 'tdx_official',
       tag: `${typeZh}${tripLineTag ? ` · ${tripLineTag}` : ''}`,
+      stopsCount: stops.length,
+      remainingStops: Math.max(1, stops.length - 1 - stopIdx),
+      totalDurationMin: Math.max(1, (stops[stops.length - 1]?.[1] ?? schedDepM) - (stops[0]?.[2] ?? schedDepM)),
+      lineCode: primaryTraLine,
+      system: 'tra',
       platform: plat.platform,
       trackShort: plat.short,
       platformNote: plat.note,
@@ -825,11 +841,11 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
   const directions = [];
   if (byDir[0].length) {
     byDir[0].sort((a, b) => a.min - b.min);
-    directions.push({ dest: byDir[0][0].destZh, dirLabel: '順行', trains: byDir[0].slice(0, 5) });
+    directions.push({ dest: byDir[0][0].destZh, dirLabel: '順行', trains: byDir[0].slice(0, 8) });
   }
   if (byDir[1].length) {
     byDir[1].sort((a, b) => a.min - b.min);
-    directions.push({ dest: byDir[1][0].destZh, dirLabel: '逆行', trains: byDir[1].slice(0, 5) });
+    directions.push({ dest: byDir[1][0].destZh, dirLabel: '逆行', trains: byDir[1].slice(0, 8) });
   }
   if (!directions.length) return null;
 
@@ -926,6 +942,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             labelZh: est <= 1 ? '進站中' : `${est} 分鐘`,
             labelEn: est <= 1 ? 'Arriving' : `${est} min`,
             trainNo: runNum,
+            rawTrainNo: runNum.replace(/次$/, ''),
             serviceClass: svcClass,
             dirLabel: dLabel,
             destZh: dZh,
@@ -935,6 +952,9 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             hasLiveBoard: true,
             source: 'tdx_live',
             tag: dLabel,
+            stopsCount: line.stations?.length || 16,
+            lineCode: line.code,
+            system: line.system,
             platform: plat.platform,
             trackShort: plat.short,
             platformNote: plat.note,
@@ -987,6 +1007,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           labelZh: '收班時段 (首班 06:00)',
           labelEn: 'Closed (First 06:00)',
           trainNo: '--',
+          rawTrainNo: '',
           serviceClass: '營運休息',
           dirLabel,
           destZh,
@@ -995,6 +1016,9 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           delayMin: 0,
           source: 'estimated',
           tag: dirLabel,
+          stopsCount: line.stations?.length || 12,
+          lineCode: line.code,
+          system: line.system,
           platform: plat.platform,
           trackShort: plat.short,
           platformNote: plat.note,
@@ -1038,6 +1062,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           labelZh: m <= 1 ? '進站中' : `${m} 分鐘`,
           labelEn: m <= 1 ? 'Arriving' : `${m} min`,
           trainNo,
+          rawTrainNo: trainNo.replace(/次$/, ''),
           serviceClass,
           dirLabel,
           destZh,
@@ -1047,6 +1072,9 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           hasLiveBoard: false,
           source: 'estimated',
           tag: dirLabel,
+          stopsCount: line.stations?.length || 12,
+          lineCode: line.code,
+          system: line.system,
           platform: plat.platform,
           trackShort: plat.short,
           platformNote: plat.note,

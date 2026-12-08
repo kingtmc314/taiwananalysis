@@ -46,8 +46,9 @@ import {
 import { computeBusScheduleView, formatEtaSec } from '../services/twBusApi';
 import { wmoCodeLabel } from '../services/realtimeApi';
 import { decodePolylinePoints } from '../utils/busPolyline';
-import { buildVectorPinHtml, renderSvgGlyph } from '../utils/mapPinIcons';
+import { buildLiveVehicleIconHtml, buildVectorPinHtml, renderSvgGlyph } from '../utils/mapPinIcons';
 import { getRailTextColor, RAIL_LINE_SHORT } from '../utils/railPlatform';
+import { formatDurationZh } from '../utils/railTrainDetail';
 import {
   formatMetricValue,
   getAqiBadgeStyle,
@@ -169,6 +170,7 @@ export default function TWMapCanvas({
   activeJourneyOverlay,
   highlightedLineCode,
   activeInterchangeHub,
+  activeTrainDetail,
   activeBusRoute,
   activeBusDir = 0,
   activeBusLiveData,
@@ -182,6 +184,8 @@ export default function TWMapCanvas({
   onSelectCounty,
   onSelectRailStation,
   onExpandRailStation,
+  onSelectTrain,
+  onExpandTrain,
   onSelectPoi,
   onExpandPoi,
   onLocateMe,
@@ -228,6 +232,8 @@ export default function TWMapCanvas({
     onSelectCounty,
     onSelectRailStation,
     onExpandRailStation,
+    onSelectTrain,
+    onExpandTrain,
     onSelectPoi,
     onExpandPoi,
     onSelectBusStop,
@@ -241,6 +247,11 @@ export default function TWMapCanvas({
   const triggerSelectRail = useCallback((stn) => {
     activeDetailCallbackRef.current = () => callbacksRef.current.onExpandRailStation?.(stn);
     callbacksRef.current.onSelectRailStation?.(stn, false);
+  }, []);
+
+  const triggerSelectTrain = useCallback((veh) => {
+    activeDetailCallbackRef.current = () => callbacksRef.current.onExpandTrain?.(veh);
+    callbacksRef.current.onSelectTrain?.(veh, false);
   }, []);
 
   const triggerSelectPoi = useCallback((poiObj) => {
@@ -302,6 +313,7 @@ export default function TWMapCanvas({
       'railTracks',
       'railStations',
       'interchangeHalo',
+      'trainRoute',
       'busRoute',
       'liveVehicles',
       'earthquakes',
@@ -1101,8 +1113,10 @@ export default function TWMapCanvas({
         badgeTxt = `${v.shortNo} 往${dstShort}`;
       }
 
-      const delayBadge = v.delayMin > 0 ? `<span class="tw-veh-delay">+${v.delayMin}</span>` : '';
-      const iconHtml = `<div class="tw-live-vehicle" style="background:${v.color};"><span style="display:inline-block;transform:rotate(${Math.round(v.bearing)}deg);line-height:1;">▲</span><span>${escapeHtml(badgeTxt)}</span>${delayBadge}</div>`;
+      const iconHtml = buildLiveVehicleIconHtml(v, badgeTxt, {
+        selected: activeTrainDetail?.id === v.id,
+        textColor: getRailTextColor(v.color),
+      });
 
       const statusText = v.hasLiveBoard
         ? v.delayMin > 0
@@ -1114,14 +1128,29 @@ export default function TWMapCanvas({
       const statusBg = v.delayMin > 0 ? '#fee2e2' : v.hasLiveBoard ? '#dcfce7' : v.isOfficial ? '#e0f2fe' : '#f1f5f9';
       const statusFg = v.delayMin > 0 ? '#b91c1c' : v.hasLiveBoard ? '#15803d' : v.isOfficial ? '#0369a1' : '#475569';
       const sysHeader =
-        v.kind === 'THSR' ? '台灣高鐵 THSR' : v.kind === 'TRA' ? `台鐵 ${v.lineZh}` : v.lineZh;
+        v.kind === 'THSR'
+          ? '台灣高鐵 THSR'
+          : v.kind === 'TRA'
+            ? (v.lineZh?.startsWith('台鐵') ? v.lineZh : `台鐵 ${v.lineZh}`)
+            : v.lineZh;
       const etaLabel = v.dwelling ? '停靠中' : v.etaMin <= 1 ? '即將進站' : `約 ${v.etaMin} 分`;
+      const nextPlatHtml = v.nextPlatform
+        ? ` <span style="display:inline-block;padding:0 5px;border-radius:4px;background:#fff;border:1.5px solid ${v.color};color:#0f172a;font-weight:900;font-size:10px;vertical-align:1px;">${escapeHtml(v.nextPlatform)}</span>`
+        : '';
+      const stopsMetaRow = v.stopsCount
+        ? `<div style="font-size:10.5px;color:#334155;margin-top:3px;font-weight:600;">沿途共 <b>${v.stopsCount}</b> 站${v.totalDurationMin ? ` · 全程 ${escapeHtml(formatDurationZh(v.totalDurationMin))}` : ''}</div>`
+        : '';
+      const previewRow =
+        Array.isArray(v.nextStopsPreview) && v.nextStopsPreview.length > 0
+          ? `<div style="font-size:10.5px;color:#475569;margin-top:2px;">後續：${v.nextStopsPreview.map((s) => `${escapeHtml(s.nameZh)} ${escapeHtml(s.depTime)}`).join(' → ')}</div>`
+          : '';
       const tripTimesRow =
         v.originDepTime && v.finalArrTime
-          ? `<div style="font-size:10.5px;color:#64748b;margin-top:3px;">全線時刻：${escapeHtml(v.originDepTime)} 發 → ${escapeHtml(v.finalArrTime)} 抵 · ${v.speedKmh} km/h</div>`
-          : `<div style="font-size:10.5px;color:#64748b;margin-top:3px;">推估時速 ~${v.speedKmh} km/h · 航向 ${Math.round(v.bearing)}°</div>`;
+          ? `<div style="font-size:10.5px;color:#64748b;margin-top:2px;">全線時刻：${escapeHtml(v.originDepTime)} 發 → ${escapeHtml(v.finalArrTime)} 抵 · ${v.speedKmh} km/h</div>`
+          : `<div style="font-size:10.5px;color:#64748b;margin-top:2px;">推估時速 ~${v.speedKmh} km/h · 航向 ${Math.round(v.bearing)}°</div>`;
 
-      const popupHtml = `<div class="tw-popup-no-detail" style="min-width:230px;">
+      const wrapClass = v.kind === 'FERRY' ? ' class="tw-popup-no-detail"' : '';
+      const popupHtml = `<div${wrapClass} style="min-width:236px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
           <span style="font-size:11px;font-weight:800;color:${v.color};">${escapeHtml(sysHeader)}</span>
           <span style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:${statusBg};color:${statusFg};">${escapeHtml(statusText)}</span>
@@ -1130,13 +1159,16 @@ export default function TWMapCanvas({
         <div style="font-size:12px;font-weight:700;color:#1e293b;margin-top:2px;">${escapeHtml(v.directionZh)} · ${escapeHtml(v.originZh)} ➔ ${escapeHtml(v.destZh)}</div>
         <div style="font-size:11.5px;color:#334155;margin-top:4px;padding-top:4px;border-top:1px dashed #e2e8f0;">
           <div>區間：<b>${escapeHtml(v.prevStationZh)}</b> ➔ <b>${escapeHtml(v.nextStationZh)}</b></div>
-          <div style="margin-top:2px;">下一站 <b>${escapeHtml(v.nextStationZh)}</b> · 表定 ${escapeHtml(v.nextArrTime || '--')} · <b style="color:#0b5cab;">${escapeHtml(etaLabel)}</b></div>
+          <div style="margin-top:2px;">下一站 <b>${escapeHtml(v.nextStationZh)}</b>${nextPlatHtml} · 表定 ${escapeHtml(v.nextArrTime || '--')} · <b style="color:#0b5cab;">${escapeHtml(etaLabel)}</b></div>
         </div>
+        ${stopsMetaRow}
+        ${previewRow}
         ${tripTimesRow}
       </div>`;
 
       const existing = vehicleMarkersRef.current[v.id];
       if (existing) {
+        existing.vehicle = v;
         existing.marker.setLatLng([v.lat, v.lng]);
         if (existing.iconHtml !== iconHtml) {
           existing.marker.setIcon(
@@ -1162,8 +1194,14 @@ export default function TWMapCanvas({
         });
         const m = L.marker([v.lat, v.lng], { icon, pane: 'vehiclePane' }).addTo(grp);
         m.bindPopup(popupHtml);
-        m.on('click', (e) => L.DomEvent.stopPropagation(e));
-        vehicleMarkersRef.current[v.id] = { marker: m, iconHtml, popupHtml };
+        m.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          const latest = vehicleMarkersRef.current[v.id]?.vehicle || v;
+          if (latest.kind !== 'FERRY') {
+            triggerSelectTrain(latest);
+          }
+        });
+        vehicleMarkersRef.current[v.id] = { marker: m, iconHtml, popupHtml, vehicle: v };
       }
     });
 
@@ -1173,7 +1211,7 @@ export default function TWMapCanvas({
         delete vehicleMarkersRef.current[id];
       }
     });
-  }, [overlays, railTracks, railSchedule, traLiveBoard, ferryRoutesData, selectedRailSystems, vehicleTick, viewportTick, zoomLevel]);
+  }, [overlays, railTracks, railSchedule, traLiveBoard, ferryRoutesData, selectedRailSystems, vehicleTick, viewportTick, zoomLevel, activeTrainDetail?.id, triggerSelectTrain]);
 
   // 8c. Trails, Marine Ferries & Taiwan Major Events
   useEffect(() => {
@@ -1863,6 +1901,55 @@ export default function TWMapCanvas({
       interactive: false,
     }).addTo(grp);
   }, [activeInterchangeHub]);
+
+  // 14c. Active Selected Train Calling Stops & Route Overlay
+  useEffect(() => {
+    const grp = layerRefs.current.trainRoute;
+    if (!grp) return;
+    grp.clearLayers();
+    if (!activeTrainDetail?.stops?.length) return;
+
+    const coords = activeTrainDetail.stops
+      .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
+      .map((s) => [s.lat, s.lng]);
+
+    if (coords.length >= 2) {
+      L.polyline(coords, {
+        color: '#ffffff',
+        weight: 8,
+        opacity: 0.72,
+        pane: 'journeyPane',
+        interactive: false,
+      }).addTo(grp);
+      L.polyline(coords, {
+        color: activeTrainDetail.color || '#0b5cab',
+        weight: 4,
+        opacity: 0.92,
+        dashArray: '8 5',
+        pane: 'journeyPane',
+        interactive: false,
+      }).addTo(grp);
+    }
+
+    activeTrainDetail.stops.forEach((st) => {
+      if (!Number.isFinite(st.lat) || !Number.isFinite(st.lng)) return;
+      const isHighlight = st.status === 'current' || st.status === 'next' || st.isFocused;
+      const isPassed = st.status === 'passed';
+      L.circleMarker([st.lat, st.lng], {
+        radius: isHighlight ? 7.5 : 5,
+        color: activeTrainDetail.color || '#0b5cab',
+        weight: isHighlight ? 3 : 2,
+        fillColor: isHighlight ? '#22c55e' : isPassed ? '#cbd5e1' : '#ffffff',
+        fillOpacity: 1,
+        pane: 'journeyPane',
+      })
+        .bindTooltip(
+          `<b>${escapeHtml(st.nameZh)}</b> · ${escapeHtml(st.depTime)} (${escapeHtml(st.platform || st.trackShort)})`,
+          { direction: 'top', offset: [0, -6] }
+        )
+        .addTo(grp);
+    });
+  }, [activeTrainDetail]);
 
   // 15. Active Taiwan Bus Route Map, Ordered Stops & Live Buses
   useEffect(() => {

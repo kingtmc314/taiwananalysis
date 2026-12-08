@@ -57,6 +57,7 @@ export default function RailInterchangeDrawer({
   railSchedule,
   traLiveBoard,
   metroLiveBoards,
+  onSelectTrain,
   onFocusHub,
   onClose,
 }) {
@@ -547,9 +548,21 @@ export default function RailInterchangeDrawer({
                         {(dirObj.trains || []).slice(0, 3).map((tr, tIdx) => {
                           const isImminent = tr.min !== null && tr.min <= 3;
                           return (
-                            <div
+                            <button
                               key={`${tr.trainNo}-${tr.depTime}-${tIdx}`}
-                              className="rail-board-row"
+                              type="button"
+                              className="rail-board-row rail-row-clickable"
+                              onClick={() =>
+                                onSelectTrain?.({
+                                  ...tr,
+                                  lineCode: tr.lineCode || line.lineCode,
+                                  system: tr.system || line.system,
+                                  lineZh: tr.lineZh || line.lineZh,
+                                  color: tr.color || line.color,
+                                  textColor: tr.textColor || line.textColor,
+                                  focusStationZh: line.stationZh || currentHub.shortZh || currentHub.zh,
+                                })
+                              }
                             >
                               <span
                                 className="rail-line-badge"
@@ -569,7 +582,7 @@ export default function RailInterchangeDrawer({
                                 {tr.trackShort || tr.platform || '1月台'}
                               </span>
 
-                              <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                                   <span style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
                                     {tr.trainNo || (isZh ? '列車' : 'Train')}
@@ -620,7 +633,8 @@ export default function RailInterchangeDrawer({
                                   )}
                                 </div>
                               </div>
-                            </div>
+                              <span style={{ color: '#94a3b8', fontWeight: 800 }}>›</span>
+                            </button>
                           );
                         })}
                       </div>
@@ -643,10 +657,17 @@ export default function RailInterchangeDrawer({
               const isImminent = row.min !== null && row.min <= 3;
 
               return (
-                <div
+                <button
                   key={`${row.lineCode}-${row.trainNo}-${row.depTime}-${idx}`}
-                  className="rail-board-row rail-chrono-row"
+                  type="button"
+                  className="rail-board-row rail-chrono-row rail-row-clickable"
                   style={{ borderLeft: `4px solid ${bg}` }}
+                  onClick={() =>
+                    onSelectTrain?.({
+                      ...row,
+                      focusStationZh: row.stationZh || currentHub.shortZh || currentHub.zh,
+                    })
+                  }
                 >
                   <span className="rail-line-badge" style={{ background: bg, color: fg }}>
                     {shortLabel}
@@ -660,7 +681,7 @@ export default function RailInterchangeDrawer({
                     {row.platform || row.trackShort || '1月台'}
                   </span>
 
-                  <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                       <span
                         className="rail-dir-chip"
@@ -720,7 +741,8 @@ export default function RailInterchangeDrawer({
                       {row.delayMin > 0 ? (isZh ? ` 晚${row.delayMin}分` : ` +${row.delayMin}m`) : ''}
                     </div>
                   </div>
-                </div>
+                  <span style={{ color: '#94a3b8', fontWeight: 800 }}>›</span>
+                </button>
               );
             })}
           </div>

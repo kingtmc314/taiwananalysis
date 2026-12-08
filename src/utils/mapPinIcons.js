@@ -112,6 +112,18 @@ const SVG_GLYPHS = {
     '<path d="M4 15l2-6h12l2 6M4 17c2 1.5 4 1.5 6 0s4-1.5 6 0 2 1 4 0M9 9V5h6v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   toll_gantry:
     '<path d="M4.5 19.5V8.5M19.5 19.5V8.5M3 8.5h18M7.5 12h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9.5 5.5a4 4 0 0 1 5 0M10.5 15h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  thsr_bullet:
+    '<path d="M12 2.5C8.5 2.5 5.5 6.8 5.2 11.5L5 16.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2l-.2-5C18.5 6.8 15.5 2.5 12 2.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 9.5c1.5-2 7.5-2 9 0l.3 2H7.2l.3-2Z" fill="currentColor" opacity="0.88"/><circle cx="8.2" cy="15.2" r="1.2" fill="currentColor"/><circle cx="15.8" cy="15.2" r="1.2" fill="currentColor"/><path d="M7 21l2-2.5M17 21l-2-2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  tra_express:
+    '<path d="M9.5 3h5M12 3v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="5" y="5" width="14" height="13.5" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.2 8h9.6v4H7.2V8Z" fill="currentColor" opacity="0.85"/><circle cx="8.5" cy="15.4" r="1.15" fill="currentColor"/><circle cx="15.5" cy="15.4" r="1.15" fill="currentColor"/><path d="M7 21l2-2.5M17 21l-2-2.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  tra_local:
+    '<rect x="5.5" y="4.5" width="13" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11.5h13M12 7v4.5" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="15" r="1.1" fill="currentColor"/><circle cx="15.5" cy="15" r="1.1" fill="currentColor"/><path d="M7 21l1.8-2.5M17 21l-1.8-2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  metro_car:
+    '<rect x="6" y="4" width="12" height="14.5" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 6.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="8" y="8.5" width="8" height="3.8" rx="1" fill="currentColor" opacity="0.85"/><circle cx="9" cy="15.4" r="1" fill="currentColor"/><circle cx="15" cy="15.4" r="1" fill="currentColor"/><path d="M8 21l1.5-2.5M16 21l-1.5-2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  lrt_tram:
+    '<path d="M10 2.5L12 4l2-1.5M12 4v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="5" y="6" width="14" height="12.5" rx="2.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 8.5h9v4.2h-9V8.5Z" fill="currentColor" opacity="0.82"/><circle cx="8.5" cy="15.5" r="1.05" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.05" fill="currentColor"/><path d="M6.5 21h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  ferry_ship:
+    '<path d="M4.5 14.5L6.5 8.5h11l2 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 8.5V5h6v3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 18c2 1.4 4 1.4 6 0s4-1.4 6 0 3 1.2 5 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
 };
 
 export function renderSvgGlyph(type = 'notice', size = 14) {
@@ -145,5 +157,40 @@ export function buildVectorPinHtml({
   return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.34)}px;background:${bg};color:#ffffff;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.32);">
     ${pulseRing}
     ${renderSvgGlyph(type, glyphSize)}
+  </div>`;
+}
+
+function escapeBadgeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function buildLiveVehicleIconHtml(
+  v,
+  badgeTxt,
+  { selected = false, textColor = '#ffffff' } = {}
+) {
+  let glyphType = 'metro_car';
+  if (v.system === 'thsr') glyphType = 'thsr_bullet';
+  else if (v.system === 'tra') glyphType = v.isExpress ? 'tra_express' : 'tra_local';
+  else if (v.kind === 'LRT' || v.system === 'lrt') glyphType = 'lrt_tram';
+  else if (v.kind === 'FERRY') glyphType = 'ferry_ship';
+
+  const bearing = Math.round(v.bearing || 0);
+  const bg = v.color || '#0b5cab';
+  const delayHtml =
+    v.delayMin > 0
+      ? `<span class="tw-veh-delay">+${v.delayMin}</span>`
+      : '';
+
+  return `<div class="tw-veh-wrap">
+    <div class="tw-veh-pod${selected ? ' is-selected' : ''}" style="background:${bg};color:${textColor};--veh-color:${bg};">
+      <span class="tw-veh-heading" style="transform:rotate(${bearing}deg);border-bottom-color:${bg};"></span>
+      ${renderSvgGlyph(glyphType, 14)}
+    </div>
+    <span class="tw-veh-tag" style="border-left-color:${bg};">${escapeBadgeHtml(badgeTxt)}${delayHtml}</span>
   </div>`;
 }

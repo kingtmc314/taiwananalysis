@@ -10,6 +10,7 @@ import {
   normalizeTwStationName,
 } from '../data/twRailData';
 import { haversineKm } from './metrics';
+import { resolveRailPlatform } from './railPlatform';
 
 const trackCache = new WeakMap();
 
@@ -272,8 +273,15 @@ export function estimateLiveTaiwanVehicles({
       addedThsr += 1;
 
       const dKey = dir === 1 ? 1 : 0;
+      const dLabel = dKey === 0 ? '南下' : '北上';
       const bear = dNext >= dPrev ? pos.bearing : (pos.bearing + 180) % 360;
       const etaMin = Math.max(0, Math.round(leg.next[1] - leg.t));
+      const nextIdx = stops.findIndex(([sid]) => sid === leg.next[0]);
+      const nextStopsPreview = (nextIdx >= 0 ? stops.slice(nextIdx, nextIdx + 3) : []).map((s) => ({
+        nameZh: stnNames[s[0]] || s[0],
+        depTime: formatTaipeiHHMM(s[2] ?? s[1]),
+      }));
+      const nextPlat = resolveRailPlatform(nextName, 'THSR', dKey, serviceClass || '標準車', trainNo, dLabel, endZh);
 
       vehicles.push({
         id: `thsr-${trainNo}`,
@@ -285,15 +293,19 @@ export function estimateLiveTaiwanVehicles({
         shortNo: trainNo,
         serviceClass: serviceClass || '標準車',
         isExpress: true,
-        directionZh: dKey === 0 ? '南下' : '北上',
+        directionZh: dLabel,
         dirShort: dKey === 0 ? '南' : '北',
         originZh: startZh,
         destZh: endZh,
         prevStationZh: `${prevName}站`,
         nextStationZh: `${nextName}站`,
+        nextPlatform: nextPlat.platform,
         nextArrTime: formatTaipeiHHMM(leg.next[1]),
         originDepTime: formatTaipeiHHMM(stops[0][2]),
         finalArrTime: formatTaipeiHHMM(stops[stops.length - 1][1]),
+        stopsCount: stops.length,
+        totalDurationMin: Math.max(1, (stops[stops.length - 1]?.[1] ?? 0) - (stops[0]?.[2] ?? 0)),
+        nextStopsPreview,
         etaMin,
         delayMin: 0,
         hasLiveBoard: false,
@@ -418,6 +430,20 @@ export function estimateLiveTaiwanVehicles({
 
       const prevNm = traNames[leg.prev[0]] || pOsm.name_zh;
       const nextNm = traNames[leg.next[0]] || nOsm.name_zh;
+      const nextIdx = stops.findIndex(([sid]) => sid === leg.next[0]);
+      const nextStopsPreview = (nextIdx >= 0 ? stops.slice(nextIdx, nextIdx + 3) : []).map((s) => ({
+        nameZh: (traNames[s[0]] || s[0]).replace(/車站$/, ''),
+        depTime: formatTaipeiHHMM((s[2] ?? s[1]) + delayMin),
+      }));
+      const nextPlat = resolveRailPlatform(
+        nextNm,
+        bestLineCode,
+        dir === 1 ? 1 : 0,
+        typeZh || '區間車',
+        trainNo,
+        railDirZh,
+        endZh
+      );
 
       vehicles.push({
         id: `tra-${trainNo}`,
@@ -436,9 +462,13 @@ export function estimateLiveTaiwanVehicles({
         destZh: endZh,
         prevStationZh: `${prevNm.replace(/車站$/, '')}站`,
         nextStationZh: `${nextNm.replace(/車站$/, '')}站`,
+        nextPlatform: nextPlat.platform,
         nextArrTime: formatTaipeiHHMM(leg.next[1] + delayMin),
         originDepTime: formatTaipeiHHMM(stops[0][2]),
         finalArrTime: formatTaipeiHHMM(stops[stops.length - 1][1] + delayMin),
+        stopsCount: stops.length,
+        totalDurationMin: Math.max(1, (stops[stops.length - 1]?.[1] ?? 0) - (stops[0]?.[2] ?? 0)),
+        nextStopsPreview,
         etaMin,
         delayMin,
         hasLiveBoard: Boolean(liveInfo),
@@ -544,6 +574,15 @@ export function estimateLiveTaiwanVehicles({
           const dirShort = dir === 0 ? meta?.dir0Short || '南' : meta?.dir1Short || '北';
           const originZh = dir === 0 ? meta?.startDestZh || '' : meta?.endDestZh || '';
           const destZh = dir === 0 ? meta?.endDestZh || '' : meta?.startDestZh || '';
+          const nextPlat = resolveRailPlatform(
+            nextStn,
+            ln.code,
+            dir,
+            svcClass,
+            trainNo,
+            directionZh,
+            destZh
+          );
 
           vehicles.push({
             id: `veh-${ln.code}-${dir}-${k}`,
@@ -561,7 +600,9 @@ export function estimateLiveTaiwanVehicles({
             destZh,
             prevStationZh: prevStn,
             nextStationZh: nextStn,
+            nextPlatform: nextPlat.platform,
             nextArrTime: formatTaipeiHHMM(curMin + etaMin),
+            stopsCount: stops.length || ln.stations?.length || 14,
             etaMin,
             delayMin: 0,
             hasLiveBoard: false,

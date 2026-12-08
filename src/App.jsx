@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Layers, Map as MapIcon, Newspaper, Search } from 'lucide-react';
+import { BarChart3, Compass, Layers, Map as MapIcon, Newspaper } from 'lucide-react';
 import AirportDrawer from './components/AirportDrawer';
 import AnalyticsView from './components/AnalyticsView';
 import BusRoutesDrawer from './components/BusRoutesDrawer';
@@ -18,6 +18,7 @@ import RouteSearchDrawer from './components/RouteSearchDrawer';
 import SmartFinderView from './components/SmartFinderView';
 import TWMapCanvas from './components/TWMapCanvas';
 import TopBar from './components/TopBar';
+import TrainDetailDrawer from './components/TrainDetailDrawer';
 import WeatherForecastDrawer from './components/WeatherForecastDrawer';
 import EventsDrawer from './components/EventsDrawer';
 import SmartRunningDrawer from './components/SmartRunningDrawer';
@@ -34,6 +35,7 @@ import {
   RAIL_INTERCHANGE_HUBS,
   findInterchangeHubForStation,
 } from './data/twRailInterchange';
+import { lookupTrainDetail } from './utils/railTrainDetail';
 import { fetchAllRealtimeData } from './services/realtimeApi';
 import {
   fetchBusIndex,
@@ -170,8 +172,10 @@ export default function App() {
   const [selectedRailStation, setSelectedRailStation] = useState(null);
   const [selectedPoi, setSelectedPoi] = useState(null);
   const [poiExpanded, setPoiExpanded] = useState(false); // 2-stage invariant: opens drawer ONLY after clicking "詳情 ›"
-  const [activeDrawer, setActiveDrawer] = useState(null); // null | 'alerts' | 'highways' | 'interchange' | 'bus' | 'weather' | 'airport' | 'route' | 'journey' | 'nearby'
+  const [activeDrawer, setActiveDrawer] = useState(null); // null | 'alerts' | 'highways' | 'interchange' | 'train' | 'bus' | 'weather' | 'airport' | 'route' | 'journey' | 'nearby'
   const [selectedInterchangeHubId, setSelectedInterchangeHubId] = useState('hub_taipei');
+  const [selectedTrainRef, setSelectedTrainRef] = useState(null);
+  const [trainReturnState, setTrainReturnState] = useState(null);
   const activeInterchangeHub =
     activeDrawer === 'interchange'
       ? RAIL_INTERCHANGE_BY_ID[selectedInterchangeHubId] || RAIL_INTERCHANGE_HUBS[0]
@@ -519,6 +523,8 @@ export default function App() {
     setSelectedRegionId(null);
     setSelectedCountyId(null);
     setSelectedRailStation(null);
+    setSelectedTrainRef(null);
+    setTrainReturnState(null);
     setSelectedPoi(null);
     setPoiExpanded(false);
   }, []);
@@ -579,6 +585,8 @@ export default function App() {
     setHighlightedTrailId(null);
     setHighlightedFerryId(null);
     setActiveJourneyOverlay(null);
+    setSelectedTrainRef(null);
+    setTrainReturnState(null);
     handleClearBusRoute();
   }, [handleClearBusRoute]);
 
@@ -688,6 +696,8 @@ export default function App() {
       setSelectedPoi(null);
       setSelectedCountyId(null);
       setSelectedRegionId(null);
+      setSelectedTrainRef(null);
+      setTrainReturnState(null);
       setSelectedRailStation(stn);
       if (expand) {
         setActiveDrawer(null);
@@ -706,6 +716,85 @@ export default function App() {
     },
     [handleSelectRailStation]
   );
+
+  const activeTrainDetail = useMemo(() => {
+    if (activeDrawer !== 'train' || !selectedTrainRef) return null;
+    return lookupTrainDetail(selectedTrainRef, new Date(), railSchedule, traLiveBoard, railTracks);
+  }, [activeDrawer, selectedTrainRef, railSchedule, traLiveBoard, railTracks]);
+
+  const handleOpenTrainDetail = useCallback((trainRef, returnMeta = null) => {
+    if (!trainRef) return;
+    setActiveView('map');
+    setSelectedCountyId(null);
+    setSelectedRegionId(null);
+    setSelectedPoi(null);
+    setPoiExpanded(false);
+    if (returnMeta?.type !== 'station') {
+      setSelectedRailStation(null);
+    }
+    setSelectedTrainRef(trainRef);
+    setTrainReturnState(returnMeta);
+    setActiveDrawer('train');
+    const lineCode = String(trainRef.lineCode || '');
+    const sysKey =
+      trainRef.system === 'thsr' || lineCode === 'THSR'
+        ? 'thsr'
+        : trainRef.system === 'tra' || lineCode.startsWith('TRA_')
+          ? 'tra'
+          : trainRef.system === 'lrt' || trainRef.kind === 'LRT'
+            ? 'lrt'
+            : 'mrt';
+    setOverlays((p) => (p[sysKey] ? p : { ...p, [sysKey]: true }));
+  }, []);
+
+  const handleSelectLiveTrain = useCallback(
+    (veh, expand = false) => {
+      if (!veh) return;
+      if (expand) {
+        handleOpenTrainDetail(veh, null);
+      }
+    },
+    [handleOpenTrainDetail]
+  );
+
+  const handleFocusTrain = useCallback(
+    (detail) => {
+      const sys = detail?.system;
+      const sysKey = sys === 'thsr' ? 'thsr' : sys === 'tra' ? 'tra' : sys === 'lrt' ? 'lrt' : 'mrt';
+      setOverlays((p) => ({ ...p, [sysKey]: true, live_vehicles: true }));
+      const validStops = (detail?.stops || []).filter(
+        (s) => Number.isFinite(s.lat) && Number.isFinite(s.lng)
+      );
+      const priorityStop =
+        validStops.find((s) => s.status === 'current' || s.status === 'next' || s.isFocused) ||
+        validStops[Math.floor(validStops.length / 2)];
+      const lat = Number.isFinite(selectedTrainRef?.lat) ? selectedTrainRef.lat : priorityStop?.lat;
+      const lng = Number.isFinite(selectedTrainRef?.lng) ? selectedTrainRef.lng : priorityStop?.lng;
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        setFocusTarget({ lat, lng, zoom: sys === 'thsr' ? 10 : 12, t: Date.now() });
+      }
+    },
+    [selectedTrainRef]
+  );
+
+  const handleBackFromTrain = useCallback(() => {
+    setSelectedTrainRef(null);
+    setTrainReturnState(null);
+    if (trainReturnState?.type === 'station' && trainReturnState.station) {
+      setActiveDrawer(null);
+      setSelectedRailStation(trainReturnState.station);
+      setPoiExpanded(true);
+    } else if (trainReturnState?.type === 'interchange') {
+      setPoiExpanded(false);
+      if (trainReturnState.hubId) setSelectedInterchangeHubId(trainReturnState.hubId);
+      setActiveDrawer('interchange');
+    } else if (trainReturnState?.type === 'journey') {
+      setPoiExpanded(false);
+      setActiveDrawer('journey');
+    } else {
+      setActiveDrawer(null);
+    }
+  }, [trainReturnState]);
 
   const handleSelectPoi = useCallback((poiObj, expand = false) => {
     if (!poiObj) return;
@@ -993,6 +1082,7 @@ export default function App() {
             activeJourneyOverlay={activeJourneyOverlay}
             highlightedLineCode={highlightedLineCode}
             activeInterchangeHub={activeInterchangeHub}
+            activeTrainDetail={activeTrainDetail}
             activeBusRoute={activeBusRouteDetail}
             activeBusDir={activeBusDir}
             activeBusLiveData={activeBusLiveData}
@@ -1012,6 +1102,8 @@ export default function App() {
             onSelectCounty={handleSelectCounty}
             onSelectRailStation={handleSelectRailStation}
             onExpandRailStation={handleExpandRailStation}
+            onSelectTrain={handleSelectLiveTrain}
+            onExpandTrain={(veh) => handleSelectLiveTrain(veh, true)}
             onSelectPoi={handleSelectPoi}
             onExpandPoi={handleExpandPoi}
             onLocateMe={handleLocateMe}
@@ -1026,6 +1118,8 @@ export default function App() {
               setEtcGroupFilter('all');
               setHighlightedTrailId(null);
               setHighlightedFerryId(null);
+              setSelectedTrainRef(null);
+              setTrainReturnState(null);
               handleClearBusRoute();
               setFocusTarget({ reset: true, t: Date.now() });
             }}
@@ -1066,6 +1160,13 @@ export default function App() {
               liveData={liveData}
               poiPacks={poiPacks}
               onSelectStation={(c) => handleSelectRailStation(c, true)}
+              onSelectTrain={(tr) =>
+                handleOpenTrainDetail(tr, {
+                  type: 'station',
+                  station: selectedRailStation,
+                  label: lang === 'zh' ? selectedRailStation?.name_zh || '車站' : 'Station',
+                })
+              }
               onOpenInterchangeHub={(hid) => handleOpenInterchangeDrawer(hid)}
               onFocusPoi={(lat, lng, layer, obj) => handleFocusLocation(lat, lng, 15, layer, obj)}
               onPlanJourneyTo={(destObj) => {
@@ -1089,11 +1190,40 @@ export default function App() {
               railSchedule={railSchedule}
               traLiveBoard={traLiveBoard}
               metroLiveBoards={metroLiveBoards}
+              onSelectTrain={(tr) =>
+                handleOpenTrainDetail(tr, {
+                  type: 'interchange',
+                  hubId: selectedInterchangeHubId,
+                  label: lang === 'zh' ? '轉乘看板' : 'Hubs',
+                })
+              }
               onFocusHub={(h) => {
                 setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
                 setFocusTarget({ lat: h.lat, lng: h.lng, zoom: 15, t: Date.now() });
               }}
               onClose={() => setActiveDrawer(null)}
+            />
+          )}
+
+          {!poiExpanded && activeDrawer === 'train' && selectedTrainRef && (
+            <TrainDetailDrawer
+              lang={lang}
+              trainRef={selectedTrainRef}
+              railTracks={railTracks}
+              railSchedule={railSchedule}
+              traLiveBoard={traLiveBoard}
+              onSelectStation={(st) => {
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                handleSelectRailStation(st, true);
+              }}
+              onFocusTrain={handleFocusTrain}
+              onBack={trainReturnState ? handleBackFromTrain : null}
+              backLabel={trainReturnState?.label}
+              onClose={() => {
+                setSelectedTrainRef(null);
+                setTrainReturnState(null);
+                setActiveDrawer(null);
+              }}
             />
           )}
 
@@ -1299,9 +1429,21 @@ export default function App() {
             <JourneyPlannerDrawer
               lang={lang}
               railTracks={railTracks}
+              railSchedule={railSchedule}
+              traLiveBoard={traLiveBoard}
               userLocation={userLocation}
               initialDest={journeyDest}
               onShowRouteOverlay={setActiveJourneyOverlay}
+              onSelectTrain={(tr) =>
+                handleOpenTrainDetail(tr, {
+                  type: 'journey',
+                  label: lang === 'zh' ? '乘換案內' : 'Norikae',
+                })
+              }
+              onSelectStation={(st) => {
+                setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+                handleSelectRailStation(st, true);
+              }}
               onClose={() => setActiveDrawer(null)}
             />
           )}
@@ -1412,7 +1554,7 @@ export default function App() {
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button
           type="button"
-          className={`mobile-nav-btn ${activeView === 'map' && !sidebarOpen && activeDrawer !== 'alerts' && activeDrawer !== 'route' ? 'active' : ''}`}
+          className={`mobile-nav-btn ${activeView === 'map' && !sidebarOpen && activeDrawer !== 'alerts' && activeDrawer !== 'route' && activeDrawer !== 'journey' ? 'active' : ''}`}
           onClick={() => {
             setActiveView('map');
             setSidebarOpen(false);
@@ -1458,16 +1600,16 @@ export default function App() {
 
         <button
           type="button"
-          className={`mobile-nav-btn ${activeView === 'map' && activeDrawer === 'route' ? 'active' : ''}`}
+          className={`mobile-nav-btn ${activeView === 'map' && (activeDrawer === 'journey' || activeDrawer === 'route') ? 'active' : ''}`}
           onClick={() => {
             setActiveView('map');
             setSidebarOpen(false);
             closeAllDrawers();
-            setActiveDrawer('route');
+            setActiveDrawer('journey');
           }}
         >
-          <Search size={18} />
-          <span>{lang === 'zh' ? '路線' : 'Routes'}</span>
+          <Compass size={18} />
+          <span>{lang === 'zh' ? '乘換' : 'Norikae'}</span>
         </button>
 
         <button

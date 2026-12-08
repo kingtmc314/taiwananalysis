@@ -1847,7 +1847,7 @@ select {
     transform: translateX(0);
   }
 
-  /* Inspector & MTR Live Drawer become a sleek Bottom Sheet ABOVE the map */
+  /* Inspector & Rail Live Drawer become a sleek Bottom Sheet ABOVE the map */
   .inspector {
     position: absolute;
     left: 0;
@@ -1855,7 +1855,7 @@ select {
     top: auto;
     bottom: 0;
     width: 100%;
-    max-height: 68dvh;
+    max-height: 76dvh;
     border-left: none;
     border-top: 1px solid var(--border-med);
     border-radius: 16px 16px 0 0;
@@ -1865,11 +1865,11 @@ select {
   }
 
   .inspector.sheet-compact {
-    max-height: 44dvh;
+    max-height: 46dvh;
   }
 
   .inspector.sheet-peek {
-    max-height: 112px;
+    max-height: 118px;
     overflow: hidden;
   }
 
@@ -1888,7 +1888,12 @@ select {
   }
 
   .inspector-header {
-    padding: 10px 14px 12px;
+    position: static;
+    padding: 8px 12px 10px;
+  }
+
+  .inspector-actions {
+    margin-top: 8px;
   }
 
   .inspector-title {
@@ -1896,7 +1901,7 @@ select {
   }
 
   .inspector-body {
-    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   }
 
   .leaflet-popup-content {
@@ -3207,3 +3212,406 @@ select {
   background: #ffffff;
 }
 
+/* ===== v2.5.0 SVG Moving Transit Vehicles ===== */
+.tw-veh-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.24));
+}
+
+.tw-veh-pod {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 7px rgba(15, 23, 42, 0.28);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tw-veh-pod.is-selected {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.96), 0 0 0 6px var(--veh-color, #0b5cab);
+  animation: twVehPulse 1.6s ease-out infinite;
+}
+
+@keyframes twVehPulse {
+  0% {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.96), 0 0 0 5px var(--veh-color, #0b5cab);
+  }
+  70% {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.96), 0 0 0 11px rgba(11, 92, 171, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.96), 0 0 0 5px rgba(11, 92, 171, 0);
+  }
+}
+
+.tw-veh-heading {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  margin-left: -4.5px;
+  width: 0;
+  height: 0;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-bottom: 7px solid #0b5cab;
+  transform-origin: 4.5px 19px;
+  pointer-events: none;
+}
+
+.tw-veh-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-left-width: 3.5px;
+  color: #0f172a;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tw-veh-delay {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 9.5px;
+  font-weight: 900;
+}
+
+/* ===== Clickable Rail Rows, TrainDetailDrawer & Station Info ===== */
+.rail-row-clickable {
+  width: 100%;
+  border: 1px solid transparent;
+  background: #ffffff;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.rail-row-clickable:hover {
+  background: #f0f9ff;
+  border-color: #bfdbfe;
+}
+
+.rail-row-clickable:focus-visible {
+  outline: 2px solid #0b5cab;
+  outline-offset: -2px;
+}
+
+.train-progress-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.train-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.train-stop-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 4px;
+}
+
+.train-stop-timeline::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 14px;
+  bottom: 14px;
+  width: 2.5px;
+  background: var(--rail-color, #94a3b8);
+  opacity: 0.35;
+  border-radius: 999px;
+}
+
+.train-stop-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px 7px 4px;
+  border-radius: 9px;
+  border: 1px solid var(--border-light);
+  background: #ffffff;
+  cursor: pointer;
+  font: inherit;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.train-stop-row:hover {
+  background: #f8fafc;
+  border-color: #93c5fd;
+}
+
+.train-stop-row.is-passed {
+  opacity: 0.72;
+  background: #f8fafc;
+}
+
+.train-stop-row.is-active {
+  background: #f0f9ff;
+  border-color: #60a5fa;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
+}
+
+.train-stop-dot {
+  position: relative;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 3px solid #0b5cab;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.station-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.station-meta-item {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-light);
+  background: #ffffff;
+}
+
+.station-meta-k {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.station-meta-v {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.38;
+}
+
+.tt-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+/* ===== Taiwan Norikae Annai (JourneyPlannerDrawer) ===== */
+.norikae-route-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 5px;
+}
+
+.norikae-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border-med);
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+  font: inherit;
+  transition: all 0.14s ease;
+}
+
+.norikae-tab:hover {
+  border-color: #93c5fd;
+  background: #f8fafc;
+}
+
+.norikae-tab.active {
+  border-color: #0b5cab;
+  background: #eff6ff;
+  color: #0b5cab;
+  box-shadow: 0 2px 8px rgba(11, 92, 171, 0.14);
+}
+
+.norikae-timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.norikae-station-node {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 0;
+}
+
+.norikae-node-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  border: 3px solid #0b5cab;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.norikae-leg-bar {
+  margin-left: 53px;
+  padding: 6px 8px 6px 11px;
+  border-left: 4px solid #0b5cab;
+  background: #f8fafc;
+  border-radius: 0 8px 8px 0;
+}
+
+.norikae-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.norikae-badge-fast {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.norikae-badge-easy {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.norikae-badge-cheap {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+/* ===== Reorganized LeftControlPanel Quick Dock, Active Tray & Layer Pillars ===== */
+.quick-dock-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.quick-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border-med);
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.quick-dock-btn:hover {
+  border-color: #93c5fd;
+  background: #f8fafc;
+}
+
+.quick-dock-btn.is-primary {
+  background: linear-gradient(135deg, #0b5cab 0%, #1d4ed8 100%);
+  border-color: #0b5cab;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(11, 92, 171, 0.24);
+}
+
+.active-layers-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
+.active-layer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #93c5fd;
+  color: #1e3a8a;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.active-layer-chip:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.layer-acc-card {
+  border: 1px solid var(--border-light);
+  border-radius: 9px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.layer-acc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #f8fafc;
+  border-bottom: 1px solid transparent;
+}
+
+.layer-acc-toggle {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  color: #0f172a;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: left;
+}
