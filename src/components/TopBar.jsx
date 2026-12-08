@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { APP_VERSION } from '../data/changelogData';
 import { TW_HIGHWAYS, evaluateHighwayLive } from '../data/twHighwaysData';
+import { RAIL_INTERCHANGE_HUBS } from '../data/twRailInterchange';
 import { getAqiBadgeStyle } from '../utils/metrics';
 
 export default function TopBar({
@@ -208,7 +209,7 @@ export default function TopBar({
                   onClick={() => runNavAction(() => onOpenInterchangeDrawer?.())}
                 >
                   <span>🚉 {isZh ? '鐵路共同轉乘總覽（多線／月台／車次）' : 'Rail Joint Interchange Board'}</span>
-                  <span className="nav-dropdown-badge num">32樞紐</span>
+                  <span className="nav-dropdown-badge num">{RAIL_INTERCHANGE_HUBS.length}樞紐</span>
                 </button>
                 <button
                   type="button"
@@ -553,7 +554,7 @@ export default function TopBar({
           style={activeDrawer === 'interchange' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
         >
           <span className="kpi-label">{isZh ? '🚉 鐵路轉乘' : '🚉 Rail Hubs'}</span>
-          <span className="kpi-value num" style={{ color: '#0b5cab' }}>32樞紐</span>
+          <span className="kpi-value num" style={{ color: '#0b5cab' }}>{RAIL_INTERCHANGE_HUBS.length}樞紐</span>
         </button>
 
         <button

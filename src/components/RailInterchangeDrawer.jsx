@@ -26,16 +26,16 @@ const REGION_FILTERS = [
 ];
 
 const QUICK_SUPER_HUB_IDS = [
-  'hub-taipei-main',
-  'hub-banqiao',
-  'hub-nangang',
-  'hub-zuoying',
-  'hub-taichung-hsr',
-  'hub-taichung-tra',
-  'hub-songshan',
-  'hub-ximen',
-  'hub-zhongxiao-fuxing',
-  'hub-formosa-boulevard',
+  'hub_taipei',
+  'hub_banqiao',
+  'hub_nangang',
+  'hub_zuoying',
+  'hub_taichung_hsr',
+  'hub_songshan',
+  'hub_hsinchu_hsr',
+  'hub_ximen',
+  'hub_zhongxiao_fuxing',
+  'hub_formosa',
 ];
 
 function formatSourceTag(source, isZh) {
@@ -127,17 +127,18 @@ export default function RailInterchangeDrawer({
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 5,
               color: '#0b5cab',
               fontWeight: 800,
               fontSize: 12.5,
+              whiteSpace: 'nowrap',
             }}
           >
             <ArrowRightLeft size={14} />
             <span>
               {isZh
-                ? `全台鐵路共同轉乘總覽 (${RAIL_INTERCHANGE_HUBS.length}樞紐)`
-                : `Rail Joint Interchange (${RAIL_INTERCHANGE_HUBS.length} Hubs)`}
+                ? `鐵路共同轉乘總覽 (${RAIL_INTERCHANGE_HUBS.length}樞紐)`
+                : `Rail Joint Interchange (${RAIL_INTERCHANGE_HUBS.length})`}
             </span>
           </span>
 

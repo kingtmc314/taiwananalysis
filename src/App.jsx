@@ -171,7 +171,7 @@ export default function App() {
   const [selectedPoi, setSelectedPoi] = useState(null);
   const [poiExpanded, setPoiExpanded] = useState(false); // 2-stage invariant: opens drawer ONLY after clicking "詳情 ›"
   const [activeDrawer, setActiveDrawer] = useState(null); // null | 'alerts' | 'highways' | 'interchange' | 'bus' | 'weather' | 'airport' | 'route' | 'journey' | 'nearby'
-  const [selectedInterchangeHubId, setSelectedInterchangeHubId] = useState('hub-taipei-main');
+  const [selectedInterchangeHubId, setSelectedInterchangeHubId] = useState('hub_taipei');
   const activeInterchangeHub =
     activeDrawer === 'interchange'
       ? RAIL_INTERCHANGE_BY_ID[selectedInterchangeHubId] || RAIL_INTERCHANGE_HUBS[0]
@@ -644,7 +644,7 @@ export default function App() {
       const targetId =
         typeof hubId === 'string' && RAIL_INTERCHANGE_BY_ID[hubId]
           ? hubId
-          : selectedInterchangeHubId || 'hub-taipei-main';
+          : selectedInterchangeHubId || 'hub_taipei';
       const targetHub = RAIL_INTERCHANGE_BY_ID[targetId] || RAIL_INTERCHANGE_HUBS[0];
       setSelectedInterchangeHubId(targetHub.id);
       setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));

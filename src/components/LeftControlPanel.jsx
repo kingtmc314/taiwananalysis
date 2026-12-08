@@ -557,8 +557,8 @@ export default function LeftControlPanel({
                 <TrainFront size={12} color="#ea580c" />
                 <span>
                   {isZh
-                    ? '🚉 全台鐵路共同轉乘總覽 (多線／月台／方向) ›'
-                    : '🚉 Rail Joint Interchange (32 Hubs) ›'}
+                    ? '🚉 全台鐵路共同轉乘總覽 (37樞紐／月台) ›'
+                    : '🚉 Rail Joint Interchange (37 Hubs) ›'}
                 </span>
               </button>
               <button
