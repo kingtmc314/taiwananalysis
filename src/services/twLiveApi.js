@@ -11,6 +11,7 @@ import {
   TW_PORTS,
   TW_RESERVOIRS,
 } from '../data/twPoisData';
+import { RAIL_LINE_SHORT } from '../utils/railPlatform';
 import { haversineKm } from '../utils/metrics';
 
 export async function fetchTwCityLive(force = false) {
@@ -100,16 +101,35 @@ export function searchLocalTaiwanCatalog(query, extra = {}) {
   });
 
   const seenRail = new Set();
+  const seenCodes = new Set();
   const pushRail = (s) => {
-    const key = s.code || s.name_zh;
-    if (seenRail.has(key)) return;
+    if (!s?.name_zh) return;
+    const codeKey = s.code || s.name_zh;
+    const cleanName = String(s.name_zh || '').replace(/車站$/, '').trim();
+    const dedupeKey = `${s.system || ''}:${cleanName}`;
+    if (seenCodes.has(codeKey) || (cleanName && seenRail.has(dedupeKey))) return;
     if (`${s.name_zh || ''} ${s.name_en || ''} ${s.code || ''} ${s.ref || ''}`.toLowerCase().includes(q)) {
-      seenRail.add(key);
-      results.push({ type: 'rail', id: s.code, zh: s.name_zh, en: s.name_en || s.name_zh, lat: s.lat, lng: s.lng, data: s });
+      seenCodes.add(codeKey);
+      if (cleanName) seenRail.add(dedupeKey);
+      const lineTags = (s.lines || [])
+        .map((lc) => RAIL_LINE_SHORT[lc]?.zh || lc)
+        .filter(Boolean)
+        .slice(0, 3)
+        .join(' · ');
+      results.push({
+        type: 'rail',
+        id: codeKey,
+        zh: s.name_zh,
+        en: s.name_en || s.name_zh,
+        sub: lineTags || undefined,
+        lat: s.lat,
+        lng: s.lng,
+        data: s,
+      });
     }
   };
-  RAIL_STATION_LIST.forEach(pushRail);
   (extra.railStations || []).forEach(pushRail);
+  RAIL_STATION_LIST.forEach(pushRail);
 
   TW_HIGHWAYS.forEach((h) => {
     if (`${h.zh} ${h.en} ${h.routeNum}`.toLowerCase().includes(q)) {

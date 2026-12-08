@@ -68,6 +68,7 @@ export default function RailLiveDrawer({
   const [schedBand, setSchedBand] = useState('upcoming'); // 'upcoming' | 'morning' | 'afternoon' | 'evening' | 'all'
   const [schedClass, setSchedClass] = useState('all');
   const [schedLine, setSchedLine] = useState('all');
+  const [schedLimit, setSchedLimit] = useState(80);
   const [sheetPeek, setSheetPeek] = useState(false);
 
   useEffect(() => {
@@ -88,7 +89,12 @@ export default function RailLiveDrawer({
     setSchedBand('upcoming');
     setSchedClass('all');
     setSchedLine('all');
+    setSchedLimit(80);
   }, [stn?.code]);
+
+  useEffect(() => {
+    setSchedLimit(80);
+  }, [schedLine, schedDir, schedBand, schedClass]);
 
   const hub = useMemo(
     () => (stn ? findInterchangeHubForStation(stn, railTracks) : null),
@@ -297,7 +303,7 @@ export default function RailLiveDrawer({
                     className="rail-interchange-pill"
                     style={{ background: bg, color: fg }}
                   >
-                    {isZh ? line?.name_zh?.split(' ')[0] || lc : lc}
+                    {isZh ? RAIL_LINE_SHORT[lc]?.zh || line?.name_zh?.split(' ')[0] || lc : lc}
                   </span>
                 );
               })}
@@ -839,7 +845,7 @@ export default function RailLiveDrawer({
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {filteredFullTrains.map((t, idx) => {
+                    {filteredFullTrains.slice(0, schedLimit).map((t, idx) => {
                       const cStyle = classBadgeColor(t.serviceClass);
                       return (
                         <button
@@ -912,6 +918,28 @@ export default function RailLiveDrawer({
                         </button>
                       );
                     })}
+                    {filteredFullTrains.length > schedLimit && (
+                      <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ flex: 1, justifyContent: 'center', fontWeight: 700, fontSize: 11 }}
+                          onClick={() => setSchedLimit((v) => v + 80)}
+                        >
+                          {isZh
+                            ? `顯示更多 (+80 班，已顯示 ${schedLimit}/${filteredFullTrains.length})`
+                            : `Load +80 (${schedLimit}/${filteredFullTrains.length})`}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ justifyContent: 'center', fontWeight: 700, fontSize: 11 }}
+                          onClick={() => setSchedLimit(filteredFullTrains.length)}
+                        >
+                          {isZh ? `展開全部 (${filteredFullTrains.length} 班)` : `All (${filteredFullTrains.length})`}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </>
