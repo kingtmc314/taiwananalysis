@@ -237,6 +237,35 @@ def main():
 
     print(f"[Packs] Protected areas={len(pa['features'])}, Trails={len(tr['trails'])}, Ferries={len(fe['routes'])}, POIs+Cams+Events={total_pois:,}, Counties={len(cov_counties)}/22")
 
+    # 4. Verify ETC Toll Gantries dataset
+    etc_path = os.path.join(DATA_DIR, "tw-etc-gantries.json")
+    if not os.path.exists(etc_path):
+        errors.append("Missing tw-etc-gantries.json")
+    else:
+        etc_obj = json.load(open(etc_path, "r", encoding="utf-8"))
+        gantries = etc_obj.get("gantries") or []
+        valid_groups = {"n1", "n1_elev", "n3", "n5"}
+        if len(gantries) < 100:
+            errors.append(f"tw-etc-gantries.json has too few gantries: {len(gantries)}")
+        bad_g = []
+        for g in gantries:
+            la, ln = g.get("lat"), g.get("lng")
+            if not (isinstance(la, (int, float)) and isinstance(ln, (int, float)) and in_tw_bounds(la, ln)):
+                bad_g.append((g.get("id"), "coords"))
+                break
+            if g.get("countyId") not in VALID_COUNTIES:
+                bad_g.append((g.get("id"), "countyId"))
+                break
+            if g.get("etcGroup") not in valid_groups:
+                bad_g.append((g.get("id"), "etcGroup"))
+                break
+            if not ((g.get("smallFeeNt") or 0) > 0 and (g.get("largeFeeNt") or 0) > 0 and (g.get("trailerFeeNt") or 0) > 0):
+                bad_g.append((g.get("id"), "fees"))
+                break
+        if bad_g:
+            errors.append(f"Invalid ETC gantry entry: {bad_g}")
+        print(f"[ETC] Verified {len(gantries)} official ETC gantries ({etc_obj.get('counts')})")
+
     if errors:
         print("\nVERIFICATION FAILED:")
         for e in errors:

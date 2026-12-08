@@ -107,6 +107,14 @@ export default function RailLiveDrawer({
   const county = COUNTY_BY_ID[stn.countyId];
   const hasOfficial = departures.some((g) => g.source === 'tdx_official' || g.source === 'tdx_live');
   const hasLiveBoard = departures.some((g) => g.source === 'tdx_live');
+  const sysBadgeLabel =
+    stn.system === 'thsr'
+      ? isZh ? '台灣高鐵' : 'THSR'
+      : stn.system === 'tra'
+        ? isZh ? '台鐵' : 'TRA'
+        : isZh ? '捷運／輕軌' : 'Metro / LRT';
+  const cleanCode =
+    stn.ref || (!/_N\d+$/.test(String(stn.code || '')) ? stn.code : '') || sysBadgeLabel;
 
   return (
     <aside className="inspector" aria-label="Rail Station Live Schedule">
@@ -114,7 +122,7 @@ export default function RailLiveDrawer({
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 800 }}>
             <TrainFront size={13} />
-            {county ? (isZh ? county.name_zh : county.name_en) : '台灣軌道'} · {stn.ref || stn.code}
+            {county ? (isZh ? county.name_zh : county.name_en) : '台灣軌道'} · {cleanCode}
           </span>
           <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
             <X size={14} />

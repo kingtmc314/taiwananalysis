@@ -15,7 +15,13 @@ import {
   TERRITORY_ZOOM,
   URBAN_HUBS,
 } from '../data/twData';
-import { TW_HIGHWAYS, evaluateHighwayLive } from '../data/twHighwaysData';
+import {
+  ETC_CORRIDOR_CLASSES,
+  ETC_GANTRY_GROUPS,
+  TW_HIGHWAYS,
+  computeEtcToll,
+  evaluateHighwayLive,
+} from '../data/twHighwaysData';
 import {
   TW_AIRPORTS,
   TW_ATTRACTIONS,
@@ -58,15 +64,15 @@ function escapeHtml(str) {
 
 const HIGHWAY_FILTER_SHIELDS = [
   { id: 'all', zh: '全部54', en: 'All' },
+  { id: 'etc_tolled', zh: 'ETC收費', en: 'ETC Tolled' },
+  { id: 'etc_free', zh: '免收費', en: 'Toll-Free' },
   { id: '國道1號', zh: '國1', en: 'N1' },
   { id: '國道3號', zh: '國3', en: 'N3' },
   { id: '國道5號', zh: '國5/雪隧', en: 'N5' },
-  { id: 'n_other', zh: '國2/4/6/8/10', en: 'N2-10' },
-  { id: '台61線', zh: '台61', en: '61' },
+  { id: 'n_other', zh: '橫向國道', en: 'N2-10' },
   { id: 'exp', zh: '快道', en: 'Exp' },
   { id: 'tunnel', zh: '隧道', en: 'Tunnel' },
   { id: 'bridge', zh: '大橋', en: 'Bridge' },
-  { id: 'scenic', zh: '山海', en: 'Scenic' },
 ];
 
 const QUICK_RAIL_PILLS = [
@@ -127,6 +133,9 @@ export default function TWMapCanvas({
   countiesGeo,
   enrichedCounties,
   highwaySegments,
+  etcGantriesData,
+  etcGroupFilter = 'all',
+  onSelectEtcGroup,
   railTracks,
   railSchedule,
   traLiveBoard,
@@ -181,6 +190,7 @@ export default function TWMapCanvas({
   const [zoomLevel, setZoomLevel] = useState(TERRITORY_ZOOM);
   const [viewportTick, setViewportTick] = useState(0);
   const [vehicleTick, setVehicleTick] = useState(() => Date.now());
+  const [railSysTab, setRailSysTab] = useState(null);
 
   const countyById = useMemo(
     () => Object.fromEntries((enrichedCounties || []).map((c) => [c.id, c])),
@@ -269,6 +279,7 @@ export default function TWMapCanvas({
       'protectedAreas',
       'radar',
       'highways',
+      'etcGantries',
       'trails',
       'ferries',
       'railTracks',
@@ -592,12 +603,16 @@ export default function TWMapCanvas({
 
     highwaySegments.segments.forEach((seg) => {
       const meta = TW_HIGHWAYS.find((h) => h.id === seg.id) || seg;
-      // Shield filter check
+      // Shield & ETC filter check
       if (selectedHighwayRoute !== 'all') {
-        if (selectedHighwayRoute === 'n_other') {
+        if (selectedHighwayRoute === 'etc_tolled') {
+          if (meta.etcClass !== 'etc_tolled') return;
+        } else if (selectedHighwayRoute === 'etc_free') {
+          if (meta.etcClass === 'etc_tolled') return;
+        } else if (selectedHighwayRoute === 'n_other') {
           if (!['國道2號', '國道4號', '國道6號', '國道8號', '國道10號'].includes(meta.routeNum)) return;
         } else if (selectedHighwayRoute === 'exp') {
-          if (!(meta.cat === 'expressway' && meta.routeNum !== '台61線')) return;
+          if (meta.cat !== 'expressway' && meta.cat !== 'scenic') return;
         } else if (['tunnel', 'bridge', 'scenic'].includes(selectedHighwayRoute)) {
           if (meta.cat !== selectedHighwayRoute) return;
         } else if (meta.routeNum !== selectedHighwayRoute) {
@@ -607,6 +622,15 @@ export default function TWMapCanvas({
 
       const ev = evaluateHighwayLive(meta, cityLive);
       const isHighlighted = highlightedLineCode === seg.id;
+      const etcMeta = ETC_CORRIDOR_CLASSES[meta.etcClass] || ETC_CORRIDOR_CLASSES.etc_prov_free;
+      const smallToll =
+        meta.etcClass === 'etc_tolled' && meta.etcTollKm > 0
+          ? computeEtcToll(meta.etcTollKm, 'small', 'standard', true).rawNt
+          : 0;
+      const etcTagText =
+        smallToll > 0
+          ? `${etcMeta.zh} · 小型約 NT$${smallToll}`
+          : etcMeta.zh;
 
       (seg.lines || []).forEach((lineCoords) => {
         if (!lineCoords || lineCoords.length < 2) return;
@@ -632,11 +656,12 @@ export default function TWMapCanvas({
         }).addTo(grp);
 
         line.bindPopup(
-          `<div style="min-width:210px;font-family:Inter,'Noto Sans TC',sans-serif;">
+          `<div style="min-width:215px;font-family:Inter,'Noto Sans TC',sans-serif;">
             <div style="font-size:11px;font-weight:800;color:${ev.color};">${escapeHtml(ev.labelZh)} · 預估時速 ${ev.estSpeedKmh} km/h</div>
             <div style="font-size:13.5px;font-weight:800;margin:2px 0;">${escapeHtml(meta.zh)}</div>
             <div style="font-size:11.5px;color:#475569;">${escapeHtml(meta.connectsZh || '')}</div>
-            <div style="font-size:11px;color:#64748b;margin-top:4px;">長度 ${meta.lengthKm || '—'} km · 速限 ${meta.speedLimit || '—'} km/h · OSM 實測走廊</div>
+            <div style="font-size:10.5px;font-weight:700;color:${etcMeta.color};margin-top:4px;">💳 ${escapeHtml(etcTagText)}</div>
+            <div style="font-size:11px;color:#64748b;margin-top:2px;">長度 ${meta.lengthKm || '—'} km · 速限 ${meta.speedLimit || '—'} km/h</div>
           </div>`
         );
         line.on('click', (e) => {
@@ -663,6 +688,7 @@ export default function TWMapCanvas({
             <div style="font-size:11px;font-weight:800;color:${ev.color};">${escapeHtml(ev.labelZh)} · ${ev.estSpeedKmh} km/h</div>
             <div style="font-size:13.5px;font-weight:800;margin:2px 0;">${escapeHtml(meta.zh)}</div>
             <div style="font-size:11.5px;color:#475569;">${escapeHtml(meta.connectsZh || '')}</div>
+            <div style="font-size:10.5px;font-weight:700;color:${etcMeta.color};margin-top:4px;">💳 ${escapeHtml(etcTagText)}</div>
           </div>`
         );
         m.on('click', (e) => {
@@ -672,6 +698,59 @@ export default function TWMapCanvas({
       }
     });
   }, [overlays.highways, highwaySegments, selectedHighwayRoute, cityLive, highlightedLineCode, triggerSelectPoi]);
+
+  // 7b. Official Taiwan Freeway ETC Toll Gantries (326 OSM nodes grouped by N1/N1 Elev/N3/N5)
+  useEffect(() => {
+    const grp = layerRefs.current.etcGantries;
+    const map = mapRef.current;
+    if (!grp || !map) return;
+    grp.clearLayers();
+    if (!overlays.etc_gantries || !etcGantriesData?.gantries?.length) return;
+
+    const bounds = zoomLevel >= 10 ? map.getBounds().pad(0.15) : null;
+    const list = etcGantriesData.gantries.filter((g) => {
+      if (etcGroupFilter !== 'all' && g.etcGroup !== etcGroupFilter) return false;
+      if (bounds && !bounds.contains([g.lat, g.lng])) return false;
+      return true;
+    });
+
+    list.forEach((g) => {
+      const grpMeta = ETC_GANTRY_GROUPS[g.etcGroup] || ETC_GANTRY_GROUPS.n1;
+      const color = grpMeta.color || '#0b5cab';
+      const popupHtml = `<div style="min-width:205px;font-family:Inter,'Noto Sans TC',sans-serif;">
+        <div style="font-size:10.5px;font-weight:800;color:${color};">💳 ETC 門架 · ${escapeHtml(grpMeta.shortZh)} · ${escapeHtml(g.dirZh || '雙向')}</div>
+        <div style="font-size:13px;font-weight:800;margin:2px 0;">${escapeHtml(g.zh)}</div>
+        <div style="font-size:11px;color:#475569;">編號 ${escapeHtml(g.ref)} ${g.km != null ? `· ${g.km}K` : ''} · 區間約 ${g.segmentKm || 5.5} km</div>
+        <div style="font-size:11px;font-weight:700;color:#0f172a;margin-top:4px;">小型 NT$${g.smallFeeNt} · 大型 NT$${g.largeFeeNt} · 聯結 NT$${g.trailerFeeNt}</div>
+      </div>`;
+
+      let marker;
+      if (zoomLevel < 10) {
+        marker = L.circleMarker([g.lat, g.lng], {
+          pane: 'poiDotPane',
+          radius: 4.5,
+          color: '#ffffff',
+          weight: 1.5,
+          fillColor: color,
+          fillOpacity: 0.92,
+        });
+      } else {
+        const icon = L.divIcon({
+          className: '',
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+          html: buildVectorPinHtml({ type: 'toll_gantry', bg: color, size: 22 }),
+        });
+        marker = L.marker([g.lat, g.lng], { icon, pane: 'poiBadgePane' });
+      }
+      marker.bindPopup(popupHtml);
+      marker.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        triggerSelectPoi({ layer: 'etc_gantries', ...g });
+      });
+      marker.addTo(grp);
+    });
+  }, [overlays.etc_gantries, etcGantriesData, etcGroupFilter, zoomLevel, viewportTick, triggerSelectPoi]);
 
   // 8. Real OSM Curved Rail Tracks (23 Lines) & ALL 512 Stations (243 TRA + THSR + 4 MRTs + LRT)
   useEffect(() => {
@@ -1814,63 +1893,117 @@ export default function TWMapCanvas({
         </button>
       </div>
 
-      {/* Stacked On-Map Rail Line Selector & Highway Shield Bar */}
-      {(anyRailVisible || overlays.highways) && (
+      {/* Stacked Sleek On-Map Rail Selector, Highway Bar & ETC Gantry Strip */}
+      {(anyRailVisible || overlays.highways || overlays.etc_gantries) && (
         <div className="map-selector-stack">
           {anyRailVisible && (
-            <div className="mtr-selector-bar">
-              <button
-                type="button"
-                className="mtr-line-btn"
-                onClick={() => onToggleOverlay?.('live_vehicles')}
-                style={{
-                  background: overlays.live_vehicles ? '#0f172a' : '#f1f5f9',
-                  color: overlays.live_vehicles ? '#ffffff' : '#0f172a',
-                  borderColor: '#94a3b8',
-                }}
-              >
-                <span dangerouslySetInnerHTML={{ __html: renderSvgGlyph('congestion', 11) }} />
-                <span>{isZh ? '動態列車' : 'Live Trains'}</span>
-              </button>
-              {highlightedLineCode && (
+            <>
+              <div className="mtr-selector-bar">
                 <button
                   type="button"
                   className="mtr-line-btn"
-                  onClick={() => onSelectLine?.(null)}
-                  style={{ background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' }}
+                  onClick={() => onToggleOverlay?.('live_vehicles')}
+                  style={{
+                    background: overlays.live_vehicles ? '#0f172a' : '#f1f5f9',
+                    color: overlays.live_vehicles ? '#ffffff' : '#0f172a',
+                    borderColor: '#94a3b8',
+                  }}
                 >
-                  {isZh ? '顯示全線' : 'Show All'}
+                  <span dangerouslySetInnerHTML={{ __html: renderSvgGlyph('congestion', 11) }} />
+                  <span>{isZh ? '動態列車' : 'Live Trains'}</span>
                 </button>
-              )}
-              {QUICK_RAIL_PILLS.map((p) => {
-                const ln = RAIL_LINE_BY_CODE[p.code];
-                if (!ln) return null;
-                const active = highlightedLineCode === p.code;
-                return (
+                {highlightedLineCode && RAIL_LINE_BY_CODE[highlightedLineCode] && (
                   <button
-                    key={p.code}
                     type="button"
                     className="mtr-line-btn"
-                    onClick={() => onSelectLine?.(active ? null : ln.code)}
-                    style={{
-                      background: active ? ln.color : '#ffffff',
-                      color: active ? '#ffffff' : '#0f172a',
-                      borderColor: ln.color,
-                    }}
+                    onClick={() => onSelectLine?.(null)}
+                    style={{ background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' }}
                   >
-                    <span
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: '50%',
-                        background: active ? '#ffffff' : ln.color,
-                      }}
-                    />
-                    <span>{isZh ? p.shortZh : p.shortEn}</span>
+                    {isZh ? '顯示全線' : 'Show All'}
                   </button>
-                );
-              })}
-            </div>
+                )}
+                {[
+                  { id: 'THSR', type: 'line', zh: '高鐵', en: 'THSR', color: '#ea580c' },
+                  { id: 'tra', type: 'group', zh: '台鐵', en: 'TRA', color: '#1e3a8a' },
+                  { id: 'tpe_mrt', type: 'group', zh: '北捷', en: 'Taipei', color: '#0070bd' },
+                  { id: 'TY_AIR', type: 'line', zh: '機捷', en: 'TY', color: '#8246af' },
+                  { id: 'TXG_G', type: 'line', zh: '中捷', en: 'TXG', color: '#22c55e' },
+                  { id: 'khh_mrt', type: 'group', zh: '高捷', en: 'KHH', color: '#e20a65' },
+                  { id: 'lrt', type: 'group', zh: '輕軌', en: 'LRT', color: '#65a30d' },
+                ].map((tab) => {
+                  const active =
+                    tab.type === 'line'
+                      ? highlightedLineCode === tab.id
+                      : railSysTab === tab.id || QUICK_RAIL_PILLS.some((p) => p.sys === tab.id && p.code === highlightedLineCode);
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className="mtr-line-btn"
+                      onClick={() => {
+                        if (tab.type === 'line') {
+                          setRailSysTab(null);
+                          onSelectLine?.(highlightedLineCode === tab.id ? null : tab.id);
+                        } else {
+                          setRailSysTab((cur) => (cur === tab.id ? null : tab.id));
+                        }
+                      }}
+                      style={{
+                        background: active ? tab.color : '#ffffff',
+                        color: active ? '#ffffff' : '#0f172a',
+                        borderColor: tab.color,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: '50%',
+                          background: active ? '#ffffff' : tab.color,
+                        }}
+                      />
+                      <span>
+                        {isZh ? tab.zh : tab.en}
+                        {tab.type === 'group' ? (railSysTab === tab.id ? ' ▴' : ' ▾') : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {railSysTab && (
+                <div className="mtr-selector-bar">
+                  {QUICK_RAIL_PILLS.filter((p) => p.sys === railSysTab).map((p) => {
+                    const ln = RAIL_LINE_BY_CODE[p.code];
+                    if (!ln) return null;
+                    const active = highlightedLineCode === p.code;
+                    return (
+                      <button
+                        key={p.code}
+                        type="button"
+                        className="mtr-line-btn"
+                        onClick={() => onSelectLine?.(active ? null : ln.code)}
+                        style={{
+                          background: active ? ln.color : '#ffffff',
+                          color: active ? '#ffffff' : '#0f172a',
+                          borderColor: ln.color,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 7,
+                            height: 7,
+                            borderRadius: '50%',
+                            background: active ? '#ffffff' : ln.color,
+                          }}
+                        />
+                        <span>{isZh ? p.shortZh : p.shortEn}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
 
           {overlays.highways && (
@@ -1890,12 +2023,54 @@ export default function TWMapCanvas({
               })}
               <button
                 type="button"
+                className={`trunk-shield-btn ${overlays.etc_gantries ? 'all-active' : ''}`}
+                onClick={() => onToggleOverlay?.('etc_gantries')}
+                title={isZh ? '切換全台 326 座 ETC 門架圖層' : 'Toggle ETC Gantries'}
+              >
+                {isZh ? 'ETC門架' : 'ETC'}
+              </button>
+              <button
+                type="button"
                 className={`trunk-shield-btn ${overlays.traffic_cctv ? 'all-active' : ''}`}
                 onClick={() => onToggleOverlay?.('traffic_cctv')}
                 title={isZh ? '切換全台國道與景區即時影像' : 'Toggle Highway CCTV'}
               >
                 {isZh ? 'CCTV影像' : 'CCTV'}
               </button>
+            </div>
+          )}
+
+          {overlays.etc_gantries && (
+            <div className="trunk-selector-bar">
+              <span style={{ fontSize: 10.5, fontWeight: 800, color: '#0b5cab', padding: '0 4px', whiteSpace: 'nowrap' }}>
+                💳 {isZh ? 'ETC 門架分類' : 'ETC Class'}
+              </span>
+              {Object.values(ETC_GANTRY_GROUPS).map((grp) => {
+                const active = etcGroupFilter === grp.id;
+                return (
+                  <button
+                    key={grp.id}
+                    type="button"
+                    className="mtr-line-btn"
+                    onClick={() => onSelectEtcGroup?.(active && grp.id !== 'all' ? 'all' : grp.id)}
+                    style={{
+                      background: active ? grp.color : '#ffffff',
+                      color: active ? '#ffffff' : '#0f172a',
+                      borderColor: grp.color,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        background: active ? '#ffffff' : grp.color,
+                      }}
+                    />
+                    <span>{isZh ? grp.shortZh : grp.en}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1928,37 +2103,31 @@ export default function TWMapCanvas({
         </div>
       )}
 
-      {/* Choropleth Legend (Hidden on mobile when activeMetric === 'none') */}
-      <div className={`map-legend hud-card ${activeMetric === 'none' ? 'legend-clean-hidden' : ''}`}>
-        {activeMetricMeta ? (
-          <>
-            <div className="legend-title">{isZh ? activeMetricMeta.zh : activeMetricMeta.en}</div>
-            <div className="legend-ramp">
-              {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-                <span
-                  key={t}
-                  style={{
-                    background: getChoroplethColor(
-                      metricStats.min + t * (metricStats.max - metricStats.min),
-                      metricStats.min,
-                      metricStats.max,
-                      activeMetric
-                    ),
-                  }}
-                />
-              ))}
-            </div>
-            <div className="legend-labels num">
-              <span>{formatMetricValue(activeMetricMeta, metricStats.min, lang)}</span>
-              <span>{formatMetricValue(activeMetricMeta, metricStats.max, lang)}</span>
-            </div>
-          </>
-        ) : (
-          <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>
-            {isZh ? '台灣 22 縣市純淨底圖 · 點擊縣市或開啟左側圖層' : 'Clean Taiwan Basemap · Click county or enable layers'}
+      {/* Choropleth Legend (Only rendered when a county metric is active so clean scale bar stays visible) */}
+      {activeMetricMeta && (
+        <div className="map-legend hud-card">
+          <div className="legend-title">{isZh ? activeMetricMeta.zh : activeMetricMeta.en}</div>
+          <div className="legend-ramp">
+            {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+              <span
+                key={t}
+                style={{
+                  background: getChoroplethColor(
+                    metricStats.min + t * (metricStats.max - metricStats.min),
+                    metricStats.min,
+                    metricStats.max,
+                    activeMetric
+                  ),
+                }}
+              />
+            ))}
           </div>
-        )}
-      </div>
+          <div className="legend-labels num">
+            <span>{formatMetricValue(activeMetricMeta, metricStats.min, lang)}</span>
+            <span>{formatMetricValue(activeMetricMeta, metricStats.max, lang)}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

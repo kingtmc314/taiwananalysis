@@ -110,6 +110,8 @@ const SVG_GLYPHS = {
     '<path d="M12 2.8l2.5 5.4 5.9.8-4.3 4.1 1 5.9L12 16.2 6.9 19l1-5.9-4.3-4.1 5.9-.8L12 2.8Z" fill="currentColor"/>',
   ferry:
     '<path d="M4 15l2-6h12l2 6M4 17c2 1.5 4 1.5 6 0s4-1.5 6 0 2 1 4 0M9 9V5h6v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  toll_gantry:
+    '<path d="M4.5 19.5V8.5M19.5 19.5V8.5M3 8.5h18M7.5 12h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9.5 5.5a4 4 0 0 1 5 0M10.5 15h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
 };
 
 export function renderSvgGlyph(type = 'notice', size = 14) {

@@ -3,12 +3,9 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
-  Bike,
   ChevronDown,
   CloudSun,
   Compass,
-  Droplets,
-  Fuel,
   GitCompareArrows,
   Globe,
   History,
@@ -39,7 +36,6 @@ export default function TopBar({
   flightsData,
   eventsData,
   ferryRoutesData,
-  taipeiSummary,
   loadingLive,
   hasUnreadVersion,
   onToggleSidebar,
@@ -50,6 +46,7 @@ export default function TopBar({
   onLocateMe,
   onOpenAirportDrawer,
   onOpenHighwaysDrawer,
+  onOpenEtcDrawer,
   onOpenPortsDrawer,
   onOpenRunningDrawer,
   onOpenEventsDrawer,
@@ -105,15 +102,31 @@ export default function TopBar({
   const tpeAqi = tpeWeather?.liveAqi;
   const aqiStyle = getAqiBadgeStyle(tpeAqi);
 
-  const activeWarnings = cityLive?.weatherWarnings || [];
-  const activeNcdr = (cityLive?.ncdrAlerts || []).filter((a) => !a.dismissed);
+  const rawWarnings = cityLive?.weatherWarnings || [];
+  const rawNcdr = (cityLive?.ncdrAlerts || []).filter((a) => !a.dismissed);
+
+  const seenWarnKeys = new Set();
+  const dedupWarnings = rawWarnings.filter((w) => {
+    const k = String(w.titleZh || w.titleEn || w.code || '').trim();
+    if (!k || seenWarnKeys.has(k)) return false;
+    seenWarnKeys.add(k);
+    return true;
+  });
+
+  const seenNcdrKeys = new Set();
+  const dedupNcdr = rawNcdr.filter((a) => {
+    const k = `${a.category || ''}|${a.locationZh || ''}`;
+    if (seenNcdrKeys.has(k)) return false;
+    seenNcdrKeys.add(k);
+    return true;
+  });
+
+  const alertTotalCount = dedupWarnings.length + dedupNcdr.length;
   const eqCount = earthquakes?.length || 0;
   const latestEq = earthquakes?.[0] || null;
   const newsCount = cityLive?.liveNews?.length || 0;
   const totalFlights =
     (flightsData?.summary?.totalArrivals || 0) + (flightsData?.summary?.totalDepartures || 0);
-  const p95Price = cityLive?.fuelPrices?.products?.['95無鉛汽油']?.price ?? null;
-  const ybCount = liveData?.youbikeStations?.length || 0;
   const eventsCount = eventsData?.events?.length || eventsData?.count || 28;
   const ferryCount = ferryRoutesData?.routes?.length || ferryRoutesData?.count || 13;
 
@@ -127,9 +140,11 @@ export default function TopBar({
   const monitorDrawerActive = ['alerts', 'weather', 'events', 'medical'].includes(activeDrawer);
 
   const hasSevereBanner =
-    activeWarnings.length > 0 ||
-    activeNcdr.length > 0 ||
+    alertTotalCount > 0 ||
     (latestEq && latestEq.magnitude >= 4.5);
+
+  const visibleWarnings = dedupWarnings.slice(0, 2);
+  const visibleNcdr = dedupNcdr.slice(0, Math.max(1, 4 - visibleWarnings.length));
 
   return (
     <>
@@ -150,8 +165,8 @@ export default function TopBar({
             </h1>
             <div className="brand-subtitle">
               {isZh
-                ? '22縣市 · 512車站 · 54OSM國道 · 56圖層即時監察'
-                : '22 Counties · 512 Rail Stns · 54 OSM Hwys · 56 Layers'}
+                ? '22縣市 · 512車站 · 54國道/ETC · 57圖層即時監察'
+                : '22 Counties · 512 Rail Stns · 54 Hwys/ETC · 57 Layers'}
             </div>
           </div>
         </div>
@@ -207,10 +222,18 @@ export default function TopBar({
                 <button
                   type="button"
                   className={`nav-dropdown-item ${activeDrawer === 'highways' ? 'active' : ''}`}
-                  onClick={() => runNavAction(onOpenHighwaysDrawer)}
+                  onClick={() => runNavAction(() => onOpenHighwaysDrawer?.('corridors'))}
                 >
                   <span>🛣️ {isZh ? '全台國道 / 隧道 / 大橋 (54)' : '54 Highways, Tunnels & Bridges'}</span>
                   <span className="nav-dropdown-badge on">LIVE</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${overlays?.etc_gantries ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenEtcDrawer)}
+                >
+                  <span>💳 {isZh ? '國道 ETC 門架與費率分類' : 'Freeway ETC Gantries & Tolls'}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.etc_gantries ? 'on' : ''}`}>ETC</span>
                 </button>
                 <button
                   type="button"
@@ -278,8 +301,8 @@ export default function TopBar({
             >
               <ShieldAlert size={14} />
               <span>{isZh ? '防災監察' : 'Monitor'}</span>
-              {(activeWarnings.length + activeNcdr.length) > 0 && (
-                <span className="nav-tab-badge-alert">{activeWarnings.length + activeNcdr.length}</span>
+              {alertTotalCount > 0 && (
+                <span className="nav-tab-badge-alert">{alertTotalCount}</span>
               )}
               <ChevronDown size={12} />
             </button>
@@ -437,7 +460,7 @@ export default function TopBar({
         </div>
       </header>
 
-      {/* Unified Compact KPI Chip Ribbon (5 Core Chips on Mobile; All on Desktop) */}
+      {/* Unified Compact 7-Chip Core Live KPI Ribbon */}
       <div className="kpi-ribbon" aria-label="Live Taiwan KPI Ribbon">
         <button
           type="button"
@@ -467,17 +490,6 @@ export default function TopBar({
 
         <button
           type="button"
-          className="kpi-chip"
-          onClick={() => runNavAction(() => onOpenAlertsDrawer('news'))}
-          title={isZh ? '查看台灣即時新聞與自動地理定位' : 'View Live Geocoded Taiwan News'}
-        >
-          <Newspaper size={12} color="#4f46e5" />
-          <span className="kpi-label">{isZh ? '即時新聞' : 'News'}</span>
-          <span className="kpi-value num" style={{ color: '#4f46e5' }}>{newsCount}</span>
-        </button>
-
-        <button
-          type="button"
           className={`kpi-chip ${latestEq?.magnitude >= 4.5 ? 'kpi-chip-warn' : ''}`}
           onClick={() => runNavAction(() => onOpenAlertsDrawer('eq'))}
           title={isZh ? '查看中央氣象署與 USGS 台灣即時地震報告' : 'View CWA + USGS Earthquakes'}
@@ -492,35 +504,25 @@ export default function TopBar({
         <button
           type="button"
           className="kpi-chip"
-          onClick={() => runNavAction(onOpenHighwaysDrawer)}
-          title={isZh ? '查看全台 54 段國道、隧道及跨海大橋實時路況' : 'View 54 Highways, Tunnels & Bridges'}
+          onClick={() => runNavAction(() => onOpenAlertsDrawer('news'))}
+          title={isZh ? '查看台灣即時新聞與自動地理定位' : 'View Live Geocoded Taiwan News'}
+        >
+          <Newspaper size={12} color="#4f46e5" />
+          <span className="kpi-label">{isZh ? '即時新聞' : 'News'}</span>
+          <span className="kpi-value num" style={{ color: '#4f46e5' }}>{newsCount}</span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip"
+          onClick={() => runNavAction(() => onOpenHighwaysDrawer?.('corridors'))}
+          title={isZh ? '查看全台 54 段國道、ETC 門架與費率分類' : 'View 54 Highways, ETC & Tolls'}
           style={activeDrawer === 'highways' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
         >
-          <span className="kpi-label">{isZh ? '國道/隧道' : 'Hwys'}</span>
+          <span className="kpi-label">{isZh ? '國道 / ETC' : 'Hwy / ETC'}</span>
           <span className="kpi-value num" style={{ color: hwAlerts > 0 ? '#ea580c' : '#0b5cab' }}>
             54{hwAlerts > 0 ? ` (${hwAlerts}擠)` : ''}
           </span>
-        </button>
-
-        <button
-          type="button"
-          className="kpi-chip kpi-desktop-only"
-          onClick={() => runNavAction(onOpenEventsDrawer)}
-          title={isZh ? '查看全台大型活動與周邊人潮路況' : 'View Major Taiwan Events'}
-        >
-          <Sparkles size={12} color="#db2777" />
-          <span className="kpi-label">{isZh ? '盛事活動' : 'Events'}</span>
-          <span className="kpi-value num" style={{ color: '#db2777' }}>{eventsCount}場</span>
-        </button>
-
-        <button
-          type="button"
-          className="kpi-chip kpi-desktop-only"
-          onClick={() => runNavAction(onOpenPortsDrawer)}
-          title={isZh ? '查看全台 14 商港與 13 條離島渡輪航線' : 'View 14 Ports & 13 Ferry Routes'}
-        >
-          <span className="kpi-label">{isZh ? '離島渡輪' : 'Ferries'}</span>
-          <span className="kpi-value num" style={{ color: '#0891b2' }}>{ferryCount}線</span>
         </button>
 
         <button
@@ -536,72 +538,23 @@ export default function TopBar({
 
         <button
           type="button"
-          className="kpi-chip kpi-desktop-only"
-          onClick={() => runNavAction(() => onQuickAction?.('youbike'))}
-          title={isZh ? '開啟台北 YouBike 2.0 實時租借站點' : 'Show Live YouBike 2.0'}
-        >
-          <Bike size={12} color="#16a34a" />
-          <span className="kpi-label">YouBike</span>
-          <span className="kpi-value num" style={{ color: '#16a34a' }}>
-            {ybCount ? ybCount.toLocaleString() : '—'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="kpi-chip kpi-desktop-only"
-          onClick={() => runNavAction(() => onQuickAction?.('carparks'))}
-          title={isZh ? '開啟台北市實時停車場剩餘車位' : 'Show Taipei Live Carparks'}
-        >
-          <span className="kpi-label">{isZh ? '北市車位' : 'Parking'}</span>
-          <span className="kpi-value num">
-            {taipeiSummary?.totalVacancy != null ? taipeiSummary.totalVacancy.toLocaleString() : '—'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="kpi-chip kpi-desktop-only"
-          onClick={() => runNavAction(() => onQuickAction?.('reservoirs'))}
-          title={isZh ? '開啟全台 21 座重要水庫位置圖層' : 'Show 21 Taiwan Reservoirs'}
-        >
-          <Droplets size={12} color="#0284c7" />
-          <span className="kpi-label">{isZh ? '水庫' : 'Water'}</span>
-          <span className="kpi-value num" style={{ color: '#0284c7' }}>21座</span>
-        </button>
-
-        <button
-          type="button"
-          className="kpi-chip kpi-desktop-only"
-          onClick={() => runNavAction(() => onQuickAction?.('energy'))}
-          title={isZh ? '查看台灣中油 95 無鉛牌價及國道超充站' : 'CPC Fuel & EV Superchargers'}
-        >
-          <Fuel size={12} color="#ea580c" />
-          <span className="kpi-label">{isZh ? '中油95' : '95 Fuel'}</span>
-          <span className="kpi-value num" style={{ color: '#ea580c' }}>
-            {p95Price != null ? `$${p95Price}` : '—'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={`kpi-chip ${activeWarnings.length > 0 || activeNcdr.length > 0 ? 'kpi-chip-warn' : ''}`}
+          className={`kpi-chip ${alertTotalCount > 0 ? 'kpi-chip-warn' : ''}`}
           onClick={() => runNavAction(() => onOpenAlertsDrawer('ncdr'))}
           title={isZh ? '查看氣象署警特報及 NCDR 災害示警' : 'View CWA & NCDR Alerts'}
         >
           <AlertTriangle
             size={12}
-            color={activeWarnings.length > 0 || activeNcdr.length > 0 ? '#dc2626' : '#0284c7'}
+            color={alertTotalCount > 0 ? '#dc2626' : '#0284c7'}
           />
           <span className="kpi-label">{isZh ? '警特報' : 'Alerts'}</span>
           <span
             className="kpi-value num"
             style={{
-              color: activeWarnings.length > 0 || activeNcdr.length > 0 ? '#dc2626' : '#0f766e',
+              color: alertTotalCount > 0 ? '#dc2626' : '#0f766e',
             }}
           >
-            {activeWarnings.length + activeNcdr.length > 0
-              ? `${activeWarnings.length + activeNcdr.length}則`
+            {alertTotalCount > 0
+              ? `${alertTotalCount}則`
               : isZh
                 ? '正常'
                 : 'Clear'}
@@ -609,7 +562,7 @@ export default function TopBar({
         </button>
       </div>
 
-      {/* Prominent Active Weather Warning / NCDR / Major Quake Banner */}
+      {/* Prominent Deduplicated Active Weather Warning / NCDR / Major Quake Banner */}
       {hasSevereBanner && (
         <div
           role="button"
@@ -624,19 +577,19 @@ export default function TopBar({
           className="weather-alert-banner"
           style={{
             background:
-              latestEq?.magnitude >= 5.0 || activeWarnings.some((w) => /颱風|豪雨|海上|陸上/.test(w.titleZh))
+              latestEq?.magnitude >= 5.0 || dedupWarnings.some((w) => /颱風|豪雨|海上|陸上/.test(w.titleZh))
                 ? 'linear-gradient(90deg, #991b1b 0%, #dc2626 100%)'
                 : 'linear-gradient(90deg, #b45309 0%, #d97706 100%)',
           }}
         >
           <span className="weather-alert-pulse">⚠️</span>
           <div className="weather-alert-items">
-            {activeWarnings.map((w) => (
-              <span key={w.code} className="weather-alert-pill">
+            {visibleWarnings.map((w) => (
+              <span key={w.code || w.titleZh} className="weather-alert-pill">
                 🌩️ {isZh ? w.titleZh : w.titleEn}
               </span>
             ))}
-            {activeNcdr.slice(0, 3).map((a) => (
+            {visibleNcdr.map((a) => (
               <span key={a.id} className="weather-alert-pill">
                 📢 {a.category} · {a.locationZh}
               </span>

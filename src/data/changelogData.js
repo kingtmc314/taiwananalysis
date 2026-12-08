@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.1.0';
+export const APP_VERSION = 'v2.2.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.2.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.2.0 — 國道 ETC 分類體系與介面圖層全面精簡重整',
+    title_en: 'TW InfoMap Pro v2.2.0 — Official Freeway ETC Classification & Streamlined UI',
+    highlights_zh: [
+      '依據高速公路局官方標準建立完整 ETC 分類：54 條走廊明確區分「ETC 計程收費（國1／國3／國5）」、「橫向國道免收費（國2／4／6／8／10）」與「省道／快道免收費」，並新增全台真實 OSM ETC 感應門架圖層（支援國1平面／國1高架／國3／國5分群與南北向篩選）。',
+      '國道看板升級雙分頁「路況走廊」與「ETC 分類與門架」，支援官方三車種（小型車／大型車／聯結車）、三費率方案（平日標準／國3八折／連假單一）與 eTag 9 折即時試算。',
+      '全面精簡排版與圖層架構：地圖軌道篩選條改為單列系統頁籤、頂部 KPI 列濃縮為 7 項核心指標並修正重複警示膠囊、左側面板按功能子分組並摺疊地理／底圖區塊、純淨模式下自動隱藏圖例避免遮擋比例尺。',
+    ],
+    highlights_en: [
+      'Added official Freeway Bureau ETC classification: corridors labeled ETC Tolled (N1/N3/N5), Cross-Freeway Toll-Free (N2/4/6/8/10), and Provincial Toll-Free, plus a full OSM ETC Toll Gantry layer grouped by N1 Main, N1 Elevated, N3, and N5.',
+      'Upgraded HighwaysDrawer with a dedicated ETC Classification & Gantries tab supporting Small Car / Large Vehicle / Trailer rates, Standard / N3 Discount / Holiday Flat plans, and eTag 10% discount toggles.',
+      'Decluttered UI & layers: collapsed multi-row rail pill walls into a clean single-row system bar, trimmed KPI strip to 7 core chips with deduplicated alerts, added sub-grouped layer headers and collapsible accordions, and hid empty map legend over the scale bar.',
+    ],
+  },
   {
     version: 'v2.1.0',
     date: '2026-12-08',

@@ -14,7 +14,12 @@ import {
 } from 'lucide-react';
 import { COUNTY_BY_ID } from '../data/twData';
 import { RAIL_STATION_LIST } from '../data/twRailData';
-import { computeEtcToll } from '../data/twHighwaysData';
+import {
+  ETC_CORRIDOR_CLASSES,
+  ETC_GANTRY_GROUPS,
+  ETC_VEHICLE_CLASSES,
+  computeEtcToll,
+} from '../data/twHighwaysData';
 import { wmoCodeLabel } from '../services/realtimeApi';
 import { getAqiBadgeStyle, haversineKm } from '../utils/metrics';
 
@@ -23,6 +28,7 @@ const LAYER_META = {
   ncdr_alerts: { zh: 'NCDR 災害示警', en: 'NCDR Disaster Alert', color: '#d97706' },
   live_news: { zh: '台灣即時新聞定位', en: 'Live Geocoded News', color: '#4f46e5' },
   highways: { zh: '國道/隧道/橋樑走廊', en: 'Highway / Tunnel / Bridge', color: '#0b5cab' },
+  etc_gantries: { zh: '國道 ETC 收費門架', en: 'Freeway ETC Gantry', color: '#0b5cab' },
   traffic_incidents: { zh: '道路事故 / 施工', en: 'Traffic / Roadworks', color: '#dc2626' },
   water_power_alerts: { zh: '停水 / 停電通知', en: 'Water / Power Alert', color: '#ca8a04' },
   weather: { zh: '縣市即時氣象站', en: 'Live Weather Station', color: '#0b5cab' },
@@ -176,17 +182,91 @@ export default function PoiDetailDrawer({
           </div>
         )}
 
-        {poi.layer === 'highways' && (
-          <div className="stat-card" style={{ marginBottom: 12 }}>
-            <div style={{ fontWeight: 800, color: poi.live?.color || '#0b5cab', marginBottom: 4 }}>
-              {poi.live?.labelZh} · 預估時速 {poi.live?.estSpeedKmh} km/h
+        {poi.layer === 'highways' && (() => {
+          const etcMeta = ETC_CORRIDOR_CLASSES[poi.etcClass] || ETC_CORRIDOR_CLASSES.etc_prov_free;
+          const isTolled = poi.etcClass === 'etc_tolled' && (poi.etcTollKm || 0) > 0;
+          return (
+            <div className="stat-card" style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 5 }}>
+                <span style={{ fontWeight: 800, color: poi.live?.color || '#0b5cab', fontSize: 13 }}>
+                  {isZh ? poi.live?.labelZh : poi.live?.labelEn} · {poi.live?.estSpeedKmh} km/h
+                </span>
+                <span
+                  className="etc-pill"
+                  style={{
+                    background: etcMeta.bg,
+                    color: etcMeta.color,
+                    borderColor: etcMeta.border,
+                  }}
+                >
+                  {isZh ? etcMeta.zh : etcMeta.en}
+                </span>
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                {isZh ? poi.connectsZh : poi.connectsEn}
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 6 }} className="num">
+                {isZh ? `全長 ${poi.lengthKm} km · 速限 ${poi.speedLimit} km/h` : `${poi.lengthKm} km · Limit ${poi.speedLimit} km/h`}
+              </div>
+              {isTolled ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 8 }}>
+                  {Object.values(ETC_VEHICLE_CLASSES).map((v) => {
+                    const calc = computeEtcToll(poi.etcTollKm, v.id, 'standard', true);
+                    return (
+                      <div key={v.id} style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 6, padding: '6px 8px' }}>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>{isZh ? v.zh : v.en}</div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: '#0b5cab' }} className="num">NT${calc.rawNt}</div>
+                        <div style={{ fontSize: 9.5, color: '#0f766e' }} className="num">eTag9折 NT${Math.round(calc.rawNt * 0.9)}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div style={{ marginTop: 7, fontSize: 11, fontWeight: 700, color: '#0f766e' }}>
+                  ✓ {isZh ? '本路段全線免收 ETC 通行費' : 'Toll-free corridor (NT$0 ETC)'}
+                </div>
+              )}
             </div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{poi.connectsZh}</div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 6 }}>
-              全長 {poi.lengthKm} km · 速限 {poi.speedLimit} km/h · ETC 估算約 NT${computeEtcToll(poi.etcTollKm).rawNt}
+          );
+        })()}
+
+        {poi.layer === 'etc_gantries' && (() => {
+          const grpMeta = ETC_GANTRY_GROUPS[poi.etcGroup] || ETC_GANTRY_GROUPS.n1;
+          return (
+            <div className="stat-card" style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
+                <span className="etc-pill" style={{ background: '#eff6ff', color: grpMeta.color, borderColor: '#bfdbfe' }}>
+                  {isZh ? grpMeta.zh : grpMeta.en}
+                </span>
+                <span className="num" style={{ fontSize: 11.5, fontWeight: 800, color: '#334155' }}>
+                  {poi.ref} · {poi.dirZh || '雙向'} {poi.km != null ? `· ${poi.km}K` : ''}
+                </span>
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                {isZh
+                  ? `計費代表區間約 ${poi.segmentKm || '5.5'} km（依鄰近同向門架間距估算）`
+                  : `Estimated section length ~${poi.segmentKm || '5.5'} km`}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 6, padding: '6px 8px' }}>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>{isZh ? '小型車' : 'Small'}</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0b5cab' }} className="num">NT${poi.smallFeeNt}</div>
+                  <div style={{ fontSize: 9.5, color: '#0f766e' }} className="num">9折 ${(Number(poi.smallFeeNt || 0) * 0.9).toFixed(1)}</div>
+                </div>
+                <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 6, padding: '6px 8px' }}>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>{isZh ? '大型車' : 'Large'}</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0369a1' }} className="num">NT${poi.largeFeeNt}</div>
+                  <div style={{ fontSize: 9.5, color: '#0f766e' }} className="num">9折 ${(Number(poi.largeFeeNt || 0) * 0.9).toFixed(1)}</div>
+                </div>
+                <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 6, padding: '6px 8px' }}>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>{isZh ? '聯結車' : 'Trailer'}</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#7c3aed' }} className="num">NT${poi.trailerFeeNt}</div>
+                  <div style={{ fontSize: 9.5, color: '#0f766e' }} className="num">9折 ${(Number(poi.trailerFeeNt || 0) * 0.9).toFixed(1)}</div>
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {poi.layer === 'youbike' && (
           <div className="stat-grid" style={{ marginBottom: 12 }}>

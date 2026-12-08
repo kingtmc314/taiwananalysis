@@ -41,13 +41,14 @@ import {
 } from './services/twRailLiveApi';
 
 const DEFAULT_OVERLAYS = {
-  // 交通 Transit (16)
+  // 交通 Transit (17)
   thsr: false,
   tra: false,
   mrt: false,
   lrt: false,
   live_vehicles: false,
   highways: false,
+  etc_gantries: false,
   traffic_incidents: false,
   traffic_cctv: false,
   youbike: false,
@@ -118,6 +119,9 @@ export default function App() {
   const [leftHub, setLeftHub] = useState('transport');
   const [selectedRegionId, setSelectedRegionId] = useState(null);
   const [selectedHighwayRoute, setSelectedHighwayRoute] = useState('all');
+  const [etcGantriesData, setEtcGantriesData] = useState(null);
+  const [etcGroupFilter, setEtcGroupFilter] = useState('all');
+  const [highwaysDrawerTab, setHighwaysDrawerTab] = useState('corridors');
   const [schoolLevelFilter, setSchoolLevelFilter] = useState('all');
   const [highlightedTrailId, setHighlightedTrailId] = useState(null);
   const [highlightedFerryId, setHighlightedFerryId] = useState(null);
@@ -222,6 +226,9 @@ export default function App() {
     }
     if (overlays.events || activeDrawer === 'events' || leftHub === 'places') {
       loadOnce('events', './data/tw-events.json?v=2', setEventsData);
+    }
+    if (overlays.etc_gantries || activeDrawer === 'highways') {
+      loadOnce('etcGantries', './data/tw-etc-gantries.json?v=1', setEtcGantriesData);
     }
     const railDrawerOpen = Boolean(poiExpanded && !selectedPoi && selectedRailStation);
     if (
@@ -415,14 +422,6 @@ export default function App() {
     [enrichedCounties]
   );
 
-  const taipeiSummary = useMemo(() => {
-    const cps = liveData?.carparks || [];
-    return {
-      count: cps.length,
-      totalVacancy: cps.reduce((s, c) => s + (c.vacancy || 0), 0),
-    };
-  }, [liveData]);
-
   const closeAllDrawers = useCallback(() => {
     setActiveDrawer(null);
     setSelectedRegionId(null);
@@ -448,6 +447,7 @@ export default function App() {
     setActiveScenario('overview');
     setHighlightedLineCode(null);
     setSelectedHighwayRoute('all');
+    setEtcGroupFilter('all');
     setHighlightedTrailId(null);
     setHighlightedFerryId(null);
     setActiveJourneyOverlay(null);
@@ -463,7 +463,6 @@ export default function App() {
       next.radar = true;
       next.weather_cams = true;
       next.live_news = true;
-      next.water_power_alerts = true;
       setLeftHub('news');
     } else if (scenarioId === 'transit') {
       next.thsr = true;
@@ -471,47 +470,44 @@ export default function App() {
       next.mrt = true;
       next.lrt = true;
       next.live_vehicles = true;
-      next.ports = true;
       setLeftHub('transport');
     } else if (scenarioId === 'highways') {
       next.highways = true;
+      next.etc_gantries = true;
       next.traffic_incidents = true;
       next.traffic_cctv = true;
       next.energy_hubs = true;
-      next.petrol_stations = true;
-      next.ev_chargers = true;
       setLeftHub('transport');
-    } else if (scenarioId === 'running') {
+    } else if (scenarioId === 'explore') {
       next.national_parks = true;
       next.trails = true;
-      next.peaks = true;
-      next.sports_facilities = true;
-      next.toilets = true;
-      next.supply_stations = true;
-      next.drinking_water = true;
-      next.youbike = true;
-      setLeftHub('fitness');
+      next.night_markets = true;
+      next.events = true;
+      next.attractions = true;
+      setLeftHub('places');
     } else if (scenarioId === 'civic') {
       next.hospitals = true;
-      next.clinics = true;
-      next.pharmacies = true;
       next.aed = true;
       next.schools = true;
       next.universities = true;
-      next.reservoirs = true;
-      next.power_plants = true;
       setLeftHub('medical');
-    } else if (scenarioId === 'explore') {
-      next.events = true;
-      next.national_parks = true;
-      next.peaks = true;
-      next.night_markets = true;
-      next.attractions = true;
-      next.ports = true;
-      setLeftHub('places');
     }
     setOverlays(next);
   }, []);
+
+  const handleOpenHighwaysDrawer = useCallback(
+    (tab = 'corridors') => {
+      closeAllDrawers();
+      setHighwaysDrawerTab(tab === 'etc' ? 'etc' : 'corridors');
+      setOverlays((p) => ({
+        ...p,
+        highways: true,
+        ...(tab === 'etc' ? { etc_gantries: true } : {}),
+      }));
+      setActiveDrawer('highways');
+    },
+    [closeAllDrawers]
+  );
 
   const handleSelectRegion = useCallback((regionId) => {
     const reg = REGIONS.find((r) => r.id === regionId);
@@ -692,7 +688,6 @@ export default function App() {
         flightsData={flightsData}
         eventsData={eventsData}
         ferryRoutesData={ferryRoutesData}
-        taipeiSummary={taipeiSummary}
         loadingLive={loadingLive}
         hasUnreadVersion={hasUnreadVersion}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
@@ -712,11 +707,8 @@ export default function App() {
           setOverlays((p) => ({ ...p, airports: true }));
           setActiveDrawer('airport');
         }}
-        onOpenHighwaysDrawer={() => {
-          closeAllDrawers();
-          setOverlays((p) => ({ ...p, highways: true }));
-          setActiveDrawer('highways');
-        }}
+        onOpenHighwaysDrawer={(tab = 'corridors') => handleOpenHighwaysDrawer(tab)}
+        onOpenEtcDrawer={() => handleOpenHighwaysDrawer('etc')}
         onOpenPortsDrawer={() => {
           closeAllDrawers();
           setOverlays((p) => ({ ...p, ports: true }));
@@ -788,11 +780,7 @@ export default function App() {
               closeAllDrawers();
               setActiveDrawer('weather');
             }}
-            onOpenHighwaysDrawer={() => {
-              closeAllDrawers();
-              setOverlays((p) => ({ ...p, highways: true }));
-              setActiveDrawer('highways');
-            }}
+            onOpenEtcDrawer={() => handleOpenHighwaysDrawer('etc')}
             onOpenEventsDrawer={() => {
               closeAllDrawers();
               setOverlays((p) => ({ ...p, events: true }));
@@ -808,11 +796,6 @@ export default function App() {
               setOverlays((p) => ({ ...p, hospitals: true }));
               setActiveDrawer('medical');
             }}
-            onOpenPortsDrawer={() => {
-              closeAllDrawers();
-              setOverlays((p) => ({ ...p, ports: true }));
-              setActiveDrawer('ports');
-            }}
             sidebarOpen={sidebarOpen}
             onCloseSidebar={() => setSidebarOpen(false)}
           />
@@ -822,6 +805,9 @@ export default function App() {
             countiesGeo={countiesGeo}
             enrichedCounties={enrichedCounties}
             highwaySegments={highwaySegments}
+            etcGantriesData={etcGantriesData}
+            etcGroupFilter={etcGroupFilter}
+            onSelectEtcGroup={setEtcGroupFilter}
             railTracks={railTracks}
             railSchedule={railSchedule}
             traLiveBoard={traLiveBoard}
@@ -866,6 +852,7 @@ export default function App() {
             onResetView={() => {
               setHighlightedLineCode(null);
               setSelectedHighwayRoute('all');
+              setEtcGroupFilter('all');
               setHighlightedTrailId(null);
               setHighlightedFerryId(null);
               setFocusTarget({ reset: true, t: Date.now() });
@@ -935,12 +922,19 @@ export default function App() {
             <HighwaysDrawer
               lang={lang}
               cityLive={cityLive}
+              etcGantriesData={etcGantriesData}
+              etcGroupFilter={etcGroupFilter}
+              onSelectEtcGroup={setEtcGroupFilter}
+              overlays={overlays}
+              onToggleEtcLayer={() => setOverlays((p) => ({ ...p, etc_gantries: !p.etc_gantries }))}
+              initialTab={highwaysDrawerTab}
               onFocusHighway={(item) => {
                 setOverlays((p) => ({ ...p, highways: true }));
                 setSelectedHighwayRoute('all');
                 setHighlightedLineCode(item.id);
                 setFocusTarget({ lat: item.lat, lng: item.lng, zoom: 11, t: Date.now() });
               }}
+              onFocusEtcGantry={(g) => handleFocusLocation(g.lat, g.lng, 13, 'etc_gantries', g)}
               onClose={() => setActiveDrawer(null)}
             />
           )}
