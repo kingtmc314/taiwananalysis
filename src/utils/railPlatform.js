@@ -24,7 +24,8 @@ export const RAIL_LINE_SHORT = {
   TPE_O2: { zh: '蘆洲支線', en: 'Luzhou' },
   TPE_BR: { zh: '文湖線', en: 'Wenhu' },
   TPE_Y: { zh: '環狀線', en: 'Circular' },
-  TY_AIR: { zh: '機場捷運', en: 'Airport' },
+  TY_AIR: { zh: '機捷直達', en: 'TY Exp' },
+  TY_COM: { zh: '桃捷普通', en: 'TY Com' },
   TXG_G: { zh: '中捷綠線', en: 'Taichung' },
   KHH_R: { zh: '高捷紅線', en: 'KHH Red' },
   KHH_O: { zh: '高捷橘線', en: 'KHH Orange' },
@@ -70,8 +71,8 @@ export function resolveRailPlatform(
   const lc = String(lineCode || '');
   const svc = String(serviceClass || '');
   const dDesc = `${dirLabel} ${destZh}`;
-  const isNorth = /北上|順行|淡水|北投|松山|南港|基隆|七堵|迴龍|蘆洲|台北市|台北|頂埔/.test(dDesc);
-  const isSouth = /南下|逆行|左營|高雄|屏東|彰化|台中|象山|新店|南勢角|小港|機場|中壢|老街溪/.test(dDesc);
+  const isNorth = /北上|順行|淡水|北投|松山|南港|基隆|七堵|迴龍|蘆洲|台北市|台北/.test(dDesc);
+  const isSouth = /南下|逆行|頂埔|動物園|大坪林|左營|高雄|屏東|彰化|台中|象山|新店|南勢角|小港|機場|中壢|老街溪/.test(dDesc);
   const h = trainHash(trainNo, svc);
   const ab = h % 2 === 1 ? 'A' : 'B';
 
@@ -205,10 +206,10 @@ export function resolveRailPlatform(
     return { platform: `${p}月台`, short: p, note: '' };
   }
 
-  // 4. Taoyuan Airport MRT (桃園機場捷運)
-  if (lc === 'TY_AIR') {
-    const isDirect = svc.includes('直達');
-    if (key === '台北') {
+  // 4. Taoyuan Metro (紫線機捷直達車 / 藍線桃捷普通車)
+  if (lc === 'TY_AIR' || lc === 'TY_COM') {
+    const isDirect = lc === 'TY_AIR' || svc.includes('直達');
+    if (key === '台北' || key === 'A1台北') {
       const p = isDirect ? (h % 2 === 0 ? '3' : '4') : (h % 2 === 0 ? '1' : '2');
       return { platform: `${p}月台`, short: p, note: isDirect ? '直達專用' : '普通車' };
     }
@@ -221,7 +222,7 @@ export function resolveRailPlatform(
     return {
       platform: south ? '1月台' : '2月台',
       short: south ? '1' : '2',
-      note: isDirect ? '直達' : '',
+      note: isDirect ? '直達' : '普通',
     };
   }
 

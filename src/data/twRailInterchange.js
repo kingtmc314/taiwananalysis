@@ -26,14 +26,14 @@ export const RAIL_INTERCHANGE_HUBS = [
     badgeZh: '五鐵共構',
     lat: 25.0478,
     lng: 121.517,
-    walkNoteZh: '地下B1–B4連通道貫通高鐵/台鐵/北捷紅藍線；西側步行約5分鐘接機場捷運A1及北門綠線',
+    walkNoteZh: '地下B1–B4連通道貫通高鐵/台鐵/北捷紅藍線；西側步行約5分鐘接機捷A1直達/普通及北門綠線',
     walkNoteEn: 'Underground concourse links THSR, TRA, MRT Blue/Red; 5m walk to Airport MRT A1 & Beimen',
-    lineCodes: ['THSR', 'TRA_WEST', 'TPE_BL', 'TPE_R', 'TY_AIR', 'TPE_G'],
+    lineCodes: ['THSR', 'TRA_WEST', 'TPE_BL', 'TPE_R', 'TY_AIR', 'TY_COM', 'TPE_G'],
     members: [
       { code: 'THSR_TPE', altCodes: ['THSR_n3933501987'], nameNorm: '台北', lineCodes: ['THSR'], walkMins: 0 },
       { code: 'TRA_1000', altCodes: ['TRA_TPE'], nameNorm: '台北', lineCodes: ['TRA_WEST'], walkMins: 0 },
       { code: 'TPE_MRT_R10BL12', altCodes: ['MRT_BL12'], nameNorm: '台北', lineCodes: ['TPE_BL', 'TPE_R'], walkMins: 2 },
-      { code: 'TY_MRT_A1', altCodes: ['TY_A1'], nameNorm: '台北', lineCodes: ['TY_AIR'], walkMins: 5 },
+      { code: 'TY_MRT_A1', altCodes: ['TY_A1'], nameNorm: '台北', lineCodes: ['TY_AIR', 'TY_COM'], walkMins: 5 },
       { code: 'TPE_MRT_G13', altCodes: [], nameNorm: '北門', lineCodes: ['TPE_G'], walkMins: 6 },
     ],
   },
@@ -107,12 +107,12 @@ export const RAIL_INTERCHANGE_HUBS = [
     badgeZh: '雙鐵轉乘',
     lat: 25.0124,
     lng: 121.2134,
-    walkNoteZh: '高鐵桃園站B1連通道步行約3分鐘直達桃園機場捷運A18站（通往一/二航廈約16分鐘）',
-    walkNoteEn: '3m walkway connects THSR Taoyuan & Airport MRT A18',
-    lineCodes: ['THSR', 'TY_AIR'],
+    walkNoteZh: '高鐵桃園站B1連通道步行約3分鐘直達桃捷普通車／尖峰延伸直達車A18站（通往機場約16分鐘）',
+    walkNoteEn: '3m walkway connects THSR Taoyuan & Taoyuan Metro A18',
+    lineCodes: ['THSR', 'TY_AIR', 'TY_COM'],
     members: [
       { code: 'THSR_TYN', altCodes: ['THSR_n6073153485'], nameNorm: '桃園', lineCodes: ['THSR'], walkMins: 0 },
-      { code: 'TY_MRT_A18', altCodes: ['TY_A18'], nameNorm: '高鐵桃園', lineCodes: ['TY_AIR'], walkMins: 3 },
+      { code: 'TY_MRT_A18', altCodes: ['TY_A18'], nameNorm: '高鐵桃園', lineCodes: ['TY_AIR', 'TY_COM'], walkMins: 3 },
     ],
   },
   {
@@ -126,11 +126,11 @@ export const RAIL_INTERCHANGE_HUBS = [
     badgeZh: '雙捷直通',
     lat: 25.0616,
     lng: 121.4596,
-    walkNoteZh: '高架轉乘天橋步行2分鐘直達機捷A3預辦登機（直達車停靠）與環狀線',
+    walkNoteZh: '高架轉乘天橋步行2分鐘直達機捷A3預辦登機（直達車／普通車皆停靠）與環狀線',
     walkNoteEn: '2m elevated skybridge between Circular Line Y20 & Airport MRT A3',
-    lineCodes: ['TY_AIR', 'TPE_Y'],
+    lineCodes: ['TY_AIR', 'TY_COM', 'TPE_Y'],
     members: [
-      { code: 'TY_MRT_A3', altCodes: ['TY_A3'], nameNorm: '新北產業園區', lineCodes: ['TY_AIR'], walkMins: 0 },
+      { code: 'TY_MRT_A3', altCodes: ['TY_A3'], nameNorm: '新北產業園區', lineCodes: ['TY_AIR', 'TY_COM'], walkMins: 0 },
       { code: 'TPE_MRT_Y20', altCodes: ['MRT_Y17'], nameNorm: '新北產業園區', lineCodes: ['TPE_Y'], walkMins: 2 },
     ],
   },
@@ -138,19 +138,19 @@ export const RAIL_INTERCHANGE_HUBS = [
     id: 'hub_sanchong',
     region: 'north',
     countyId: 'ntpc',
-    zh: '三重站（中和新蘆＋機捷A2）',
-    en: 'Sanchong (Orange + Airport MRT)',
+    zh: '三重站（中和新蘆＋桃捷普通A2）',
+    en: 'Sanchong (Orange + Taoyuan Metro A2)',
     shortZh: '三重雙捷',
     tier: 'metro',
     badgeZh: '雙捷轉乘',
     lat: 25.0558,
     lng: 121.4839,
-    walkNoteZh: '付費區連通道約2分鐘往來中和新蘆線與機場捷運A2普通車',
-    walkNoteEn: '2m concourse link between Orange Line & Airport MRT A2',
-    lineCodes: ['TPE_O', 'TY_AIR'],
+    walkNoteZh: '付費區連通道約2分鐘往來中和新蘆線與桃捷藍線普通車A2站（紫線直達車過站不停）',
+    walkNoteEn: '2m concourse link between Orange Line & Taoyuan Commuter A2 (Express skips)',
+    lineCodes: ['TPE_O', 'TY_COM'],
     members: [
       { code: 'TPE_MRT_O15', altCodes: ['MRT_O15'], nameNorm: '三重', lineCodes: ['TPE_O'], walkMins: 0 },
-      { code: 'TY_MRT_A2', altCodes: ['TY_A2'], nameNorm: '三重', lineCodes: ['TY_AIR'], walkMins: 2 },
+      { code: 'TY_MRT_A2', altCodes: ['TY_A2'], nameNorm: '三重', lineCodes: ['TY_COM'], walkMins: 2 },
     ],
   },
   {
@@ -860,27 +860,32 @@ export function buildJointInterchangeDepartures(hub, now = new Date(), railTrack
       if (grp.source === 'tdx_live') hasLiveBoard = true;
       if (grp.source === 'tdx_official' || grp.source === 'tdx_live') hasOfficial = true;
 
-      const enrichedDirs = (grp.directions || []).map((dir) => ({
-        ...dir,
-        trains: (dir.trains || []).map((tr) => {
-          const row = {
-            ...tr,
-            lineCode: targetLc,
-            lineShortZh: shortMeta.zh,
-            lineShortEn: shortMeta.en,
-            lineZh: lineMeta.name_zh,
-            lineEn: lineMeta.name_en,
-            color,
-            textColor,
-            system: lineMeta.system,
-            walkMins: mem.walkMins || 0,
-            stationZh: stnObj.name_zh,
-            stationCode: stnObj.code,
-          };
-          chronological.push(row);
-          return row;
-        }),
-      }));
+      const enrichedDirs = (grp.directions || []).map((dir, dIdx) => {
+        const resolvedDirIdx = dir.dirIdx ?? dIdx;
+        return {
+          ...dir,
+          dirIdx: resolvedDirIdx,
+          trains: (dir.trains || []).map((tr) => {
+            const row = {
+              ...tr,
+              dirIdx: tr.dirIdx ?? resolvedDirIdx,
+              lineCode: targetLc,
+              lineShortZh: shortMeta.zh,
+              lineShortEn: shortMeta.en,
+              lineZh: lineMeta.name_zh,
+              lineEn: lineMeta.name_en,
+              color,
+              textColor,
+              system: lineMeta.system,
+              walkMins: mem.walkMins || 0,
+              stationZh: stnObj.name_zh,
+              stationCode: stnObj.code,
+            };
+            chronological.push(row);
+            return row;
+          }),
+        };
+      });
 
       byLine.push({
         lineCode: targetLc,

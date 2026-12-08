@@ -18,7 +18,7 @@ EXPECTED_RAIL_LINES = [
     "THSR", "TRA_WEST", "TRA_COAST", "TRA_EAST", "TRA_SOUTH",
     "TRA_PINGXI", "TRA_NEIWAN", "TRA_JIJI", "TRA_SHALUN",
     "TPE_BL", "TPE_R", "TPE_G", "TPE_O", "TPE_O2", "TPE_BR", "TPE_Y",
-    "TY_AIR", "TXG_G", "KHH_R", "KHH_O", "KHH_LRT", "TPE_DLRT", "TPE_KLRT",
+    "TY_AIR", "TY_COM", "TXG_G", "KHH_R", "KHH_O", "KHH_LRT", "TPE_DLRT", "TPE_KLRT",
 ]
 
 
@@ -126,7 +126,7 @@ def main():
 
         segs = lobj.get("lines", [])
         expected_max_chains = 2 if lc in (
-            "TRA_WEST", "TRA_EAST", "TRA_PINGXI", "TRA_NEIWAN", "TPE_R", "TPE_G", "TPE_DLRT"
+            "TRA_WEST", "TRA_EAST", "TRA_PINGXI", "TRA_NEIWAN", "TPE_R", "TPE_G", "TPE_DLRT", "TY_AIR"
         ) else 1
         if len(segs) > expected_max_chains:
             errors.append(f"Rail {lc} fragmented into {len(segs)} chains (expected <= {expected_max_chains})")
@@ -184,7 +184,7 @@ def main():
             far_stns.append((s["code"], s["name_zh"], round(min_d, 1)))
     if far_stns:
         errors.append(f"{len(far_stns)} stations > 250m from track: {far_stns[:10]}")
-    print(f"[Rail] {len(lines_map)}/23 lines verified, total={len(stns)} (TRA={tra_cnt}, THSR={thsr_cnt}), uturns={rail_uturns}, max vertex step={max_rail_jump:.1f}m, max station-track offset={max_stn_off:.1f}m")
+    print(f"[Rail] {len(lines_map)}/{len(EXPECTED_RAIL_LINES)} lines verified, total={len(stns)} (TRA={tra_cnt}, THSR={thsr_cnt}), uturns={rail_uturns}, max vertex step={max_rail_jump:.1f}m, max station-track offset={max_stn_off:.1f}m")
 
     # 3. Verify all Nature / Trail / Ferry / OSM POI / Events packs
     pa = json.load(open(os.path.join(DATA_DIR, "tw-protected-areas.geojson"), "r", encoding="utf-8"))

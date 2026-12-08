@@ -141,15 +141,29 @@ const STATION_DEFS = {
   MRT_Y11: { name_zh: '中和', name_en: 'Zhonghe', lat: 25.0021, lng: 121.4962, countyId: 'ntpc' },
   MRT_Y17: { name_zh: '新北產業園區', name_en: 'New Taipei Industrial Park', lat: 25.0615, lng: 121.4596, countyId: 'ntpc' },
 
-  // ===== 桃園機場捷運 Taoyuan Airport MRT =====
-  TY_A1: { name_zh: 'A1 台北車站', name_en: 'A1 Taipei Main', lat: 25.0488, lng: 121.5142, countyId: 'tpe' },
-  TY_A3: { name_zh: 'A3 新北產業園區', name_en: 'A3 New Taipei Ind. Park', lat: 25.06178, lng: 121.45956, countyId: 'ntpc' },
-  TY_A8: { name_zh: 'A8 長庚醫院', name_en: 'A8 Chang Gung Hospital', lat: 25.0609, lng: 121.3704, countyId: 'tyn' },
-  TY_A9: { name_zh: 'A9 林口', name_en: 'A9 Linkou', lat: 25.0659, lng: 121.3612, countyId: 'ntpc' },
-  TY_A12: { name_zh: 'A12 機場第一航廈', name_en: 'A12 Airport Terminal 1', lat: 25.08055, lng: 121.23834, countyId: 'tyn' },
-  TY_A13: { name_zh: 'A13 機場第二航廈', name_en: 'A13 Airport Terminal 2', lat: 25.07716, lng: 121.23205, countyId: 'tyn' },
-  TY_A18: { name_zh: 'A18 高鐵桃園站', name_en: 'A18 Taoyuan HSR', lat: 25.01361, lng: 121.21398, countyId: 'tyn' },
-  TY_A22: { name_zh: 'A22 老街溪', name_en: 'A22 Laojie River', lat: 24.96558, lng: 121.22041, countyId: 'tyn' },
+  // ===== 桃園捷運 / 機場捷運 Taoyuan Metro (Express + Commuter A1–A22) =====
+  TY_A1: { name_zh: 'A1 台北車站', name_en: 'A1 Taipei Main', lat: 25.04870, lng: 121.51434, countyId: 'tpe' },
+  TY_A2: { name_zh: 'A2 三重', name_en: 'A2 Sanchong', lat: 25.05466, lng: 121.48281, countyId: 'ntpc' },
+  TY_A3: { name_zh: 'A3 新北產業園區', name_en: 'A3 New Taipei Ind. Park', lat: 25.06171, lng: 121.45894, countyId: 'ntpc' },
+  TY_A4: { name_zh: 'A4 新莊副都心', name_en: 'A4 Xinzhuang Fuduxin', lat: 25.05921, lng: 121.44579, countyId: 'ntpc' },
+  TY_A5: { name_zh: 'A5 泰山', name_en: 'A5 Taishan', lat: 25.05326, lng: 121.43955, countyId: 'ntpc' },
+  TY_A6: { name_zh: 'A6 泰山貴和', name_en: 'A6 Taishan Guihe', lat: 25.03335, lng: 121.42296, countyId: 'ntpc' },
+  TY_A7: { name_zh: 'A7 體育大學', name_en: 'A7 National Taiwan Sport Univ.', lat: 25.04133, lng: 121.38541, countyId: 'tyn' },
+  TY_A8: { name_zh: 'A8 長庚醫院', name_en: 'A8 Chang Gung Hospital', lat: 25.06047, lng: 121.37080, countyId: 'tyn' },
+  TY_A9: { name_zh: 'A9 林口', name_en: 'A9 Linkou', lat: 25.06578, lng: 121.36144, countyId: 'ntpc' },
+  TY_A10: { name_zh: 'A10 山鼻', name_en: 'A10 Shanbi', lat: 25.08081, lng: 121.28478, countyId: 'tyn' },
+  TY_A11: { name_zh: 'A11 坑口', name_en: 'A11 Kengkou', lat: 25.08649, lng: 121.26636, countyId: 'tyn' },
+  TY_A12: { name_zh: 'A12 機場第一航廈', name_en: 'A12 Airport Terminal 1', lat: 25.08050, lng: 121.23840, countyId: 'tyn' },
+  TY_A13: { name_zh: 'A13 機場第二航廈', name_en: 'A13 Airport Terminal 2', lat: 25.07723, lng: 121.23226, countyId: 'tyn' },
+  TY_A14A: { name_zh: 'A14a 機場旅館', name_en: 'A14a Airport Hotel', lat: 25.06918, lng: 121.22063, countyId: 'tyn' },
+  TY_A15: { name_zh: 'A15 大園', name_en: 'A15 Dayuan', lat: 25.05581, lng: 121.21065, countyId: 'tyn' },
+  TY_A16: { name_zh: 'A16 橫山', name_en: 'A16 Hengshan', lat: 25.03649, lng: 121.21580, countyId: 'tyn' },
+  TY_A17: { name_zh: 'A17 領航', name_en: 'A17 Linghang', lat: 25.02410, lng: 121.22109, countyId: 'tyn' },
+  TY_A18: { name_zh: 'A18 高鐵桃園站', name_en: 'A18 Taoyuan HSR', lat: 25.01372, lng: 121.21414, countyId: 'tyn' },
+  TY_A19: { name_zh: 'A19 桃園體育園區', name_en: 'A19 Taoyuan Sports Park', lat: 25.00174, lng: 121.20327, countyId: 'tyn' },
+  TY_A20: { name_zh: 'A20 興南', name_en: 'A20 Xingnan', lat: 24.98003, lng: 121.21644, countyId: 'tyn' },
+  TY_A21: { name_zh: 'A21 環北', name_en: 'A21 Huanbei', lat: 24.96717, lng: 121.22080, countyId: 'tyn' },
+  TY_A22: { name_zh: 'A22 老街溪', name_en: 'A22 Laojie River', lat: 24.95858, lng: 121.21937, countyId: 'tyn' },
 
   // ===== 台中捷運綠線 Taichung MRT =====
   TXG_103A: { name_zh: '北屯總站', name_en: 'Beitun Main', lat: 24.18916, lng: 120.70872, countyId: 'txg' },
@@ -319,7 +333,7 @@ export const ALL_RAIL_LINES = [
   {
     code: 'TPE_O',
     system: 'tpe_mrt',
-    name_zh: '北捷 中和新蘆線 (南勢角－迴龍/蘆洲)',
+    name_zh: '北捷 中和新蘆線 (南勢角－迴龍)',
     name_en: 'Taipei MRT Zhonghe-Xinlu (Orange)',
     color: '#f8b61c',
     headwayMin: 5,
@@ -329,7 +343,7 @@ export const ALL_RAIL_LINES = [
   {
     code: 'TPE_O2',
     system: 'tpe_mrt',
-    name_zh: '北捷 蘆洲支線 (大橋頭－蘆洲)',
+    name_zh: '北捷 中和新蘆線・蘆洲支線 (南勢角－蘆洲)',
     name_en: 'Taipei MRT Luzhou Branch',
     color: '#f59e0b',
     headwayMin: 6,
@@ -359,12 +373,26 @@ export const ALL_RAIL_LINES = [
   {
     code: 'TY_AIR',
     system: 'ty_mrt',
-    name_zh: '桃園機場捷運 (A1 台北－桃園機場－中壢)',
-    name_en: 'Taoyuan Airport MRT',
+    name_zh: '機捷 直達車 (紫線 · A1－A3－A8－機場－A18/A21)',
+    name_en: 'Taoyuan Airport MRT Express (Purple)',
     color: '#8246af',
     headwayMin: 15,
-    serviceHours: '06:00–23:30',
-    stations: ['TY_A1', 'MRT_O15', 'TY_A3', 'TY_A8', 'TY_A9', 'TY_A12', 'TY_A13', 'TY_A18', 'TY_A22'],
+    serviceHours: '06:00–23:00',
+    stations: ['TY_A1', 'TY_A3', 'TY_A8', 'TY_A12', 'TY_A13', 'TY_A18', 'TY_A21'],
+  },
+  {
+    code: 'TY_COM',
+    system: 'ty_mrt',
+    name_zh: '桃捷 普通車 (藍線 · A1 台北－全線 22 站－A22 老街溪)',
+    name_en: 'Taoyuan Metro Commuter (Blue · All 22 Stops)',
+    color: '#0072ce',
+    headwayMin: 15,
+    serviceHours: '05:57–23:37',
+    stations: [
+      'TY_A1', 'TY_A2', 'TY_A3', 'TY_A4', 'TY_A5', 'TY_A6', 'TY_A7', 'TY_A8',
+      'TY_A9', 'TY_A10', 'TY_A11', 'TY_A12', 'TY_A13', 'TY_A14A', 'TY_A15', 'TY_A16',
+      'TY_A17', 'TY_A18', 'TY_A19', 'TY_A20', 'TY_A21', 'TY_A22',
+    ],
   },
   {
     code: 'TXG_G',
@@ -531,7 +559,9 @@ export function findStationByCode(codeOrObj, railTracks = null) {
 
 // Direct paid-area / underground pedestrian transfer walkways (drawn as white-cased dashed connectors)
 export const RAIL_WALK_INTERCHANGES = [
-  { from: 'THSR_TPE', to: 'TY_A1', walkMins: 5, zh: '台北車站地下連通道 (高鐵/台鐵/北捷 ↔ 機捷A1)', en: 'Taipei Main Underground Passage ↔ Airport MRT A1' },
+  { from: 'THSR_TPE', to: 'TY_A1', walkMins: 5, zh: '台北車站地下連通道 (高鐵/台鐵/北捷 ↔ 桃捷/機捷A1)', en: 'Taipei Main Underground Passage ↔ Taoyuan MRT A1' },
+  { from: 'MRT_O15', to: 'TY_A2', walkMins: 2, zh: '三重站付費區連通道 (中和新蘆線 ↔ 桃捷A2普通車)', en: 'Sanchong Link (Orange ↔ TY Commuter A2)' },
+  { from: 'MRT_Y17', to: 'TY_A3', walkMins: 2, zh: '新北產業園區轉乘天橋 (環狀線 ↔ 機捷A3直達/普通)', en: 'New Taipei Ind. Park Skybridge (Y ↔ A3)' },
   { from: 'THSR_NAG', to: 'MRT_BL22', walkMins: 2, zh: '南港三鐵共構連通道 (高鐵/台鐵 ↔ 北捷南港)', en: 'Nangang Tri-Rail Transfer' },
   { from: 'THSR_BNQ', to: 'MRT_BL07', walkMins: 3, zh: '板橋三鐵共構連通道 (高鐵/台鐵 ↔ 北捷板橋)', en: 'Banqiao Tri-Rail Transfer' },
   { from: 'THSR_TXG', to: 'TXG_119', walkMins: 3, zh: '高鐵台中站 ⇄ 中捷/台鐵新烏日連通道', en: 'HSR Taichung ⇄ Taichung MRT / Xinwuri' },
@@ -665,9 +695,14 @@ export const LINE_DIRECTION_META = {
     startDestZh: '大坪林', startDestEn: 'Dapinglin', endDestZh: '新北產業園區', endDestEn: 'New Taipei Ind.',
   },
   TY_AIR: {
-    startCoord: [25.0488, 121.5142], endCoord: [24.96558, 121.22041],
-    dir0Zh: '南下', dir1Zh: '北上', dir0Short: '南', dir1Short: '北',
-    startDestZh: 'A1 台北車站', startDestEn: 'A1 Taipei Main', endDestZh: 'A22 老街溪', endDestEn: 'A22 Laojie River',
+    startCoord: [25.04870, 121.51434], endCoord: [24.96717, 121.22080],
+    dir0Zh: '南下 · 往機場', dir1Zh: '北上 · 往台北', dir0Short: '南', dir1Short: '北',
+    startDestZh: 'A1 台北車站', startDestEn: 'A1 Taipei Main', endDestZh: '機場二航 (A13) / 環北', endDestEn: 'Airport T2 / Huanbei',
+  },
+  TY_COM: {
+    startCoord: [25.04870, 121.51434], endCoord: [24.95858, 121.21937],
+    dir0Zh: '南下 · 往老街溪', dir1Zh: '北上 · 往台北', dir0Short: '南', dir1Short: '北',
+    startDestZh: 'A1 台北車站', startDestEn: 'A1 Taipei Main', endDestZh: 'A22 老街溪 (各站停)', endDestEn: 'A22 Laojie River',
   },
   TXG_G: {
     startCoord: [24.18916, 120.70872], endCoord: [24.10994, 120.61539],
@@ -705,7 +740,7 @@ function metroOpForLine(lineCode) {
   if (lineCode === 'TPE_Y' || lineCode === 'TPE_DLRT' || lineCode === 'TPE_KLRT') return 'NTMC';
   if (lineCode === 'KHH_LRT') return 'KLRT';
   if (lineCode.startsWith('TPE_')) return 'TRTC';
-  if (lineCode === 'TY_AIR') return 'TYMC';
+  if (lineCode === 'TY_AIR' || lineCode === 'TY_COM') return 'TYMC';
   if (lineCode.startsWith('KHH_')) return 'KRTC';
   return null;
 }
@@ -741,6 +776,7 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
     const plat = resolveRailPlatform(stn.name_zh || stn.code, 'THSR', dKey, serviceClass || '標準車', trainNo, dLabel, dZh);
     byDir[dKey].push({
       min,
+      dirIdx: dKey,
       labelZh: min <= 1 ? '進站中' : `${min} 分鐘`,
       labelEn: min <= 1 ? 'Arriving' : `${min} min`,
       trainNo: `${trainNo}次`,
@@ -772,11 +808,11 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
   const directions = [];
   if (byDir[0].length) {
     byDir[0].sort((a, b) => a.min - b.min);
-    directions.push({ dest: '左營', dirLabel: '南下', trains: byDir[0].slice(0, 8) });
+    directions.push({ dest: '左營', dirLabel: '南下', dirIdx: 0, trains: byDir[0].slice(0, 8) });
   }
   if (byDir[1].length) {
     byDir[1].sort((a, b) => a.min - b.min);
-    directions.push({ dest: '南港', dirLabel: '北上', trains: byDir[1].slice(0, 8) });
+    directions.push({ dest: '南港', dirLabel: '北上', dirIdx: 1, trains: byDir[1].slice(0, 8) });
   }
   if (!directions.length) return null;
   return {
@@ -833,6 +869,7 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
     const plat = resolveRailPlatform(stn.name_zh || stn.code, primaryTraLine, dKey, typeZh || '區間車', trainNo, dirLabel, endZh || '');
     byDir[dKey].push({
       min,
+      dirIdx: dKey,
       labelZh: min <= 1 ? '進站中' : `${min} 分鐘`,
       labelEn: min <= 1 ? 'Arriving' : `${min} min`,
       trainNo: `${trainNo}次`,
@@ -865,11 +902,11 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
   const directions = [];
   if (byDir[0].length) {
     byDir[0].sort((a, b) => a.min - b.min);
-    directions.push({ dest: byDir[0][0].destZh, dirLabel: '順行', trains: byDir[0].slice(0, 8) });
+    directions.push({ dest: byDir[0][0].destZh, dirLabel: '順行', dirIdx: 0, trains: byDir[0].slice(0, 8) });
   }
   if (byDir[1].length) {
     byDir[1].sort((a, b) => a.min - b.min);
-    directions.push({ dest: byDir[1][0].destZh, dirLabel: '逆行', trains: byDir[1].slice(0, 8) });
+    directions.push({ dest: byDir[1][0].destZh, dirLabel: '逆行', dirIdx: 1, trains: byDir[1].slice(0, 8) });
   }
   if (!directions.length) return null;
 
@@ -928,6 +965,12 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
       }
     }
 
+    const realStopsCount =
+      Math.max(
+        line.stations?.length || 0,
+        (railTracks?.stations || []).filter((s) => (s.lines || []).includes(lineCode)).length
+      ) || 14;
+
     // Check official Metro LiveBoard for TRTC / TYMC / NTMC / KRTC / KLRT
     const op = metroOpForLine(lineCode);
     const metroBoard = op ? metroLiveBoards?.[op] : null;
@@ -944,7 +987,12 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
         }
       }
       if (rows.length) {
-        const lineShort = lineCode.replace('TPE_', '').replace('KHH_', '').replace('TY_AIR', 'A').replace('_LRT', '');
+        const lineShort = lineCode
+          .replace('TPE_', '')
+          .replace('KHH_', '')
+          .replace('TY_AIR', 'A直')
+          .replace('TY_COM', 'A普')
+          .replace('_LRT', '');
         const matchingRows = rows.filter(
           (r) => !r.lineId || lineShort.startsWith(r.lineId) || r.lineId === lineShort || lineCode.endsWith(r.lineId)
         );
@@ -959,10 +1007,18 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           const isRev = meta && normalizeTwStationName(dZh).includes(normalizeTwStationName(meta.startDestZh.split('/')[0]));
           const dLabel = isRev ? meta.dir1Zh : meta?.dir0Zh || '運行';
           const dIdx = isRev ? 1 : 0;
-          const svcClass = line.system === 'ty_mrt' ? (est % 2 === 0 ? '直達車' : '普通車') : line.system === 'lrt' ? '輕軌列車' : '一般列車';
+          const svcClass =
+            lineCode === 'TY_AIR'
+              ? '直達車'
+              : lineCode === 'TY_COM'
+                ? '普通車'
+                : line.system === 'lrt'
+                  ? '輕軌列車'
+                  : '一般列車';
           const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dIdx, svcClass, runNum, dLabel, dZh);
           const entry = {
             min: est,
+            dirIdx: dIdx,
             labelZh: est <= 1 ? '進站中' : `${est} 分鐘`,
             labelEn: est <= 1 ? 'Arriving' : `${est} min`,
             trainNo: runNum,
@@ -976,7 +1032,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             hasLiveBoard: true,
             source: 'tdx_live',
             tag: dLabel,
-            stopsCount: line.stations?.length || 16,
+            stopsCount: realStopsCount,
             lineCode: line.code,
             system: line.system,
             platform: plat.platform,
@@ -985,8 +1041,8 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             lineColor: line.color,
             lineTextColor,
           };
-          const gKey = `${dLabel}::${dZh}`;
-          if (!groupedByDest.has(gKey)) groupedByDest.set(gKey, { dest: dZh, dirLabel: dLabel, trains: [] });
+          const gKey = `${dIdx}::${dLabel}::${dZh}`;
+          if (!groupedByDest.has(gKey)) groupedByDest.set(gKey, { dest: dZh, dirLabel: dLabel, dirIdx: dIdx, trains: [] });
           groupedByDest.get(gKey).trains.push(entry);
         });
         if (groupedByDest.size) {
@@ -1010,14 +1066,29 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
     }
 
     // Fallback: synchronized timetable with realistic odd/even train numbers, classes, & clock HH:MM
+    const strHash = (str) => {
+      const s = String(str || '');
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    };
     const meta = LINE_DIRECTION_META[lineCode];
     const idx = line.stations.indexOf(stn.code);
     const hw = isNightClosed
       ? null
       : Math.max(3, Math.round(line.headwayMin * (isPeak ? 0.85 : 1.15)));
     const stnKey = String(stn.code || stn.name_zh || 'X');
-    const seed = (stnKey.charCodeAt(stnKey.length - 1) + stnKey.charCodeAt(0) + twMin) % (hw || 10);
-    const lineTag = lineCode.replace('TPE_', '').replace('KHH_', '').replace('TY_AIR', 'A');
+    const stnLineHash = strHash(`${stnKey}:${lineCode}`);
+    const lineHash = strHash(lineCode);
+    const seed = hw ? (stnLineHash + twMin) % hw : 0;
+    const lineTag = lineCode
+      .replace('TPE_', '')
+      .replace('KHH_', '')
+      .replace('TY_AIR', 'A直')
+      .replace('TY_COM', 'A普');
     const lineTextColor = getRailTextColor(line.color);
 
     const makeTrains = (destCodeOrLabel, dirLabel, dirIdx) => {
@@ -1028,6 +1099,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
         const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dirIdx, '首班車', '001', dirLabel, destZh);
         return [{
           min: null,
+          dirIdx,
           labelZh: '收班時段 (首班 06:00)',
           labelEn: 'Closed (First 06:00)',
           trainNo: '--',
@@ -1040,7 +1112,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           delayMin: 0,
           source: 'estimated',
           tag: dirLabel,
-          stopsCount: line.stations?.length || 12,
+          stopsCount: realStopsCount,
           lineCode: line.code,
           system: line.system,
           platform: plat.platform,
@@ -1050,11 +1122,12 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           lineTextColor,
         }];
       }
-      const m1 = Math.max(1, (hw - seed + dirIdx * Math.floor(hw / 2)) % hw || 1);
+      const dirShift = dirIdx === 0 ? 0 : Math.max(1, Math.floor(hw / 2) + (lineHash % 2));
+      const m1 = ((hw - seed + dirShift) % hw) || hw;
       const m2 = m1 + hw;
       const m3 = m2 + hw;
       return [m1, m2, m3].map((m, k) => {
-        const baseSeq = twHour * 4 + (idx >= 0 ? idx : 3) + k;
+        const baseSeq = twHour * 4 + (idx >= 0 ? idx : (strHash(stnKey) % 19) + 1) + (lineHash % 23) + k;
         let trainNo;
         let serviceClass;
         if (line.system === 'thsr') {
@@ -1067,10 +1140,14 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           serviceClass = classes[k % classes.length];
           const num = (k === 2 ? 400 : 1100) + ((baseSeq * 2) % 80) + (dirIdx === 0 ? 2 : 1);
           trainNo = `${num}次`;
-        } else if (line.system === 'ty_mrt') {
-          serviceClass = k === 0 ? '直達車' : '普通車';
+        } else if (lineCode === 'TY_AIR') {
+          serviceClass = '直達車';
           const num = 100 + ((baseSeq * 2) % 88) + dirIdx;
-          trainNo = `A-${num}次`;
+          trainNo = `A直-${num}次`;
+        } else if (lineCode === 'TY_COM') {
+          serviceClass = '普通車';
+          const num = 200 + ((baseSeq * 2) % 88) + dirIdx;
+          trainNo = `A普-${num}次`;
         } else if (line.system === 'lrt') {
           serviceClass = '輕軌列車';
           const num = 10 + ((baseSeq * 2) % 70) + dirIdx;
@@ -1083,6 +1160,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
         const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dirIdx, serviceClass, trainNo, dirLabel, destZh);
         return {
           min: m,
+          dirIdx,
           labelZh: m <= 1 ? '進站中' : `${m} 分鐘`,
           labelEn: m <= 1 ? 'Arriving' : `${m} min`,
           trainNo,
@@ -1096,7 +1174,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           hasLiveBoard: false,
           source: 'estimated',
           tag: dirLabel,
-          stopsCount: line.stations?.length || 12,
+          stopsCount: realStopsCount,
           lineCode: line.code,
           system: line.system,
           platform: plat.platform,
@@ -1122,16 +1200,39 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
     const dir1Lbl = meta?.dir1Zh || '北上 / 逆行';
     const dir0Lbl = meta?.dir0Zh || '南下 / 順行';
 
+    const distMApprox = (c1, c2) => {
+      if (!c1 || !c2) return Infinity;
+      return Math.hypot((c1[0] - c2[0]) * 110574, (c1[1] - c2[1]) * 101750);
+    };
+    const isLoopLine = lineCode === 'KHH_LRT';
+    const atStart = !isLoopLine && meta?.startCoord && Number.isFinite(stn.lat)
+      ? distMApprox([stn.lat, stn.lng], meta.startCoord) < 320
+      : false;
+    const atEnd = !isLoopLine && meta?.endCoord && Number.isFinite(stn.lat)
+      ? distMApprox([stn.lat, stn.lng], meta.endCoord) < 320
+      : false;
+
     const dirs = [];
-    if (branchOverride || idx === -1) {
-      dirs.push({ dest: endDest.zh, dirLabel: dir0Lbl, trains: makeTrains(endDest, dir0Lbl, 0) });
-      dirs.push({ dest: startDest.zh, dirLabel: dir1Lbl, trains: makeTrains(startDest, dir1Lbl, 1) });
+    if (branchOverride) {
+      dirs.push({ dest: endDest.zh, dirLabel: dir0Lbl, dirIdx: 0, trains: makeTrains(endDest, dir0Lbl, 0) });
+      dirs.push({ dest: startDest.zh, dirLabel: dir1Lbl, dirIdx: 1, trains: makeTrains(startDest, dir1Lbl, 1) });
+    } else if (idx === -1) {
+      if (!atEnd) {
+        dirs.push({ dest: endDest.zh, dirLabel: dir0Lbl, dirIdx: 0, trains: makeTrains(endDest, dir0Lbl, 0) });
+      }
+      if (!atStart) {
+        dirs.push({ dest: startDest.zh, dirLabel: dir1Lbl, dirIdx: 1, trains: makeTrains(startDest, dir1Lbl, 1) });
+      }
+      if (!dirs.length) {
+        dirs.push({ dest: endDest.zh, dirLabel: dir0Lbl, dirIdx: 0, trains: makeTrains(endDest, dir0Lbl, 0) });
+        dirs.push({ dest: startDest.zh, dirLabel: dir1Lbl, dirIdx: 1, trains: makeTrains(startDest, dir1Lbl, 1) });
+      }
     } else {
       if (idx < line.stations.length - 1) {
-        dirs.push({ dest: endDest.zh, dirLabel: dir0Lbl, trains: makeTrains(endDest, dir0Lbl, 0) });
+        dirs.push({ dest: endDest.zh, dirLabel: dir0Lbl, dirIdx: 0, trains: makeTrains(endDest, dir0Lbl, 0) });
       }
       if (idx > 0) {
-        dirs.push({ dest: startDest.zh, dirLabel: dir1Lbl, trains: makeTrains(startDest, dir1Lbl, 1) });
+        dirs.push({ dest: startDest.zh, dirLabel: dir1Lbl, dirIdx: 1, trains: makeTrains(startDest, dir1Lbl, 1) });
       }
     }
 
@@ -1141,6 +1242,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
       lineZh: line.name_zh,
       lineEn: line.name_en,
       color: line.color,
+      textColor: lineTextColor,
       source: 'estimated',
       directions: dirs,
     });

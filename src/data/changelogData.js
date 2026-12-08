@@ -1,7 +1,25 @@
-export const APP_VERSION = 'v2.5.0';
+export const APP_VERSION = 'v2.6.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.6.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.6.0 — 桃捷普通/直達分流、共軌平行渲染、按方向篩選與精度校正',
+    title_en: 'TW InfoMap Pro v2.6.0 — Taoyuan Express/Commuter Split, Parallel Rail Tracks, Direction Filter & Data Accuracy Fixes',
+    highlights_zh: [
+      '桃園捷運雙線完整分流：新增藍線「桃捷普通車 (TY_COM)」停靠 A1 台北－A22 老街溪全線 22 站，與紫線「機捷直達車 (TY_AIR)」A1－A3－A8－A12－A13（尖峰延伸 A18/A21 虛線）共軌跳停；普通車站點僅顯示普通車班次並標示直達車過站不停。',
+      '全台灣鐵路「重疊路線平行繪製引擎 (Parallel Track Offset Engine)」：共廊鐵道（如高鐵 ↔ 台鐵西部、機捷直達 ↔ 桃捷普通、北捷紅/綠/橘/蘆洲線等）依縮放比例自動計算像素級平行偏移、2 階段道岔平滑過渡並採全線白邊底襯＋路線彩線雙通道繪製。',
+      '車站時刻抽屜 (RailLiveDrawer) 與共同轉乘看板 (RailInterchangeDrawer) 全面加入「按方向篩選」膠囊列，支援依路線／時間順或單線實質終點方向（如順行往新北產業園區 vs 逆行往大坪林）一鍵過濾。',
+      '修正多項實務資料與行動版細節：校正中正紀念堂 (#R08;G10) 等 9 座北捷及海線車站所屬路線標籤、修正板南線往頂埔／藍線與終點站反向發車方向、錯開多線發車時刻與車次號避免重覆，並優化手機彈窗定位防遮擋與中文不斷字。',
+    ],
+    highlights_en: [
+      'Split Taoyuan Metro into Airport MRT Express (Purple, 7 skip-stop hubs + peak A18/A21 extension) and Taoyuan Commuter (Blue, all 22 stops A1–A22) with commuter-only notices and Express-only dimming.',
+      'Introduced Cartographic Parallel Track Offset Engine across all co-running Taiwan rail corridors (THSR/TRA, TY_AIR/TY_COM, Taipei Metro shared tunnels) with leader-aligned normals, turnout smoothing, and 2-pass white casing + colored centerlines.',
+      'Added interactive Direction Filter pill bars across RailLiveDrawer (Next departures & Joint Interchange) and RailInterchangeDrawer (By Line & Chronological).',
+      'Fixed 9 Taipei Metro station line tags (including Chiang Kai-Shek Memorial Hall #R08;G10), Bannan Line terminus platform mapping, terminus departure pruning, staggered multi-line timetables, and mobile popup wrapping/auto-pan.',
+    ],
+  },
   {
     version: 'v2.5.0',
     date: '2026-12-08',

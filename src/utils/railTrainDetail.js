@@ -233,15 +233,19 @@ export function getTrainSpecs(system, serviceClass = '', lineCode = '', tripLine
   }
 
   if (system === 'ty_mrt') {
-    const isExp = svc === '直達車';
+    const isExp = lineCode === 'TY_AIR' || svc === '直達車';
     return {
-      rollingStock: isExp ? '紫色 2000 型直達電聯車（預辦登機行李專用車廂）' : '藍色 1000 型普通電聯車',
-      rollingStockEn: isExp ? 'Taoyuan Airport MRT Express (5 Cars)' : 'Airport MRT Commuter (4 Cars)',
+      rollingStock: isExp ? '紫色 2000 型直達電聯車（預辦登機行李專用車廂）' : '藍色 1000 型普通電聯車（全線 22 站皆停）',
+      rollingStockEn: isExp ? 'Taoyuan Airport MRT Express (5 Cars)' : 'Taoyuan Metro Commuter (4 Cars)',
       cars: isExp ? '5 節（含1節行李專用車廂）' : '4 節通勤車廂',
-      seatPolicy: '自由入座 · 直達車配置航空級對座與無線充電',
-      icCardPolicy: '支援悠遊卡／一卡通／icash／TPASS 基北北桃 1200 月票，閘門感應進出',
-      amenities: isExp ? 'A1 預辦登機行李掛載、USB充電與航班動態顯示、約35分鐘直達機場' : '站站皆停聯絡青埔／新莊／泰山',
-      serviceTypeLabel: isExp ? '直達車（A1–A3–A8–A12–A13–A18/A21）' : '普通車（全線各站皆停）',
+      seatPolicy: isExp
+        ? '自由入座 · 直達車配置航空級對座、桌板與無線充電'
+        : '自由入座（標準捷運對向縱排座椅 · 全站停靠不跳站）',
+      icCardPolicy: '支援悠遊卡／一卡通／icash／TPASS 基北北桃 1200 月票，閘門感應進出（直達與普通同價）',
+      amenities: isExp
+        ? 'A1 預辦登機行李掛載、USB充電與航班動態，僅停 A1–A3–A8–A12–A13（尖峰延伸 A18/A21），其餘 15 站過站不停'
+        : '全線 A1 台北－A22 老街溪共 22 站站站皆停，轉乘新北產業園區(環狀)、三重(中和新蘆)最便利',
+      serviceTypeLabel: isExp ? '機捷直達車（紫線跳蛙停靠）' : '桃捷普通車（藍線全線 22 站）',
     };
   }
 
@@ -731,14 +735,51 @@ export function lookupTrainDetail(
   const destNorm = normalizeTwStationName(trainRef.destZh || '');
   const pool = railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST;
 
-  const lineStations = stnCodes
-    .map((sc) => RAIL_STATIONS[sc] || pool.find((s) => s.code === sc || s.ref === sc))
-    .filter(Boolean);
+  let lineStations = [];
+  const lineOsmStations = pool.filter((s) => (s.lines || []).includes(lineCode));
+  const rawTrackSeg = railTracks?.lines?.[lineCode]?.lines?.[0];
+  if (lineOsmStations.length > stnCodes.length && Array.isArray(rawTrackSeg) && rawTrackSeg.length >= 2) {
+    lineStations = lineOsmStations
+      .map((s) => {
+        let bestI = 0;
+        let bestD = Infinity;
+        for (let i = 0; i < rawTrackSeg.length; i++) {
+          const d = (s.lat - rawTrackSeg[i][0]) ** 2 + (s.lng - rawTrackSeg[i][1]) ** 2;
+          if (d < bestD) {
+            bestD = d;
+            bestI = i;
+          }
+        }
+        return { s, bestI };
+      })
+      .sort((a, b) => a.bestI - b.bestI)
+      .map((x) => x.s);
+  } else {
+    lineStations = stnCodes
+      .map((sc) => RAIL_STATIONS[sc] || pool.find((s) => s.code === sc || s.ref === sc))
+      .filter(Boolean);
+  }
 
-  if (lineStations.length >= 2 && destNorm) {
-    const destIdx = lineStations.findIndex((s) => normalizeTwStationName(s.name_zh).includes(destNorm) || destNorm.includes(normalizeTwStationName(s.name_zh)));
-    if (destIdx !== -1 && destIdx < Math.floor(lineStations.length / 2)) {
-      lineStations.reverse();
+  // Filter Airport Express stops: A1–A3–A8–A12–A13 core (plus A18/A21 if targeted)
+  const isTyExpress = lineCode === 'TY_AIR' || (system === 'ty_mrt' && trainRef.serviceClass === '直達車');
+  const includeTyPeakExt =
+    focusNorm.includes('桃園') || focusNorm.includes('環北') || focusNorm.includes('老街溪') ||
+    destNorm.includes('環北') || destNorm.includes('老街溪') || destNorm.includes('桃園');
+  const expressCoreNorms = new Set(['A1台北', '台北', 'A3新北產業園區', '新北產業園區', 'A8長庚醫院', '長庚醫院', 'A12機場第一航廈', '機場第一航廈', 'A13機場第二航廈', '機場第二航廈']);
+  const expressPeakNorms = new Set([...expressCoreNorms, 'A18高鐵桃園', '高鐵桃園', 'A21環北', '環北']);
+  let filteredStations = lineStations;
+  if (system === 'ty_mrt' && isTyExpress) {
+    const allowedSet = includeTyPeakExt ? expressPeakNorms : expressCoreNorms;
+    const expFiltered = lineStations.filter((s) => allowedSet.has(normalizeTwStationName(s.name_zh)) || allowedSet.has(s.name_zh?.replace(/\s+/g, '')));
+    if (expFiltered.length >= 2) filteredStations = expFiltered;
+  }
+
+  if (filteredStations.length >= 2 && destNorm) {
+    const destIdx = filteredStations.findIndex(
+      (s) => normalizeTwStationName(s.name_zh).includes(destNorm) || destNorm.includes(normalizeTwStationName(s.name_zh))
+    );
+    if (destIdx !== -1 && destIdx < Math.floor(filteredStations.length / 2)) {
+      filteredStations.reverse();
     }
   }
 
@@ -751,15 +792,7 @@ export function lookupTrainDetail(
     }
   }
 
-  const hopMin = system === 'ty_mrt' ? (trainRef.serviceClass === '直達車' ? 5 : 3) : system === 'lrt' ? 2.5 : 2;
-
-  // For Express Airport MRT, filter to Express stations
-  const expressNorms = new Set(['台北', '新北產業園區', '長庚醫院', '機場第一航廈', '機場第二航廈', '機場旅館', '高鐵桃園', '老街溪']);
-  const filteredStations =
-    system === 'ty_mrt' && trainRef.serviceClass === '直達車'
-      ? lineStations.filter((s, idx) => idx === 0 || idx === lineStations.length - 1 || expressNorms.has(normalizeTwStationName(s.name_zh)))
-      : lineStations;
-
+  const hopMin = system === 'ty_mrt' ? (isTyExpress ? 6 : 2.3) : system === 'lrt' ? 2.5 : 2;
   const anchorFinalIdx = focusNorm
     ? Math.max(0, filteredStations.findIndex((s) => normalizeTwStationName(s.name_zh) === focusNorm))
     : 0;
@@ -768,10 +801,11 @@ export function lookupTrainDetail(
   const dLabel = trainRef.dirLabel || trainRef.directionZh?.split('·')[0]?.trim() || '順行';
   const destTitle = trainRef.destZh || filteredStations[filteredStations.length - 1]?.name_zh || '終點站';
   const origTitle = trainRef.originZh || filteredStations[0]?.name_zh || '起點站';
+  const dKeyFallback = dLabel.includes('逆') || dLabel.includes('北') || dLabel.includes('西') ? 1 : 0;
 
   const stops = filteredStations.map((s, i) => {
     const tM = Math.round(startDepM + i * hopMin);
-    const plat = resolveRailPlatform(s.name_zh || s.code, lineCode, 0, trainRef.serviceClass || '', rawNo, dLabel, destTitle);
+    const plat = resolveRailPlatform(s.name_zh || s.code, lineCode, dKeyFallback, trainRef.serviceClass || '', rawNo, dLabel, destTitle);
     const cumMin = Math.round(i * hopMin);
     let status = 'upcoming';
     if (curMin > tM + 1) status = 'passed';
@@ -802,6 +836,12 @@ export function lookupTrainDetail(
   const totalDurationMin = Math.max(5, Math.round((stops.length - 1) * hopMin));
   const specs = getTrainSpecs(system, trainRef.serviceClass, lineCode, trainRef.tripLineTag);
   const fare = estimateRailFare(system, trainRef.serviceClass, origTitle, destTitle, stops.length, lineCode);
+  const callingPatternZh =
+    system === 'ty_mrt' && isTyExpress
+      ? '直達車跳停（僅停重點大站，不停 A2/A4–A7/A9–A11/A14a–A17/A19–A20/A22）'
+      : lineCode === 'TY_COM'
+        ? `普通車全線停靠 ${stops.length} 站（A1 台北－A22 老街溪）`
+        : `全線停靠 ${stops.length} 站`;
 
   return {
     id: trainRef.id || `est-${lineCode}-${rawNo}`,
@@ -813,9 +853,9 @@ export function lookupTrainDetail(
     textColor,
     trainNo: trainRef.trainNo || `${rawNo || '區間'}次`,
     rawTrainNo: rawNo,
-    serviceClass: trainRef.serviceClass || '一般列車',
+    serviceClass: trainRef.serviceClass || (lineCode === 'TY_AIR' ? '直達車' : lineCode === 'TY_COM' ? '普通車' : '一般列車'),
     tripLineTag: trainRef.tripLineTag || '',
-    dirKey: 0,
+    dirKey: dKeyFallback,
     directionZh: `${dLabel} · 往 ${destTitle}`,
     dirLabel: dLabel,
     originZh: origTitle,
@@ -823,7 +863,7 @@ export function lookupTrainDetail(
     originDepTime: stops[0]?.depTime || '--:--',
     finalArrTime: stops[stops.length - 1]?.arrTime || '--:--',
     totalDurationMin,
-    callingPatternZh: `全線停靠 ${stops.length} 站`,
+    callingPatternZh,
     isRunning: Boolean(trainRef.prevStationZh && trainRef.nextStationZh),
     hasLiveBoard: Boolean(trainRef.hasLiveBoard),
     hasOfficial: false,
@@ -833,7 +873,7 @@ export function lookupTrainDetail(
     nextPlatform: trainRef.nextPlatform || stops[Math.min(1, stops.length - 1)]?.platform || '',
     etaMin: trainRef.etaMin ?? trainRef.min ?? null,
     progressPct: trainRef.prevStationZh ? 50 : 0,
-    speedKmh: trainRef.speedKmh || (system === 'ty_mrt' ? 65 : 46),
+    speedKmh: trainRef.speedKmh || (lineCode === 'TY_AIR' ? 72 : lineCode === 'TY_COM' ? 47 : 46),
     specs,
     fare,
     stops,
@@ -1099,19 +1139,39 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
     };
   }
 
+  const isTyMrt = sys === 'ty_mrt';
+  const tyHasExp = isTyMrt && (stn.lines || []).includes('TY_AIR');
   const displayCode = cleanRef || cleanCodeToken || (sys === 'lrt' ? 'LRT 車站' : 'MRT 車站');
+  const stnKeyNorm = normalizeTwStationName(stn.name_zh);
+  const structureZh = isTyMrt
+    ? tyHasExp
+      ? `直達車(紫)＋普通車(藍) 共同停靠站${stn.expressPeakOnly ? '（直達車於尖峰時段延伸停靠）' : ''}`
+      : '桃捷普通車(藍線) 專用停靠站（紫線機捷直達車過站不停）'
+    : sys === 'lrt'
+      ? '地面無障礙低地板月台車站'
+      : '地下／高架捷運車站（配備全罩/半罩式月台門）';
+  const platformLayoutZh = isTyMrt
+    ? stnKeyNorm === '台北' || stnKeyNorm === 'A1台北'
+      ? '第1–2月台：藍色普通車往老街溪（每站停）｜ 第3–4月台：紫色直達車往機場（附市區預辦登機）'
+      : stnKeyNorm === '長庚醫院' || stnKeyNorm === '新北產業園區'
+        ? '1/3月台：紫色機捷直達車｜ 2/4月台：藍色桃捷普通車（同向跨月台快速轉乘）'
+        : tyHasExp
+          ? '第1月台(南下) 往機場/高鐵桃園/環北、第2月台(北上) 往台北（直達車／普通車共同停靠）'
+          : '第1月台(南下) 往機場/老街溪、第2月台(北上) 往台北（僅普通車停靠 · 直達車過站不停）'
+    : '雙向獨立或平行跨線月台（見時刻表各方向月台編號）';
+
   return {
     displayCode,
     operatorZh: opMeta.zh,
     operatorEn: opMeta.en,
     kmLabel: '',
-    structureZh: sys === 'lrt' ? '地面無障礙低地板月台車站' : '地下／高架捷運車站（配備全罩/半罩式月台門）',
-    platformLayoutZh: sys === 'ty_mrt'
-      ? '依指標分流直達車（A1為3/4月台）與普通車月台候車'
-      : '雙向獨立或平行跨線月台（見時刻表各方向月台編號）',
+    structureZh,
+    platformLayoutZh,
     ticketPolicyZh: sys === 'lrt'
       ? '支援一卡通／悠遊卡／icash 與在地 TPASS 月票'
-      : '單程代幣／QR 乘車碼／悠遊卡／一卡通／icash 2.0 及 TPASS 通勤月票全線適用，轉乘市區公車享折扣',
+      : isTyMrt
+        ? '悠遊卡／一卡通／icash／TPASS 基北北桃 1200 月票（直達車與普通車採相同里程票價，最高單程 NT$150）'
+        : '單程代幣／QR 乘車碼／悠遊卡／一卡通／icash 2.0 及 TPASS 通勤月票全線適用，轉乘市區公車享折扣',
     facilitiesZh: '自動加值售票機、無障礙電梯、哺乳室、充電座、緊急通話對講機與洗手間',
     firstLastSummary: fullSched?.operatingHoursZh || '營運時間 06:00 – 00:00',
     dailyTrainCount: null,

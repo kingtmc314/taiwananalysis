@@ -65,6 +65,7 @@ export default function RailInterchangeDrawer({
   const [region, setRegion] = useState('all');
   const [viewMode, setViewMode] = useState('byLine'); // 'byLine' | 'chrono'
   const [activeLines, setActiveLines] = useState([]); // empty = all lines
+  const [dirFilter, setDirFilter] = useState('all'); // 'all' | '0' | '1'
   const [sheetPeek, setSheetPeek] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
@@ -82,6 +83,7 @@ export default function RailInterchangeDrawer({
 
   useEffect(() => {
     setActiveLines([]);
+    setDirFilter('all');
   }, [currentHub?.id]);
 
   const filteredHubs = useMemo(() => {
@@ -99,17 +101,45 @@ export default function RailInterchangeDrawer({
     [currentHub, now, railTracks, railSchedule, traLiveBoard, metroLiveBoards]
   );
 
+  const dirFilterOptions = useMemo(() => {
+    if (activeLines.length === 1) {
+      const target = (jointBoard?.byLine || []).find((l) => l.lineCode === activeLines[0]);
+      const dirs = target?.directions || [];
+      if (dirs.length === 2 && String(dirs[0].dirIdx ?? 0) !== String(dirs[1].dirIdx ?? 1)) {
+        return [
+          { id: 'all', label: isZh ? '全部方向' : 'All Dir' },
+          ...dirs.map((d, di) => ({
+            id: String(d.dirIdx ?? di),
+            label: isZh ? `${d.dirLabel || '方向'} 往${d.dest}` : `${d.dirLabel || 'Dir'} → ${d.dest}`,
+          })),
+        ];
+      }
+    }
+    return [
+      { id: 'all', label: isZh ? '全部方向' : 'All Dir' },
+      { id: '0', label: isZh ? '南下 / 順行 / 東行' : 'South / CW / E' },
+      { id: '1', label: isZh ? '北上 / 逆行 / 西行' : 'North / CCW / W' },
+    ];
+  }, [activeLines, jointBoard, isZh]);
+
   const visibleByLine = useMemo(() => {
     const list = jointBoard?.byLine || [];
-    if (!activeLines.length) return list;
-    return list.filter((item) => activeLines.includes(item.lineCode));
-  }, [jointBoard, activeLines]);
+    const byLn = activeLines.length ? list.filter((item) => activeLines.includes(item.lineCode)) : list;
+    if (dirFilter === 'all') return byLn;
+    return byLn
+      .map((item) => ({
+        ...item,
+        directions: (item.directions || []).filter((d, di) => String(d.dirIdx ?? di) === dirFilter),
+      }))
+      .filter((item) => item.directions.length > 0);
+  }, [jointBoard, activeLines, dirFilter]);
 
   const visibleChrono = useMemo(() => {
     const list = jointBoard?.chronological || [];
-    if (!activeLines.length) return list;
-    return list.filter((row) => activeLines.includes(row.lineCode));
-  }, [jointBoard, activeLines]);
+    const byLn = activeLines.length ? list.filter((row) => activeLines.includes(row.lineCode)) : list;
+    if (dirFilter === 'all') return byLn;
+    return byLn.filter((row) => String(row.dirIdx ?? 0) === dirFilter);
+  }, [jointBoard, activeLines, dirFilter]);
 
   const toggleLineFilter = (lineCode) => {
     setActiveLines((prev) =>
@@ -355,6 +385,21 @@ export default function RailInterchangeDrawer({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Direction Filter Bar */}
+            <div className="tt-filter-row" style={{ marginTop: 6 }}>
+              {dirFilterOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`chip-pill ${dirFilter === opt.id ? 'active' : ''}`}
+                  onClick={() => setDirFilter(opt.id)}
+                  style={{ fontSize: 10.5, padding: '2px 8px' }}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
 
             {/* Mode Switcher + Status */}

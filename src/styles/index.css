@@ -1906,7 +1906,7 @@ select {
 
   .leaflet-popup-content {
     max-width: min(300px, calc(100vw - 64px));
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   /* Single-row clean map quick toolbar on mobile (hide redundant desktop tools) */

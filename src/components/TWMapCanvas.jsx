@@ -57,6 +57,10 @@ import {
   haversineKm,
 } from '../utils/metrics';
 import { estimateLiveTaiwanVehicles } from '../utils/twVehicleEstimator';
+import {
+  computeParallelRailTracks,
+  computeParallelStationShift,
+} from '../utils/parallelTrackOffset';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -95,7 +99,8 @@ const QUICK_RAIL_PILLS = [
   { code: 'TPE_O', shortZh: '橘線', shortEn: 'O', sys: 'tpe_mrt' },
   { code: 'TPE_BR', shortZh: '文湖', shortEn: 'BR', sys: 'tpe_mrt' },
   { code: 'TPE_Y', shortZh: '環狀', shortEn: 'Y', sys: 'tpe_mrt' },
-  { code: 'TY_AIR', shortZh: '機捷', shortEn: 'TY', sys: 'ty_mrt' },
+  { code: 'TY_AIR', shortZh: '機捷直達 (紫)', shortEn: 'TY Exp', sys: 'ty_mrt' },
+  { code: 'TY_COM', shortZh: '桃捷普通 (藍)', shortEn: 'TY Com', sys: 'ty_mrt' },
   { code: 'TXG_G', shortZh: '中捷', shortEn: 'TXG', sys: 'txg_mrt' },
   { code: 'KHH_R', shortZh: '高捷紅', shortEn: 'KR', sys: 'khh_mrt' },
   { code: 'KHH_O', shortZh: '高捷橘', shortEn: 'KO', sys: 'khh_mrt' },
@@ -241,6 +246,8 @@ export default function TWMapCanvas({
   const railLiveRef = useRef({});
   railLiveRef.current = { railSchedule, traLiveBoard, metroLiveBoards };
   const stationMarkersRef = useRef({});
+  const offsetTracksRef = useRef({});
+  const visibleLineCodesRef = useRef(new Set());
   const vehicleMarkersRef = useRef({});
 
   // Immediate synchronous ref helpers with stable [] deps prevent effect rebuilds from closing opened popups
@@ -783,14 +790,11 @@ export default function TWMapCanvas({
     });
   }, [overlays.etc_gantries, etcGantriesData, etcGroupFilter, zoomLevel, viewportTick, triggerSelectPoi]);
 
-  // 8. Real OSM Curved Rail Tracks (23 Lines) & ALL 512 Stations (243 TRA + THSR + 4 MRTs + LRT)
+  // 8a. Real OSM Curved Rail Tracks (24 Lines) with Cartographic Parallel Offset Engine & 2-Pass Casing
   useEffect(() => {
     const trackGrp = layerRefs.current.railTracks;
-    const stnGrp = layerRefs.current.railStations;
-    if (!trackGrp || !stnGrp) return;
+    if (!trackGrp) return;
     trackGrp.clearLayers();
-    stnGrp.clearLayers();
-    stationMarkersRef.current = {};
 
     const wantSys = new Set();
     if (overlays.thsr) wantSys.add('thsr');
@@ -805,7 +809,11 @@ export default function TWMapCanvas({
 
     const isRailHighlight = Boolean(highlightedLineCode && RAIL_LINE_BY_CODE[highlightedLineCode]);
     const visibleSys = Array.from(wantSys).filter((s) => selectedRailSystems.includes(s));
-    if (!visibleSys.length && !isRailHighlight) return;
+    if (!visibleSys.length && !isRailHighlight) {
+      offsetTracksRef.current = {};
+      visibleLineCodesRef.current = new Set();
+      return;
+    }
 
     const visibleLineCodes = new Set();
     const drawPriority = (ln) => {
@@ -817,6 +825,7 @@ export default function TWMapCanvas({
     };
     const orderedLines = [...ALL_RAIL_LINES].sort((a, b) => drawPriority(a) - drawPriority(b));
 
+    const visibleEntries = [];
     orderedLines.forEach((ln) => {
       const showLine = visibleSys.includes(ln.system) || (isRailHighlight && highlightedLineCode === ln.code);
       if (!showLine) return;
@@ -830,27 +839,47 @@ export default function TWMapCanvas({
 
       const isHi = isRailHighlight && highlightedLineCode === ln.code;
       const isDim = isRailHighlight && !isHi;
-      trackPaths.forEach((pts) => {
+      visibleEntries.push({ code: ln.code, paths: trackPaths, ln, isHi, isDim });
+    });
+
+    const offsetPathsByCode = computeParallelRailTracks(
+      visibleEntries.map((e) => ({ code: e.code, paths: e.paths })),
+      zoomLevel
+    );
+    offsetTracksRef.current = offsetPathsByCode;
+    visibleLineCodesRef.current = visibleLineCodes;
+
+    // Pass 1: Draw ALL white casings first so co-running ribbons never cover adjacent colored centerlines
+    visibleEntries.forEach(({ code, ln, isHi, isDim }) => {
+      const paths = offsetPathsByCode[code] || [];
+      paths.forEach((pts) => {
         if (!Array.isArray(pts) || pts.length < 2) return;
         L.polyline(pts, {
           pane: 'railTrackPane',
           interactive: false,
           smoothFactor: 0.2,
           color: '#ffffff',
-          weight: isHi ? 8.5 : ln.system === 'thsr' ? 6.2 : 4.6,
-          opacity: isDim ? 0.18 : 0.9,
+          weight: isHi ? 7.6 : ln.system === 'thsr' ? 5.6 : 4.4,
+          opacity: isDim ? 0.16 : 0.92,
           lineCap: 'round',
           lineJoin: 'round',
         }).addTo(trackGrp);
+      });
+    });
 
+    // Pass 2: Draw ALL colored centerlines on top (TY_AIR seg 1 A13-A21 rendered dashed for peak extension)
+    visibleEntries.forEach(({ code, ln, isHi, isDim }) => {
+      const paths = offsetPathsByCode[code] || [];
+      paths.forEach((pts, segIdx) => {
+        if (!Array.isArray(pts) || pts.length < 2) return;
         L.polyline(pts, {
           pane: 'railTrackPane',
           interactive: false,
           smoothFactor: 0.2,
           color: ln.color,
-          weight: isHi ? 5.5 : ln.system === 'thsr' ? 3.8 : 2.9,
-          opacity: isDim ? 0.14 : 0.95,
-          dashArray: ln.system === 'thsr' ? '10 4' : undefined,
+          weight: isHi ? 5.0 : ln.system === 'thsr' ? 3.4 : 2.8,
+          opacity: isDim ? 0.14 : 0.96,
+          dashArray: ln.code === 'TY_AIR' && segIdx === 1 ? '6 4' : ln.system === 'thsr' ? '10 4' : undefined,
           lineCap: 'round',
           lineJoin: 'round',
         }).addTo(trackGrp);
@@ -880,7 +909,54 @@ export default function TWMapCanvas({
       ).addTo(trackGrp);
     });
 
-    // Render ALL matching stations without rebuilding on zoomLevel or selectedStnCode
+    // Sync Commuter-only TY_COM station markers smoothly onto the zoom-scaled parallel Blue track
+    Object.values(stationMarkersRef.current).forEach((entry) => {
+      if (entry?.stn?.system === 'ty_mrt' && entry.marker) {
+        entry.marker.setLatLng(
+          computeParallelStationShift(entry.stn, offsetPathsByCode, visibleLineCodes)
+        );
+      }
+    });
+  }, [
+    overlays.thsr,
+    overlays.tra,
+    overlays.mrt,
+    overlays.lrt,
+    railTracks,
+    selectedRailSystems,
+    highlightedLineCode,
+    zoomLevel,
+  ]);
+
+  // 8b. ALL 512 Rail Station Markers (never rebuilt on zoomLevel or selectedStnCode so open popups persist)
+  useEffect(() => {
+    const stnGrp = layerRefs.current.railStations;
+    if (!stnGrp) return;
+    stnGrp.clearLayers();
+    stationMarkersRef.current = {};
+
+    const wantSys = new Set();
+    if (overlays.thsr) wantSys.add('thsr');
+    if (overlays.tra) wantSys.add('tra');
+    if (overlays.mrt) {
+      wantSys.add('tpe_mrt');
+      wantSys.add('ty_mrt');
+      wantSys.add('txg_mrt');
+      wantSys.add('khh_mrt');
+    }
+    if (overlays.lrt) wantSys.add('lrt');
+
+    const isRailHighlight = Boolean(highlightedLineCode && RAIL_LINE_BY_CODE[highlightedLineCode]);
+    const visibleSys = Array.from(wantSys).filter((s) => selectedRailSystems.includes(s));
+    if (!visibleSys.length && !isRailHighlight) return;
+
+    const visibleLineCodes = new Set();
+    ALL_RAIL_LINES.forEach((ln) => {
+      if (visibleSys.includes(ln.system) || (isRailHighlight && highlightedLineCode === ln.code)) {
+        visibleLineCodes.add(ln.code);
+      }
+    });
+
     const stationPool = railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST;
     const curZoom = mapRef.current?.getZoom?.() ?? TERRITORY_ZOOM;
     stationPool.forEach((stn) => {
@@ -891,13 +967,18 @@ export default function TWMapCanvas({
 
       const onHiLine = !isRailHighlight || stnLines.includes(highlightedLineCode);
       const primaryLine =
-        (isRailHighlight && onHiLine ? RAIL_LINE_BY_CODE[highlightedLineCode] : RAIL_LINE_BY_CODE[stnLines[0]]) ||
+        (isRailHighlight && onHiLine
+          ? RAIL_LINE_BY_CODE[highlightedLineCode]
+          : stn.system === 'ty_mrt' && stnLines.includes('TY_AIR')
+            ? RAIL_LINE_BY_CODE.TY_AIR
+            : RAIL_LINE_BY_CODE[stnLines[0]]) ||
         ALL_RAIL_LINES.find((l) => l.system === stn.system);
       const isXfer = stnLines.length > 1 || stn.system === 'thsr';
       const baseRadius = stn.system === 'thsr' ? 6.5 : isXfer ? 5.5 : stn.system === 'tra' ? 4.5 : 4.2;
       const initRadius = baseRadius >= 5.5 ? baseRadius : curZoom >= 11 ? baseRadius : Math.max(3.6, baseRadius - 0.5);
+      const initCoord = computeParallelStationShift(stn, offsetTracksRef.current, visibleLineCodes);
 
-      const marker = L.circleMarker([stn.lat, stn.lng], {
+      const marker = L.circleMarker(initCoord, {
         pane: 'railStationPane',
         radius: initRadius,
         color: '#ffffff',
@@ -913,6 +994,7 @@ export default function TWMapCanvas({
 
       stationMarkersRef.current[stn.code] = {
         code: stn.code,
+        stn,
         marker,
         baseRadius,
         system: stn.system,
@@ -934,6 +1016,10 @@ export default function TWMapCanvas({
           })
           .join('');
         const cObj = stn.countyId ? COUNTY_BY_ID[stn.countyId] : null;
+        const commuterNotice =
+          stn.system === 'ty_mrt' && !stnLines.includes('TY_AIR')
+            ? `<div style="font-size:10.5px;color:#0369a1;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;padding:3px 6px;margin-bottom:4px;font-weight:700;">僅停靠桃捷普通車（紫線機捷直達車過站不停）</div>`
+            : '';
         const rows = [];
         liveGroups.slice(0, 3).forEach((g) => {
           const lColor = g.color || '#334155';
@@ -948,13 +1034,15 @@ export default function TWMapCanvas({
               : '';
             const dirTag = escapeHtml(dirObj.dirLabel || t0.dirLabel || '');
             const svcShort = escapeHtml((t0.serviceClass || '').replace(/號$/, ''));
+            const showSvc = svcShort && svcShort !== '一般列車' && svcShort !== '輕軌列車';
+            const svcSpan = showSvc ? `<span style="color:#64748b;white-space:nowrap;">${svcShort}</span>` : '';
             const platHtml = t0.platform
-              ? `<span style="display:inline-block;padding:0 4px;border-radius:3px;background:#fff;border:1.5px solid ${lColor};color:#0f172a;font-weight:900;font-size:9.5px;margin-right:3px;">${escapeHtml(t0.trackShort || t0.platform)}</span>`
+              ? `<span style="display:inline-block;padding:0 4px;border-radius:3px;background:#fff;border:1.5px solid ${lColor};color:#0f172a;font-weight:900;font-size:9.5px;flex-shrink:0;">${escapeHtml(t0.trackShort || t0.platform)}</span>`
               : '';
             rows.push(
               `<div style="font-size:11px;color:#334155;margin-top:3px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                <span><span style="display:inline-block;padding:0 4px;border-radius:3px;background:${lColor};color:${lFg};font-weight:900;font-size:9.5px;margin-right:3px;">${lShort}</span>${platHtml}<span style="display:inline-block;padding:0 4px;border-radius:3px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:10px;margin-right:3px;">${dirTag}</span><b>${escapeHtml(t0.trainNo || '')}</b> <span style="color:#64748b;">${svcShort}</span> 往${escapeHtml(t0.destZh)}</span>
-                <span style="white-space:nowrap;font-weight:800;color:${t0.min !== null && t0.min <= 3 ? '#16a34a' : '#0f172a'};">${t0.depTime ? `${escapeHtml(t0.depTime)} · ` : ''}${escapeHtml(t0.labelZh)}${delayTag}</span>
+                <span style="display:flex;align-items:center;flex-wrap:nowrap;gap:3px;min-width:0;overflow:hidden;"><span style="display:inline-block;padding:0 4px;border-radius:3px;background:${lColor};color:${lFg};font-weight:900;font-size:9.5px;flex-shrink:0;">${lShort}</span>${platHtml}<span style="display:inline-block;padding:0 4px;border-radius:3px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:10px;flex-shrink:0;">${dirTag}</span><b style="white-space:nowrap;">${escapeHtml(t0.trainNo || '')}</b>${svcSpan}<span style="color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">往${escapeHtml(t0.destZh)}</span></span>
+                <span style="white-space:nowrap;flex-shrink:0;font-weight:800;color:${t0.min !== null && t0.min <= 3 ? '#16a34a' : '#0f172a'};">${t0.depTime ? `${escapeHtml(t0.depTime)} · ` : ''}${escapeHtml(t0.labelZh)}${delayTag}</span>
               </div>`
             );
           });
@@ -967,8 +1055,14 @@ export default function TWMapCanvas({
               <div style="margin-bottom:4px;">${pills}</div>
               <div style="font-size:14px;font-weight:800;">${escapeHtml(stn.name_zh)}</div>
               <div style="font-size:11px;color:#64748b;margin-bottom:3px;">${escapeHtml(stn.name_en)}${cObj ? ` · ${escapeHtml(cObj.name_zh)}` : ''}${stn.ref ? ` · #${escapeHtml(stn.ref)}` : ''}</div>
+              ${commuterNotice}
               ${etaRows}
-            </div>`
+            </div>`,
+            {
+              maxWidth: 315,
+              autoPanPaddingTopLeft: L.point(12, 165),
+              autoPanPaddingBottomRight: L.point(12, 64),
+            }
           )
           .openPopup();
       });
@@ -2248,7 +2342,7 @@ export default function TWMapCanvas({
                   { id: 'THSR', type: 'line', zh: '高鐵', en: 'THSR', color: '#ea580c' },
                   { id: 'tra', type: 'group', zh: '台鐵', en: 'TRA', color: '#1e3a8a' },
                   { id: 'tpe_mrt', type: 'group', zh: '北捷', en: 'Taipei', color: '#0070bd' },
-                  { id: 'TY_AIR', type: 'line', zh: '機捷', en: 'TY', color: '#8246af' },
+                  { id: 'ty_mrt', type: 'group', zh: '桃捷/機捷', en: 'TY MRT', color: '#8246af' },
                   { id: 'TXG_G', type: 'line', zh: '中捷', en: 'TXG', color: '#22c55e' },
                   { id: 'khh_mrt', type: 'group', zh: '高捷', en: 'KHH', color: '#e20a65' },
                   { id: 'lrt', type: 'group', zh: '輕軌', en: 'LRT', color: '#65a30d' },

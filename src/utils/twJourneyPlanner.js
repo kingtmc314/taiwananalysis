@@ -85,7 +85,7 @@ function resolveHubMemberToCanonical(mem) {
 }
 
 // Build complete Taiwan multi-rail graph including all 37 curated hubs + nearby <350m stations
-function buildRailAdjacency(allowedSystems) {
+function buildRailAdjacency(allowedSystems, { useExpress = true } = {}) {
   const adj = {};
   const addEdge = (u, v, costMin, mode, lineCode, distKm) => {
     if (u === v) return;
@@ -97,8 +97,17 @@ function buildRailAdjacency(allowedSystems) {
 
   ALL_RAIL_LINES.forEach((ln) => {
     if (allowedSystems && !allowedSystems.includes(ln.system)) return;
+    if (!useExpress && ln.code === 'TY_AIR') return;
     const speedKmh =
-      ln.system === 'thsr' ? 245 : ln.system === 'tra' ? 88 : ln.system === 'ty_mrt' ? 58 : 38;
+      ln.system === 'thsr'
+        ? 245
+        : ln.system === 'tra'
+          ? 88
+          : ln.code === 'TY_AIR'
+            ? 72
+            : ln.code === 'TY_COM'
+              ? 46
+              : 38;
     for (let i = 0; i < ln.stations.length - 1; i++) {
       const a = ln.stations[i];
       const b = ln.stations[i + 1];
@@ -158,11 +167,11 @@ function buildRailAdjacency(allowedSystems) {
 }
 
 // Dijkstra over Taiwan rail graph (supports custom transfer penalty)
-function findRailGraphPath(startCode, endCode, allowedSystems, xferPenalty = 4) {
+function findRailGraphPath(startCode, endCode, allowedSystems, xferPenalty = 4, { useExpress = true } = {}) {
   if (!RAIL_STATIONS[startCode] || !RAIL_STATIONS[endCode]) return null;
   if (startCode === endCode) return { totalRailMin: 0, legs: [] };
 
-  const adj = buildRailAdjacency(allowedSystems);
+  const adj = buildRailAdjacency(allowedSystems, { useExpress });
   const dist = { [startCode]: 0 };
   const prev = {};
   const visited = new Set();
@@ -253,7 +262,7 @@ function estimateSingleLegFares(mode, lineCode, fromCode, toCode, distKm, servic
   return { cashNt: cash, icNt: cash };
 }
 
-function buildBoardingHint(mode, fromZh, toZh, serviceClass = '') {
+function buildBoardingHint(mode, fromZh, toZh, serviceClass = '', lineCode = '') {
   if (mode === 'thsr') {
     if (serviceClass === '直達車') return '10–12車自由座 · 6–7車近高鐵月台電扶梯';
     return '10–12車自由座（尖峰加開9車）· 4/12車配大件行李架';
@@ -263,6 +272,12 @@ function buildBoardingHint(mode, fromZh, toZh, serviceClass = '') {
       return '全車對號入座（限持當次車票，禁電子票證）· 5–7車近剪票口';
     }
     return '第4–6車廂位置較近轉乘天橋/地下道出口';
+  }
+  if (mode === 'ty_mrt' || lineCode === 'TY_AIR' || lineCode === 'TY_COM') {
+    if (lineCode === 'TY_AIR' || serviceClass === '直達車') {
+      return '紫色直達車（A1 3/4月台 · 行李專用車廂）僅停重點大站';
+    }
+    return '藍色普通車（A1 1/2月台 · A1–A22 全線 22 站皆停）';
   }
   const crossNodes = ['西門', '中正紀念堂', '古亭', '東門'];
   if (crossNodes.some((nm) => fromZh.includes(nm) || toZh.includes(nm))) {
@@ -529,10 +544,25 @@ function syncLegWithTimetable(leg, cursorMin, options = {}) {
   const depM = Math.round(cursorMin + waitMin);
   const durMin = Math.max(3, Math.round(leg.durationMin));
   const arrM = depM + durMin;
-  const lineTag = (leg.lineCode || '').replace('TPE_', '').replace('KHH_', '').replace('TY_AIR', 'A');
+  const lineTag = (leg.lineCode || '')
+    .replace('TPE_', '')
+    .replace('KHH_', '')
+    .replace('TY_AIR', 'A直')
+    .replace('TY_COM', 'A普');
   const seqNum = 100 + ((Math.floor(depM / 6) * 2 + dIdx) % 88);
   const trainNo = leg.mode === 'thsr' ? `0${600 + seqNum}次` : leg.mode === 'tra' ? `${1100 + seqNum}次` : `${lineTag || 'R'}-${seqNum}次`;
-  const svcClass = leg.mode === 'thsr' ? '標準車' : leg.mode === 'tra' ? '區間快' : leg.mode === 'ty_mrt' ? '直達車' : leg.mode === 'lrt' ? '輕軌列車' : '一般列車';
+  const svcClass =
+    leg.mode === 'thsr'
+      ? '標準車'
+      : leg.mode === 'tra'
+        ? '區間快'
+        : leg.lineCode === 'TY_AIR'
+          ? '直達車'
+          : leg.lineCode === 'TY_COM'
+            ? '普通車'
+            : leg.mode === 'lrt'
+              ? '輕軌列車'
+              : '一般列車';
 
   const depPlat = resolveRailPlatform(fromZh, leg.lineCode, dIdx, svcClass, trainNo, dirLabel, destZh);
   const arrPlat = resolveRailPlatform(toZh, leg.lineCode, dIdx, svcClass, trainNo, dirLabel, destZh);
@@ -580,7 +610,7 @@ function syncLegWithTimetable(leg, cursorMin, options = {}) {
     arrPlatform: arrPlat.platform,
     fareNt: fares.cashNt,
     icFareNt: fares.icNt,
-    carHintZh: buildBoardingHint(leg.mode, fromZh, toZh, svcClass),
+    carHintZh: buildBoardingHint(leg.mode, fromZh, toZh, svcClass, leg.lineCode),
     intermediateStops: interStops,
     stopsCount: interStops.length + 2,
     labelZh: `${line?.name_zh || lineShortZh}：${fromZh} → ${toZh}`,
@@ -685,8 +715,8 @@ export async function planTaiwanJourneys(origin, dest, railTracks = null, option
         ? { station: RAIL_STATIONS[via.code] }
         : nearestStations(via.lat, via.lng, viaFilter, 1)[0];
       if (vCand?.station && vCand.station.code !== sCode && vCand.station.code !== eCode) {
-        const p1 = findRailGraphPath(sCode, vCand.station.code, allowedSys, xferPenalty);
-        const p2 = findRailGraphPath(vCand.station.code, eCode, allowedSys, xferPenalty);
+        const p1 = findRailGraphPath(sCode, vCand.station.code, allowedSys, xferPenalty, { useExpress });
+        const p2 = findRailGraphPath(vCand.station.code, eCode, allowedSys, xferPenalty, { useExpress });
         if (p1 && p2) {
           return {
             totalRailMin: p1.totalRailMin + p2.totalRailMin + 4,
@@ -695,7 +725,7 @@ export async function planTaiwanJourneys(origin, dest, railTracks = null, option
         }
       }
     }
-    return findRailGraphPath(sCode, eCode, allowedSys, xferPenalty);
+    return findRailGraphPath(sCode, eCode, allowedSys, xferPenalty, { useExpress });
   };
 
   const materializeRailPlan = (id, titleZh, titleEn, graphPath, startStn, endStn) => {

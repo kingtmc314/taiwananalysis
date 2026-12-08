@@ -105,7 +105,7 @@ export function resolveMetroOperator(systemOrLine) {
   if (key === 'TPE_Y' || key === 'TPE_DLRT' || key === 'TPE_KLRT') return 'NTMC';
   if (key === 'KHH_LRT') return 'KLRT';
   if (key === 'tpe_mrt' || key.startsWith('TPE_')) return 'TRTC';
-  if (key === 'ty_mrt' || key === 'TY_AIR') return 'TYMC';
+  if (key === 'ty_mrt' || key === 'TY_AIR' || key === 'TY_COM') return 'TYMC';
   if (key === 'khh_mrt' || key.startsWith('KHH_')) return 'KRTC';
   return null;
 }

@@ -503,10 +503,24 @@ export function estimateLiveTaiwanVehicles({
       const stops = lineIdx.stops;
 
       const speedMps =
-        ln.system === 'thsr' ? 68 : ln.system === 'tra' ? 24 : ln.system === 'ty_mrt' ? 18 : ln.system === 'lrt' ? 8 : 13;
+        ln.system === 'thsr'
+          ? 68
+          : ln.system === 'tra'
+            ? 24
+            : ln.code === 'TY_AIR'
+              ? 20
+              : ln.code === 'TY_COM'
+                ? 13
+                : ln.system === 'lrt'
+                  ? 8
+                  : 13;
       const countPerDir = ln.system === 'thsr' ? 5 : ln.system === 'tra' ? 4 : 3;
       const cycleSec = maxLen / speedMps;
-      const lineShort = ln.code.replace('TPE_', '').replace('KHH_', '').replace('TY_AIR', 'A');
+      const lineShort = ln.code
+        .replace('TPE_', '')
+        .replace('KHH_', '')
+        .replace('TY_AIR', 'A直')
+        .replace('TY_COM', 'A普');
 
       for (let dir = 0; dir < 2; dir++) {
         for (let k = 0; k < countPerDir; k++) {
@@ -562,13 +576,13 @@ export function estimateLiveTaiwanVehicles({
                 ? k === 0
                   ? '自強(3000)'
                   : '區間快'
-                : ln.system === 'ty_mrt'
-                  ? k === 0
-                    ? '直達車'
-                    : '普通車'
-                  : ln.system === 'lrt'
-                    ? '輕軌列車'
-                    : '一般列車';
+                : ln.code === 'TY_AIR'
+                  ? '直達車'
+                  : ln.code === 'TY_COM'
+                    ? '普通車'
+                    : ln.system === 'lrt'
+                      ? '輕軌列車'
+                      : '一般列車';
 
           const directionZh = dir === 0 ? meta?.dir0Zh || '順行' : meta?.dir1Zh || '逆行';
           const dirShort = dir === 0 ? meta?.dir0Short || '南' : meta?.dir1Short || '北';
@@ -584,6 +598,17 @@ export function estimateLiveTaiwanVehicles({
             destZh
           );
 
+          let vLat = pos.lat;
+          let vLng = pos.lng;
+          if (ln.code === 'TY_AIR' || ln.code === 'TY_COM') {
+            const rad = ((pos.bearing || 0) * Math.PI) / 180;
+            const nx = Math.cos(rad);
+            const ny = -Math.sin(rad);
+            const side = ln.code === 'TY_AIR' ? 1 : -1;
+            vLat += ny * 0.00022 * side;
+            vLng += nx * 0.00022 * side;
+          }
+
           vehicles.push({
             id: `veh-${ln.code}-${dir}-${k}`,
             kind: ln.system === 'thsr' ? 'THSR' : ln.system === 'tra' ? 'TRA' : ln.system === 'lrt' ? 'LRT' : 'MRT',
@@ -593,7 +618,7 @@ export function estimateLiveTaiwanVehicles({
             trainNo,
             shortNo: trainNo.replace('次', ''),
             serviceClass: svcClass,
-            isExpress: ln.system === 'thsr' || ln.system === 'tra' || svcClass === '直達車',
+            isExpress: ln.system === 'thsr' || ln.system === 'tra' || ln.code === 'TY_AIR',
             directionZh,
             dirShort,
             originZh,
@@ -610,8 +635,8 @@ export function estimateLiveTaiwanVehicles({
             speedKmh: Math.round(speedMps * 3.6),
             label: lineShort,
             color: ln.color,
-            lat: pos.lat,
-            lng: pos.lng,
+            lat: vLat,
+            lng: vLng,
             bearing: dir === 0 ? pos.bearing : (pos.bearing + 180) % 360,
           });
         }

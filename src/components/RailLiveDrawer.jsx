@@ -62,6 +62,8 @@ export default function RailLiveDrawer({
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [tab, setTab] = useState('live'); // 'live' | 'full' | 'info' | 'joint'
   const [jointSubView, setJointSubView] = useState('byLine'); // 'byLine' | 'chrono'
+  const [liveDirFilter, setLiveDirFilter] = useState('all'); // 'all' | '0' | '1'
+  const [jointDirFilter, setJointDirFilter] = useState('all'); // 'all' | '0' | '1'
   const [schedDir, setSchedDir] = useState('all'); // 'all' | '0' | '1'
   const [schedBand, setSchedBand] = useState('upcoming'); // 'upcoming' | 'morning' | 'afternoon' | 'evening' | 'all'
   const [schedClass, setSchedClass] = useState('all');
@@ -79,6 +81,8 @@ export default function RailLiveDrawer({
 
   useEffect(() => {
     setTab('live');
+    setLiveDirFilter('all');
+    setJointDirFilter('all');
     setSchedDir('all');
     setSchedBand('upcoming');
     setSchedClass('all');
@@ -100,6 +104,45 @@ export default function RailLiveDrawer({
         : [],
     [stn, nowTick, railTracks, railSchedule, traLiveBoard, metroLiveBoards]
   );
+
+  const liveDirOptions = useMemo(() => {
+    const grps = departures || [];
+    const totalDirs = grps.reduce((s, g) => s + (g.directions?.length || 0), 0);
+    if (totalDirs < 2) return [];
+    if (
+      grps.length === 1 &&
+      (grps[0].directions || []).length === 2 &&
+      String(grps[0].directions[0].dirIdx ?? 0) !== String(grps[0].directions[1].dirIdx ?? 1)
+    ) {
+      return [
+        { id: 'all', label: isZh ? '全部方向' : 'All Dir' },
+        ...grps[0].directions.map((d, di) => ({
+          id: String(d.dirIdx ?? di),
+          label: isZh
+            ? `${d.dirLabel || '方向'} 往${RAIL_STATIONS[d.dest]?.name_zh || d.dest}`
+            : `${d.dirLabel || 'Dir'} → ${d.dest}`,
+        })),
+      ];
+    }
+    return [
+      { id: 'all', label: isZh ? '全部方向' : 'All Dir' },
+      { id: '0', label: isZh ? '南下 / 順行 / 東行' : 'South / CW / E' },
+      { id: '1', label: isZh ? '北上 / 逆行 / 西行' : 'North / CCW / W' },
+    ];
+  }, [departures, isZh]);
+
+  const filteredDepartures = useMemo(() => {
+    const grps = departures || [];
+    if (liveDirFilter === 'all') return grps;
+    return grps
+      .map((grp) => ({
+        ...grp,
+        directions: (grp.directions || []).filter(
+          (dir, di) => String(dir.dirIdx ?? di) === liveDirFilter
+        ),
+      }))
+      .filter((grp) => grp.directions.length > 0);
+  }, [departures, liveDirFilter]);
 
   const stationInfo = useMemo(
     () => getStationDetailedInfo(stn, railTracks, railSchedule),
@@ -380,6 +423,39 @@ export default function RailLiveDrawer({
               </div>
             )}
 
+            {stn.system === 'ty_mrt' && !(stn.lines || []).includes('TY_AIR') && (
+              <div
+                style={{
+                  padding: '6px 9px',
+                  borderRadius: 7,
+                  background: '#eff6ff',
+                  border: '1px solid #93c5fd',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#1d4ed8',
+                }}
+              >
+                {isZh
+                  ? '此站僅停靠桃捷普通車（藍線）· 紫線機捷直達車過站不停'
+                  : 'Commuter Line (Blue) only — Express trains pass without stopping'}
+              </div>
+            )}
+
+            {liveDirOptions.length > 0 && (
+              <div className="tt-filter-row">
+                {liveDirOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`chip-pill ${liveDirFilter === opt.id ? 'active' : ''}`}
+                    onClick={() => setLiveDirFilter(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: 11.5, fontWeight: 800, color: '#334155' }}>
                 {isZh ? '點擊任一車次檢視停靠站・時刻・車廂' : 'Tap any train for full calling stops'}
@@ -403,7 +479,7 @@ export default function RailLiveDrawer({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              {departures.map((grp) => {
+              {filteredDepartures.map((grp) => {
                 const bg = grp.color || '#334155';
                 const fg = grp.textColor || getRailTextColor(bg);
                 const shortTag = RAIL_LINE_SHORT[grp.lineCode]?.zh || grp.lineCode;
@@ -896,9 +972,35 @@ export default function RailLiveDrawer({
               </button>
             </div>
 
+            <div className="tt-filter-row">
+              {[
+                { id: 'all', label: isZh ? '全部方向' : 'All Dir' },
+                { id: '0', label: isZh ? '南下 / 順行 / 東行' : 'South / CW / E' },
+                { id: '1', label: isZh ? '北上 / 逆行 / 西行' : 'North / CCW / W' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`chip-pill ${jointDirFilter === opt.id ? 'active' : ''}`}
+                  onClick={() => setJointDirFilter(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             {jointSubView === 'byLine' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-                {jointBoard.byLine.map((line) => (
+                {jointBoard.byLine
+                  .map((line) => ({
+                    ...line,
+                    directions: (line.directions || []).filter(
+                      (dirObj, dIdx) =>
+                        jointDirFilter === 'all' || String(dirObj.dirIdx ?? dIdx) === jointDirFilter
+                    ),
+                  }))
+                  .filter((line) => line.directions.length > 0)
+                  .map((line) => (
                   <div
                     key={line.lineCode}
                     className="rail-board-card"
@@ -1000,7 +1102,9 @@ export default function RailLiveDrawer({
               </div>
             ) : (
               <div className="rail-chrono-list">
-                {jointBoard.chronological.map((row, idx) => {
+                {jointBoard.chronological
+                  .filter((row) => jointDirFilter === 'all' || String(row.dirIdx ?? 0) === jointDirFilter)
+                  .map((row, idx) => {
                   const bg = row.color || row.lineColor || '#334155';
                   const fg = row.textColor || row.lineTextColor || getRailTextColor(bg);
                   const shortLabel = row.lineShortZh || RAIL_LINE_SHORT[row.lineCode]?.zh || row.lineCode;
