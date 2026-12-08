@@ -1,0 +1,566 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  Bike,
+  ChevronDown,
+  CloudSun,
+  Compass,
+  Droplets,
+  Fuel,
+  GitCompareArrows,
+  Globe,
+  History,
+  Map as MapIcon,
+  Menu,
+  Newspaper,
+  Plane,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  Wind,
+} from 'lucide-react';
+import { APP_VERSION } from '../data/changelogData';
+import { TW_HIGHWAYS, evaluateHighwayLive } from '../data/twHighwaysData';
+import { getAqiBadgeStyle } from '../utils/metrics';
+
+export default function TopBar({
+  lang,
+  setLang,
+  activeView,
+  setActiveView,
+  activeDrawer,
+  overlays,
+  setOverlays,
+  liveData,
+  cityLive,
+  earthquakes,
+  flightsData,
+  taipeiSummary,
+  loadingLive,
+  hasUnreadVersion,
+  onToggleSidebar,
+  onRefreshLive,
+  onOpenChangelog,
+  onOpenRouteSearch,
+  onOpenJourneyPlanner,
+  onLocateMe,
+  onOpenAirportDrawer,
+  onOpenHighwaysDrawer,
+  onOpenWeatherDrawer,
+  onOpenAlertsDrawer,
+  onQuickAction,
+}) {
+  const isZh = lang === 'zh';
+  const [openMenu, setOpenMenu] = useState(null);
+  const navRef = useRef(null);
+
+  useEffect(() => {
+    const onDocDown = (e) => {
+      if (navRef.current && !navRef.current.contains(e.target)) setOpenMenu(null);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('touchstart', onDocDown, { passive: true });
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('touchstart', onDocDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  const runNavAction = (fn) => {
+    setOpenMenu(null);
+    if (activeView !== 'map') setActiveView('map');
+    fn?.();
+  };
+
+  const toggleOverlay = (key) => {
+    setOpenMenu(null);
+    if (activeView !== 'map') setActiveView('map');
+    setOverlays?.((p) => ({ ...p, [key]: !p[key] }));
+  };
+
+  const liveSourceCount =
+    (liveData?.status?.weather ? 1 : 0) +
+    (liveData?.status?.aqi ? 1 : 0) +
+    (liveData?.status?.usgs ? 1 : 0) +
+    (liveData?.status?.youbike ? 1 : 0) +
+    (liveData?.status?.carparks ? 1 : 0) +
+    (cityLive?.earthquakes?.length ? 1 : 0) +
+    (cityLive?.liveNews?.length ? 1 : 0) +
+    (flightsData ? 1 : 0);
+
+  const tpeWeather = liveData?.countyLiveMap?.tpe;
+  const tpeAqi = tpeWeather?.liveAqi;
+  const aqiStyle = getAqiBadgeStyle(tpeAqi);
+
+  const activeWarnings = cityLive?.weatherWarnings || [];
+  const activeNcdr = (cityLive?.ncdrAlerts || []).filter((a) => !a.dismissed);
+  const eqCount = earthquakes?.length || 0;
+  const latestEq = earthquakes?.[0] || null;
+  const newsCount = cityLive?.liveNews?.length || 0;
+  const totalFlights =
+    (flightsData?.summary?.totalArrivals || 0) + (flightsData?.summary?.totalDepartures || 0);
+  const p95Price = cityLive?.fuelPrices?.products?.['95無鉛汽油']?.price ?? null;
+  const ybCount = liveData?.youbikeStations?.length || 0;
+
+  // Live highway incidents/congested count
+  const hwAlerts = TW_HIGHWAYS.filter((h) => {
+    const ev = evaluateHighwayLive(h, cityLive);
+    return ev.flowKey === 'incident' || ev.flowKey === 'congested';
+  }).length;
+
+  const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways'].includes(activeDrawer);
+  const monitorDrawerActive = ['alerts', 'weather'].includes(activeDrawer);
+
+  const hasSevereBanner =
+    activeWarnings.length > 0 ||
+    activeNcdr.length > 0 ||
+    (latestEq && latestEq.magnitude >= 4.5);
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="brand">
+          <button
+            id="btn-toggle-sidebar"
+            className="btn btn-sm mobile-toggle-btn"
+            onClick={onToggleSidebar}
+            aria-label="Toggle controls"
+          >
+            <Menu size={16} />
+          </button>
+          <div className="brand-mark">TW</div>
+          <div>
+            <h1 className="brand-title">
+              {isZh ? '台灣全能地理與實時監察平台' : 'TW InfoMap Pro'}
+            </h1>
+            <div className="brand-subtitle">
+              {isZh
+                ? '22縣市 · 地震天氣雷達 · 雙鐵四捷 · 54段國道路況'
+                : '22 Counties · Seismic & Radar · Rail · 54 Highway Corridors'}
+            </div>
+          </div>
+        </div>
+
+        <nav className="nav-tabs" ref={navRef} aria-label="Main Navigation">
+          <button
+            id="tab-map"
+            type="button"
+            className={`nav-tab ${activeView === 'map' && !transitDrawerActive && !monitorDrawerActive ? 'active' : ''}`}
+            onClick={() => {
+              setOpenMenu(null);
+              setActiveView('map');
+            }}
+          >
+            <MapIcon size={14} />
+            <span>{isZh ? '互動地圖' : 'Map'}</span>
+          </button>
+
+          {/* Transit Dropdown */}
+          <div className="nav-dropdown-wrap">
+            <button
+              type="button"
+              className={`nav-tab ${openMenu === 'transit' || transitDrawerActive ? 'active' : ''}`}
+              onClick={() => setOpenMenu((m) => (m === 'transit' ? null : 'transit'))}
+            >
+              <Compass size={14} />
+              <span>{isZh ? '交通出行' : 'Transit'}</span>
+              <ChevronDown size={12} />
+            </button>
+            {openMenu === 'transit' && (
+              <div className="nav-dropdown-menu" role="menu">
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'route' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenRouteSearch)}
+                >
+                  <span>🔍 {isZh ? '搜尋雙鐵 / 四捷 / 國道線' : 'Search Rail & Highways'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'journey' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenJourneyPlanner)}
+                >
+                  <span>🧭 {isZh ? '高鐵/台鐵/捷運/自駕車程規劃' : 'Multimodal Journey Planner'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'nearby' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onLocateMe)}
+                >
+                  <span>📍 {isZh ? '我的定位與附近設施' : 'My Location & Nearby'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'highways' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenHighwaysDrawer)}
+                >
+                  <span>🛣️ {isZh ? '全台國道 / 隧道 / 大橋 (54)' : '54 Highways, Tunnels & Bridges'}</span>
+                  <span className="nav-dropdown-badge on">LIVE</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'airport' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenAirportDrawer)}
+                >
+                  <span>✈️ {isZh ? '桃園機場 TPE 實時航班' : 'Taoyuan (TPE) Live Flights'}</span>
+                  {totalFlights > 0 && <span className="nav-dropdown-badge num">{totalFlights}</span>}
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${overlays?.youbike ? 'active' : ''}`}
+                  onClick={() => toggleOverlay('youbike')}
+                >
+                  <span>🚲 {isZh ? '台北 YouBike 2.0 實時站點' : 'Taipei YouBike 2.0 Live'}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.youbike ? 'on' : ''}`}>
+                    {overlays?.youbike ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Disaster & Weather Monitoring Dropdown */}
+          <div className="nav-dropdown-wrap">
+            <button
+              type="button"
+              className={`nav-tab ${openMenu === 'monitor' || monitorDrawerActive ? 'active' : ''}`}
+              onClick={() => setOpenMenu((m) => (m === 'monitor' ? null : 'monitor'))}
+            >
+              <ShieldAlert size={14} />
+              <span>{isZh ? '防災監察' : 'Monitor'}</span>
+              {(activeWarnings.length + activeNcdr.length) > 0 && (
+                <span className="nav-tab-badge-alert">{activeWarnings.length + activeNcdr.length}</span>
+              )}
+              <ChevronDown size={12} />
+            </button>
+            {openMenu === 'monitor' && (
+              <div className="nav-dropdown-menu" role="menu">
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'alerts' ? 'active' : ''}`}
+                  onClick={() => runNavAction(() => onOpenAlertsDrawer('eq'))}
+                >
+                  <span>🌋 {isZh ? '即時地震監察 (CWA + USGS)' : 'Live Earthquakes'}</span>
+                  <span className="nav-dropdown-badge num">{eqCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'alerts' ? 'active' : ''}`}
+                  onClick={() => runNavAction(() => onOpenAlertsDrawer('news'))}
+                >
+                  <span>📰 {isZh ? '台灣即時新聞與路況定位' : 'Live Taiwan News'}</span>
+                  <span className="nav-dropdown-badge num">{newsCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'weather' ? 'active' : ''}`}
+                  onClick={() => runNavAction(onOpenWeatherDrawer)}
+                >
+                  <span>🌦️ {isZh ? '22縣市天氣 · 雷達 · 空品' : 'Weather, Radar & AQI'}</span>
+                  <span className="nav-dropdown-badge on">LIVE</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${overlays?.radar ? 'active' : ''}`}
+                  onClick={() => toggleOverlay('radar')}
+                >
+                  <span>📡 {isZh ? '中央氣象署降雨雷達疊加' : 'CWA Rainfall Radar Overlay'}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.radar ? 'on' : ''}`}>
+                    {overlays?.radar ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${overlays?.reservoirs ? 'active' : ''}`}
+                  onClick={() => toggleOverlay('reservoirs')}
+                >
+                  <span>💧 {isZh ? '全台 21 座重要水庫水情圖層' : '21 Major Reservoirs'}</span>
+                  <span className={`nav-dropdown-badge ${overlays?.reservoirs ? 'on' : ''}`}>
+                    {overlays?.reservoirs ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className={`nav-tab ${activeView === 'compare' ? 'active' : ''}`}
+            onClick={() => {
+              setOpenMenu(null);
+              setActiveView('compare');
+            }}
+          >
+            <GitCompareArrows size={14} />
+            <span>{isZh ? '縣市比較' : 'Compare'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-tab ${activeView === 'finder' ? 'active' : ''}`}
+            onClick={() => {
+              setOpenMenu(null);
+              setActiveView('finder');
+            }}
+          >
+            <Sparkles size={14} />
+            <span>{isZh ? '宜居推薦' : 'Finder'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-tab ${activeView === 'analytics' ? 'active' : ''}`}
+            onClick={() => {
+              setOpenMenu(null);
+              setActiveView('analytics');
+            }}
+          >
+            <BarChart3 size={14} />
+            <span>{isZh ? '數據分析' : 'Analytics'}</span>
+          </button>
+        </nav>
+
+        <div className="topbar-actions">
+          <div className="live-indicator" title={isZh ? '多源即時開放數據連線數' : 'Active Live Feeds'}>
+            <span className="live-dot" />
+            <span>{isZh ? `${liveSourceCount} 源即時` : `${liveSourceCount} Live`}</span>
+          </div>
+
+          <button
+            id="btn-version-history"
+            type="button"
+            className="btn btn-sm ver-badge-btn"
+            onClick={() => onOpenChangelog?.('changelog')}
+            title={isZh ? '版本日誌與資料來源' : 'Changelog & Data Sources'}
+          >
+            <History size={13} />
+            <span>{APP_VERSION}</span>
+            {hasUnreadVersion && <span className="ver-unread-dot" />}
+          </button>
+
+          <button
+            id="btn-lang-toggle"
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
+            title={isZh ? 'Switch to English' : '切換至繁體中文'}
+          >
+            <Globe size={13} />
+            <span>{isZh ? 'EN' : '中文'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={onRefreshLive}
+            disabled={loadingLive}
+            title={isZh ? '重新擷取所有即時資料' : 'Refresh all live feeds'}
+          >
+            <RefreshCw size={13} className={loadingLive ? 'spin' : ''} />
+            <span>{isZh ? '同步' : 'Sync'}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Unified Compact KPI Chip Ribbon (5 Core Chips on Mobile; All on Desktop) */}
+      <div className="kpi-ribbon" aria-label="Live Taiwan KPI Ribbon">
+        <button
+          type="button"
+          className="kpi-chip"
+          onClick={() => runNavAction(onOpenWeatherDrawer)}
+          title={isZh ? '查看 22 縣市實時天氣、雷達與7日預報' : 'View 22 Counties Weather & Radar'}
+        >
+          <CloudSun size={12} color="#0b5cab" />
+          <span className="kpi-label">{isZh ? '氣溫' : 'Temp'}</span>
+          <span className="kpi-value num">
+            {tpeWeather?.liveTemp != null ? `${tpeWeather.liveTemp}°C` : '—'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(() => onQuickAction?.('aqi'))}
+          title={isZh ? '顯示全台空氣品質 (US AQI) 測站' : 'Show Taiwan Live AQI'}
+        >
+          <Wind size={12} color={aqiStyle.dot} />
+          <span className="kpi-label">AQI</span>
+          <span className="kpi-value num" style={{ color: aqiStyle.color }}>
+            {tpeAqi != null ? `${tpeAqi} ${isZh ? aqiStyle.zh : aqiStyle.en}` : '—'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip"
+          onClick={() => runNavAction(() => onOpenAlertsDrawer('news'))}
+          title={isZh ? '查看台灣即時新聞與自動地理定位' : 'View Live Geocoded Taiwan News'}
+        >
+          <Newspaper size={12} color="#4f46e5" />
+          <span className="kpi-label">{isZh ? '即時新聞' : 'News'}</span>
+          <span className="kpi-value num" style={{ color: '#4f46e5' }}>{newsCount}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`kpi-chip ${latestEq?.magnitude >= 4.5 ? 'kpi-chip-warn' : ''}`}
+          onClick={() => runNavAction(() => onOpenAlertsDrawer('eq'))}
+          title={isZh ? '查看中央氣象署與 USGS 台灣即時地震報告' : 'View CWA + USGS Earthquakes'}
+        >
+          <Activity size={12} color={latestEq?.magnitude >= 4.5 ? '#dc2626' : '#ea580c'} />
+          <span className="kpi-label">{isZh ? '地震' : 'Quake'}</span>
+          <span className="kpi-value num" style={{ color: latestEq?.magnitude >= 4.5 ? '#dc2626' : '#ea580c' }}>
+            {latestEq ? `M${latestEq.magnitude} (${eqCount})` : eqCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip"
+          onClick={() => runNavAction(onOpenHighwaysDrawer)}
+          title={isZh ? '查看全台 54 段國道、隧道及跨海大橋實時路況' : 'View 54 Highways, Tunnels & Bridges'}
+          style={activeDrawer === 'highways' ? { borderColor: '#0b5cab', background: '#eff6ff' } : undefined}
+        >
+          <span className="kpi-label">{isZh ? '國道/隧道' : 'Hwys'}</span>
+          <span className="kpi-value num" style={{ color: hwAlerts > 0 ? '#ea580c' : '#0b5cab' }}>
+            54{hwAlerts > 0 ? ` (${hwAlerts}擠)` : ''}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(onOpenAirportDrawer)}
+          title={isZh ? '查看桃園機場 (TPE) 實時航班起降' : 'Open TPE Airport Live Flights'}
+        >
+          <Plane size={12} color="#0369a1" />
+          <span className="kpi-label">{isZh ? '桃園航班' : 'TPE Flights'}</span>
+          <span className="kpi-value num" style={{ color: '#0369a1' }}>{totalFlights || '—'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(() => onQuickAction?.('youbike'))}
+          title={isZh ? '開啟台北 YouBike 2.0 實時租借站點' : 'Show Live YouBike 2.0'}
+        >
+          <Bike size={12} color="#16a34a" />
+          <span className="kpi-label">YouBike</span>
+          <span className="kpi-value num" style={{ color: '#16a34a' }}>
+            {ybCount ? ybCount.toLocaleString() : '—'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(() => onQuickAction?.('carparks'))}
+          title={isZh ? '開啟台北市實時停車場剩餘車位' : 'Show Taipei Live Carparks'}
+        >
+          <span className="kpi-label">{isZh ? '北市車位' : 'Parking'}</span>
+          <span className="kpi-value num">
+            {taipeiSummary?.totalVacancy != null ? taipeiSummary.totalVacancy.toLocaleString() : '—'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(() => onQuickAction?.('reservoirs'))}
+          title={isZh ? '開啟全台 21 座重要水庫位置圖層' : 'Show 21 Taiwan Reservoirs'}
+        >
+          <Droplets size={12} color="#0284c7" />
+          <span className="kpi-label">{isZh ? '水庫' : 'Water'}</span>
+          <span className="kpi-value num" style={{ color: '#0284c7' }}>21座</span>
+        </button>
+
+        <button
+          type="button"
+          className="kpi-chip kpi-desktop-only"
+          onClick={() => runNavAction(() => onQuickAction?.('energy'))}
+          title={isZh ? '查看台灣中油 95 無鉛牌價及國道超充站' : 'CPC Fuel & EV Superchargers'}
+        >
+          <Fuel size={12} color="#ea580c" />
+          <span className="kpi-label">{isZh ? '中油95' : '95 Fuel'}</span>
+          <span className="kpi-value num" style={{ color: '#ea580c' }}>
+            {p95Price != null ? `$${p95Price}` : '—'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`kpi-chip ${activeWarnings.length > 0 || activeNcdr.length > 0 ? 'kpi-chip-warn' : ''}`}
+          onClick={() => runNavAction(() => onOpenAlertsDrawer('ncdr'))}
+          title={isZh ? '查看氣象署警特報及 NCDR 災害示警' : 'View CWA & NCDR Alerts'}
+        >
+          <AlertTriangle
+            size={12}
+            color={activeWarnings.length > 0 || activeNcdr.length > 0 ? '#dc2626' : '#0284c7'}
+          />
+          <span className="kpi-label">{isZh ? '警特報' : 'Alerts'}</span>
+          <span
+            className="kpi-value num"
+            style={{
+              color: activeWarnings.length > 0 || activeNcdr.length > 0 ? '#dc2626' : '#0f766e',
+            }}
+          >
+            {activeWarnings.length + activeNcdr.length > 0
+              ? `${activeWarnings.length + activeNcdr.length}則`
+              : isZh
+                ? '正常'
+                : 'Clear'}
+          </span>
+        </button>
+      </div>
+
+      {/* Prominent Active Weather Warning / NCDR / Major Quake Banner */}
+      {hasSevereBanner && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => runNavAction(() => onOpenAlertsDrawer(latestEq?.magnitude >= 4.5 ? 'eq' : 'ncdr'))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              runNavAction(() => onOpenAlertsDrawer('ncdr'));
+            }
+          }}
+          className="weather-alert-banner"
+          style={{
+            background:
+              latestEq?.magnitude >= 5.0 || activeWarnings.some((w) => /颱風|豪雨|海上|陸上/.test(w.titleZh))
+                ? 'linear-gradient(90deg, #991b1b 0%, #dc2626 100%)'
+                : 'linear-gradient(90deg, #b45309 0%, #d97706 100%)',
+          }}
+        >
+          <span className="weather-alert-pulse">⚠️</span>
+          <div className="weather-alert-items">
+            {activeWarnings.map((w) => (
+              <span key={w.code} className="weather-alert-pill">
+                🌩️ {isZh ? w.titleZh : w.titleEn}
+              </span>
+            ))}
+            {activeNcdr.slice(0, 3).map((a) => (
+              <span key={a.id} className="weather-alert-pill">
+                📢 {a.category} · {a.locationZh}
+              </span>
+            ))}
+            {latestEq && latestEq.magnitude >= 4.5 && (
+              <span className="weather-alert-pill">
+                🌋 M{latestEq.magnitude} {latestEq.locationZh}
+              </span>
+            )}
+          </div>
+          <span className="weather-alert-cta">{isZh ? '詳情 ›' : 'Details ›'}</span>
+        </div>
+      )}
+    </>
+  );
+}

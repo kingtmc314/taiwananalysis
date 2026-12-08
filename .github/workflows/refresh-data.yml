@@ -1,0 +1,39 @@
+name: Scheduled Live Taiwan Data Sync
+
+on:
+  schedule:
+    - cron: '15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: 'tw-live-data-sync'
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Refresh All Live Taiwan Feeds (CWA EQ, Warnings, NCDR, CPC Fuel, News, TPE Flights)
+        run: |
+          python3 scripts/fetch_tw_live.py || true
+          python3 scripts/fetch_tw_flights.py || true
+
+      - name: Commit & Push Updated Live Data Snapshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet public/data/; then
+            git add public/data/
+            git commit -m "chore(data): scheduled Taiwan live refresh ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git push origin HEAD:main
+          else
+            echo "No live data changes detected."
+          fi

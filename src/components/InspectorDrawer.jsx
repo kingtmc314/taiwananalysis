@@ -1,0 +1,188 @@
+import { CloudSun, GitCompareArrows, MapPin, Navigation, Sparkles, X } from 'lucide-react';
+import { REGIONS, URBAN_HUBS } from '../data/twData';
+import { TW_HOSPITALS, TW_RESERVOIRS } from '../data/twPoisData';
+import { RAIL_STATION_LIST } from '../data/twRailData';
+import { getAqiBadgeStyle } from '../utils/metrics';
+
+export default function InspectorDrawer({
+  lang,
+  county,
+  cityLive,
+  compareIds,
+  onToggleCompare,
+  onOpenWeatherForCounty,
+  onOpenCompareView,
+  onOpenFinderView,
+  onSelectRailStation,
+  onPlanJourneyTo,
+  onClose,
+}) {
+  const isZh = lang === 'zh';
+  if (!county) return null;
+
+  const region = REGIONS.find((r) => r.id === county.regionId);
+  const inCompare = compareIds.includes(county.id);
+  const aqiStyle = getAqiBadgeStyle(county.liveAqi);
+  const cwaFcst = cityLive?.countyForecasts?.[county.countyCode];
+
+  const hubs = URBAN_HUBS.filter((h) => h.countyId === county.id);
+  const stations = RAIL_STATION_LIST.filter((s) => s.countyId === county.id).slice(0, 6);
+  const reservoirs = TW_RESERVOIRS.filter((r) => r.countyId === county.id);
+  const hospitals = TW_HOSPITALS.filter((h) => h.countyId === county.id);
+
+  return (
+    <aside className="inspector" aria-label="County Inspector">
+      <div className="inspector-header">
+        <div className="inspector-breadcrumb">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: region?.color || '#0b5cab', fontWeight: 800 }}>
+            <MapPin size={13} />
+            {isZh ? region?.name_zh : region?.name_en} · {county.countyCode}
+          </span>
+          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+            <X size={14} />
+          </button>
+        </div>
+
+        <h2 className="inspector-title">{isZh ? county.name_zh : county.name_en}</h2>
+        <div className="inspector-subtitle">{isZh ? county.name_en : county.name_zh}</div>
+
+        <div className="inspector-actions">
+          <button
+            type="button"
+            className={`btn btn-sm ${inCompare ? 'btn-primary' : ''}`}
+            onClick={() => onToggleCompare?.(county.id)}
+          >
+            <GitCompareArrows size={12} />
+            <span>{inCompare ? (isZh ? '已加入比較' : 'In Compare') : (isZh ? '加入比較' : 'Compare')}</span>
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => onOpenWeatherForCounty?.(county.id)}>
+            <CloudSun size={12} />
+            <span>{isZh ? '7日預報' : 'Forecast'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => onPlanJourneyTo?.({ zh: county.name_zh, lat: county.center[0], lng: county.center[1] })}
+          >
+            <Navigation size={12} />
+            <span>{isZh ? '規劃車程' : 'Route'}</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="inspector-body">
+        <div className="stat-grid" style={{ marginBottom: 12 }}>
+          <div className="stat-card">
+            <div className="stat-label">{isZh ? '即時氣溫 / 雨量' : 'Live Temp / Rain'}</div>
+            <div className="stat-value num">
+              {county.liveTemp != null ? `${county.liveTemp}°C` : '—'}
+            </div>
+            <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+              {isZh ? '雨量' : 'Rain'} {county.liveRainfall ?? 0} mm · {county.humidity ?? '—'}%
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <div className="stat-label">{isZh ? '空氣品質 AQI' : 'Air Quality'}</div>
+            <div className="stat-value num" style={{ color: aqiStyle.color }}>
+              {county.liveAqi ?? '—'} <span style={{ fontSize: 12 }}>{isZh ? aqiStyle.zh : aqiStyle.en}</span>
+            </div>
+            <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+              {isZh ? '周邊地震' : 'Nearby EQ'}: {county.liveEqCount ?? 0} {isZh ? '次' : ''}
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <div className="stat-label">{isZh ? '人口 / 面積' : 'Pop / Area'}</div>
+            <div className="stat-value num" style={{ fontSize: 15 }}>
+              {(county.population / 10000).toFixed(1)} 萬
+            </div>
+            <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+              {county.areaKm2} km² · {county.density.toLocaleString()}/km²
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <div className="stat-label">{isZh ? '均價 / 戶所得' : 'Price / Income'}</div>
+            <div className="stat-value num" style={{ fontSize: 15 }}>
+              {county.housingPriceWan} 萬/坪
+            </div>
+            <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+              所得 {county.medianIncome.toLocaleString()} 千元/戶
+            </div>
+          </div>
+        </div>
+
+        {cwaFcst && (
+          <div className="stat-card" style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0b5cab', marginBottom: 4 }}>
+              📢 {isZh ? '氣象署今日預報概要' : 'CWA Daily Forecast'}
+            </div>
+            <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 3 }}>{cwaFcst.title}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              {cwaFcst.content?.[0]}
+            </div>
+          </div>
+        )}
+
+        {hubs.length > 0 && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 5 }}>
+              {isZh ? '重點都會生活圈 / 科學園區' : 'Urban Hubs & Tech Parks'}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+              {hubs.map((h) => (
+                <span key={h.id} className="pill-btn" style={{ fontSize: 11 }}>
+                  {isZh ? h.name_zh : h.name_en} ({h.tag})
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {stations.length > 0 && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 5 }}>
+              {isZh ? '主要軌道車站' : 'Key Rail Stations'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {stations.map((s) => (
+                <div
+                  key={s.code}
+                  className="child-row"
+                  onClick={() => onSelectRailStation?.(s.code)}
+                  style={{ cursor: 'pointer', justifyContent: 'space-between' }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: 12 }}>{isZh ? s.name_zh : s.name_en}</span>
+                  <span style={{ fontSize: 10.5, color: '#0b5cab' }}>{s.lines.join(' · ')}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(reservoirs.length > 0 || hospitals.length > 0) && (
+          <div className="stat-card" style={{ marginBottom: 12, fontSize: 11.5 }}>
+            {reservoirs.length > 0 && (
+              <div>💧 {isZh ? '境內水庫：' : 'Reservoirs: '}{reservoirs.map((r) => r.zh).join('、')}</div>
+            )}
+            {hospitals.length > 0 && (
+              <div style={{ marginTop: 4 }}>🏥 {isZh ? '急救核心醫院：' : 'Hospitals: '}{hospitals.map((h) => h.zh).join('、')}</div>
+            )}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={onOpenCompareView}>
+            <GitCompareArrows size={12} />
+            <span>{isZh ? '前往比較頁面' : 'Open Compare'}</span>
+          </button>
+          <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={onOpenFinderView}>
+            <Sparkles size={12} />
+            <span>{isZh ? '宜居評分篩選' : 'Smart Finder'}</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

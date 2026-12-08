@@ -1,0 +1,148 @@
+// Live Taiwan Feed Loader (CWA Earthquakes, CWA Warnings, NCDR CAP Alerts, CPC Fuel, Live News) + Geocoder
+import { COUNTIES, URBAN_HUBS } from '../data/twData';
+import { RAIL_STATION_LIST } from '../data/twRailData';
+import { TW_HIGHWAYS } from '../data/twHighwaysData';
+import {
+  TW_AIRPORTS,
+  TW_ATTRACTIONS,
+  TW_BAIYUE_PEAKS,
+  TW_HOSPITALS,
+  TW_NIGHT_MARKETS,
+  TW_PORTS,
+  TW_RESERVOIRS,
+} from '../data/twPoisData';
+import { haversineKm } from '../utils/metrics';
+
+export async function fetchTwCityLive() {
+  const tryFetch = async (url) => {
+    const ctrl = new AbortController();
+    const id = setTimeout(() => ctrl.abort(), 9000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(id);
+    }
+  };
+
+  // Tier 1: Vercel serverless live endpoint; Tier 2: GitHub Actions refreshed static snapshot
+  try {
+    const apiData = await tryFetch('/api/tw-live');
+    if (apiData && (apiData.liveNews?.length || apiData.earthquakes?.length)) {
+      return { ...apiData, apiSource: 'vercel-live' };
+    }
+  } catch {
+    // Fallback to static snapshot (GitHub Pages / local Vite)
+  }
+
+  try {
+    const snap = await tryFetch(`./data/tw-city-live.json?t=${Math.floor(Date.now() / 120000)}`);
+    return { ...snap, apiSource: 'snapshot' };
+  } catch {
+    return {
+      updatedAt: new Date().toISOString(),
+      earthquakes: [],
+      weatherWarnings: [],
+      dismissedWarnings: [],
+      countyForecasts: {},
+      ncdrAlerts: [],
+      fuelPrices: null,
+      liveNews: [],
+      trafficIncidents: [],
+      roadworks: [],
+      waterSuspensions: [],
+      powerOutages: [],
+      apiSource: 'offline',
+    };
+  }
+}
+
+export async function fetchTwFlightsLive() {
+  try {
+    const res = await fetch(`./data/tw-flights-live.json?t=${Math.floor(Date.now() / 180000)}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export function mergeEarthquakes(cwaEq = [], usgsEq = []) {
+  const merged = [...(cwaEq || [])];
+  (usgsEq || []).forEach((u) => {
+    const dup = merged.some(
+      (c) =>
+        haversineKm([c.lat, c.lng], [u.lat, u.lng]) < 45 &&
+        Math.abs((c.magnitude || 0) - (u.magnitude || 0)) < 0.7
+    );
+    if (!dup) merged.push(u);
+  });
+  return merged;
+}
+
+export function searchLocalTaiwanCatalog(query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return [];
+  const results = [];
+
+  COUNTIES.forEach((c) => {
+    if (`${c.name_zh} ${c.name_en}`.toLowerCase().includes(q)) {
+      results.push({ type: 'county', id: c.id, zh: c.name_zh, en: c.name_en, lat: c.center[0], lng: c.center[1], data: c });
+    }
+  });
+  URBAN_HUBS.forEach((h) => {
+    if (`${h.name_zh} ${h.name_en} ${h.tag}`.toLowerCase().includes(q)) {
+      results.push({ type: 'hub', id: h.id, zh: h.name_zh, en: h.name_en, lat: h.center[0], lng: h.center[1], data: h });
+    }
+  });
+  RAIL_STATION_LIST.forEach((s) => {
+    if (`${s.name_zh} ${s.name_en} ${s.code}`.toLowerCase().includes(q)) {
+      results.push({ type: 'rail', id: s.code, zh: s.name_zh, en: s.name_en, lat: s.lat, lng: s.lng, data: s });
+    }
+  });
+  TW_HIGHWAYS.forEach((h) => {
+    if (`${h.zh} ${h.en} ${h.routeNum}`.toLowerCase().includes(q)) {
+      results.push({ type: 'highway', id: h.id, zh: h.zh, en: h.en, lat: h.lat, lng: h.lng, data: h });
+    }
+  });
+
+  const poiPools = [
+    ['reservoirs', TW_RESERVOIRS],
+    ['hospitals', TW_HOSPITALS],
+    ['airports', TW_AIRPORTS],
+    ['ports', TW_PORTS],
+    ['peaks', TW_BAIYUE_PEAKS],
+    ['night_markets', TW_NIGHT_MARKETS],
+    ['attractions', TW_ATTRACTIONS],
+  ];
+  poiPools.forEach(([layer, list]) => {
+    list.forEach((p) => {
+      if (`${p.zh} ${p.en}`.toLowerCase().includes(q)) {
+        results.push({ type: 'poi', layer, id: p.id, zh: p.zh, en: p.en, lat: p.lat, lng: p.lng, data: p });
+      }
+    });
+  });
+
+  return results.slice(0, 18);
+}
+
+export async function geocodeTaiwanQuery(query) {
+  const q = String(query || '').trim();
+  if (q.length < 2) return [];
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&countrycodes=tw&format=json&limit=6&accept-language=zh-TW`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const arr = await res.json();
+    return (arr || []).map((it) => ({
+      id: `nom-${it.place_id}`,
+      zh: it.display_name.split(',')[0],
+      sub: it.display_name,
+      lat: Number(it.lat),
+      lng: Number(it.lon),
+    }));
+  } catch {
+    return [];
+  }
+}
