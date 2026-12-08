@@ -440,17 +440,37 @@ ALL_RAIL_LINES.forEach((ln) => {
 });
 
 export const RAIL_STATIONS = Object.fromEntries(
-  Object.entries(STATION_DEFS).map(([code, def]) => [
-    code,
-    {
+  Object.entries(STATION_DEFS).map(([code, def]) => {
+    const lines = stnLinesMap[code] || [];
+    const systems = Array.from(
+      new Set(lines.map((lc) => RAIL_LINE_BY_CODE[lc]?.system).filter(Boolean))
+    );
+    const system =
+      systems[0] ||
+      (code.startsWith('THSR_')
+        ? 'thsr'
+        : code.startsWith('TRA_')
+          ? 'tra'
+          : code.startsWith('TY_')
+            ? 'ty_mrt'
+            : code.startsWith('TXG_')
+              ? 'txg_mrt'
+              : code.startsWith('KHH_')
+                ? 'khh_mrt'
+                : code.startsWith('LRT_')
+                  ? 'lrt'
+                  : 'tpe_mrt');
+    return [
       code,
-      ...def,
-      lines: stnLinesMap[code] || [],
-      systems: Array.from(
-        new Set((stnLinesMap[code] || []).map((lc) => RAIL_LINE_BY_CODE[lc]?.system).filter(Boolean))
-      ),
-    },
-  ])
+      {
+        code,
+        ...def,
+        system,
+        lines,
+        systems,
+      },
+    ];
+  })
 );
 
 export const RAIL_STATION_LIST = Object.values(RAIL_STATIONS);
@@ -477,7 +497,11 @@ export function findStationByCode(codeOrObj, railTracks = null) {
   if (typeof codeOrObj === 'object') {
     const core = RAIL_STATIONS[codeOrObj.code];
     if (core && (!Array.isArray(codeOrObj.lines) || core.lines.length >= codeOrObj.lines.length)) {
-      return { ...codeOrObj, ...core };
+      return {
+        ...codeOrObj,
+        ...core,
+        system: core.system || codeOrObj.system || core.systems?.[0],
+      };
     }
     const lines = Array.isArray(codeOrObj.lines) && codeOrObj.lines.length
       ? codeOrObj.lines

@@ -840,6 +840,22 @@ export function lookupTrainDetail(
   };
 }
 
+function resolveStationSystem(stn) {
+  if (!stn) return 'tpe_mrt';
+  if (stn.system) return stn.system;
+  if (Array.isArray(stn.systems) && stn.systems.length) return stn.systems[0];
+  const firstLine = Array.isArray(stn.lines) ? stn.lines[0] : '';
+  if (firstLine && RAIL_LINE_BY_CODE[firstLine]?.system) return RAIL_LINE_BY_CODE[firstLine].system;
+  const code = String(stn.code || '').toUpperCase();
+  if (code.startsWith('THSR') || stn.thsrIdx != null) return 'thsr';
+  if (code.startsWith('TRA')) return 'tra';
+  if (code.startsWith('TY_')) return 'ty_mrt';
+  if (code.startsWith('TXG_')) return 'txg_mrt';
+  if (code.startsWith('KHH_')) return 'khh_mrt';
+  if (code.startsWith('LRT_')) return 'lrt';
+  return 'tpe_mrt';
+}
+
 export function getStationFullSchedule(
   stn,
   now = new Date(),
@@ -848,13 +864,14 @@ export function getStationFullSchedule(
   railTracks = null
 ) {
   if (!stn) return null;
+  const sys = resolveStationSystem(stn);
   const twHour = (now.getUTCHours() + 8) % 24;
   const twMin = now.getUTCMinutes();
   const nowMin = twHour * 60 + twMin;
   const stnNorm = normalizeTwStationName(stn.name_zh);
 
   // THSR Official Daily Full Timetable
-  if (stn.system === 'thsr' && Array.isArray(railSchedule?.thsr)) {
+  if (sys === 'thsr' && Array.isArray(railSchedule?.thsr)) {
     const stnMap = railSchedule.thsrStations || {};
     const matchingIds = new Set(
       Object.entries(stnMap)
@@ -927,7 +944,7 @@ export function getStationFullSchedule(
   }
 
   // TRA Official Daily Full Timetable
-  if (stn.system === 'tra' && Array.isArray(railSchedule?.tra)) {
+  if (sys === 'tra' && Array.isArray(railSchedule?.tra)) {
     const traMap = railSchedule.traStations || {};
     const matchingIds = new Set();
     if (stn.ref) {
@@ -1020,7 +1037,7 @@ export function getStationFullSchedule(
   return {
     isOfficialDaily: false,
     isMetroHeadway: true,
-    operatingHoursZh: stn.system === 'ty_mrt' ? '05:57 – 23:37（機捷末班視機場班次）' : '06:00 – 00:00（全年無休）',
+    operatingHoursZh: sys === 'ty_mrt' ? '05:57 – 23:37（機捷末班視機場班次）' : '06:00 – 00:00（全年無休）',
     peakHeadwayZh: `${Math.max(2, Math.round(hw * 0.7))}–${Math.max(3, Math.round(hw * 0.9))} 分鐘/班`,
     offPeakHeadwayZh: `${hw}–${hw + 3} 分鐘/班`,
     lateHeadwayZh: `${Math.min(15, hw + 5)}–15 分鐘/班（23:00 後）`,
@@ -1033,13 +1050,14 @@ export function getStationFullSchedule(
 
 export function getStationDetailedInfo(stn, railTracks = null, railSchedule = null) {
   if (!stn) return null;
+  const sys = resolveStationSystem(stn);
   const stnNorm = normalizeTwStationName(stn.name_zh);
   const fullSched = getStationFullSchedule(stn, new Date(), railSchedule, null, railTracks);
   const cleanRef = stn.ref && !/^_[nN]\d+$/.test(stn.ref) ? String(stn.ref).trim() : '';
   const cleanCodeToken = stn.code && !/_[nN]\d+$/i.test(String(stn.code)) ? stn.code : '';
-  const opMeta = SYSTEM_OPERATOR_LABEL[stn.system] || SYSTEM_OPERATOR_LABEL.tpe_mrt;
+  const opMeta = SYSTEM_OPERATOR_LABEL[sys] || SYSTEM_OPERATOR_LABEL.tpe_mrt;
 
-  if (stn.system === 'thsr') {
+  if (sys === 'thsr') {
     const tMeta = THSR_META_BY_NORM[stnNorm];
     const displayCode = tMeta ? `高鐵 ${tMeta.code} 站` : cleanRef ? `高鐵 ${cleanRef} 站` : '台灣高鐵車站';
     return {
@@ -1058,7 +1076,7 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
     };
   }
 
-  if (stn.system === 'tra') {
+  if (sys === 'tra') {
     let traSid = cleanRef;
     if (!traSid && railSchedule?.traStations) {
       const hit = Object.entries(railSchedule.traStations).find(([, nm]) => normalizeTwStationName(nm) === stnNorm);
@@ -1081,17 +1099,17 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
     };
   }
 
-  const displayCode = cleanRef || cleanCodeToken || (stn.system === 'lrt' ? 'LRT 車站' : 'MRT 車站');
+  const displayCode = cleanRef || cleanCodeToken || (sys === 'lrt' ? 'LRT 車站' : 'MRT 車站');
   return {
     displayCode,
     operatorZh: opMeta.zh,
     operatorEn: opMeta.en,
     kmLabel: '',
-    structureZh: stn.system === 'lrt' ? '地面無障礙低地板月台車站' : '地下／高架捷運車站（配備全罩/半罩式月台門）',
-    platformLayoutZh: stn.system === 'ty_mrt'
+    structureZh: sys === 'lrt' ? '地面無障礙低地板月台車站' : '地下／高架捷運車站（配備全罩/半罩式月台門）',
+    platformLayoutZh: sys === 'ty_mrt'
       ? '依指標分流直達車（A1為3/4月台）與普通車月台候車'
       : '雙向獨立或平行跨線月台（見時刻表各方向月台編號）',
-    ticketPolicyZh: stn.system === 'lrt'
+    ticketPolicyZh: sys === 'lrt'
       ? '支援一卡通／悠遊卡／icash 與在地 TPASS 月票'
       : '單程代幣／QR 乘車碼／悠遊卡／一卡通／icash 2.0 及 TPASS 通勤月票全線適用，轉乘市區公車享折扣',
     facilitiesZh: '自動加值售票機、無障礙電梯、哺乳室、充電座、緊急通話對講機與洗手間',

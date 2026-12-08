@@ -604,10 +604,17 @@ export default function LeftControlPanel({
                   type="button"
                   className={`pill-btn ${activeHub === hub.id ? 'active' : ''}`}
                   onClick={() => handleSwitchHub(hub.id)}
-                  style={{ fontSize: 11, padding: '4px 3px', justifyContent: 'center', textAlign: 'center' }}
+                  style={{
+                    fontSize: onCnt > 0 ? 10 : 11,
+                    padding: '4px 2px',
+                    gap: 2,
+                    whiteSpace: 'nowrap',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                  }}
                 >
                   <span>{isZh ? hub.zh : hub.en}</span>
-                  {onCnt > 0 && <span style={{ fontWeight: 900, marginLeft: 2 }}>{onCnt}</span>}
+                  {onCnt > 0 && <span style={{ fontWeight: 900, marginLeft: 1 }}>{onCnt}</span>}
                 </button>
               );
             })}
