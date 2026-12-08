@@ -103,6 +103,7 @@ const STATION_DEFS = {
   MRT_BL22: { name_zh: '南港', name_en: 'Nangang', lat: 25.0521, lng: 121.6067, countyId: 'tpe' },
   MRT_BL23: { name_zh: '南港展覽館', name_en: 'Taipei Nangang Exhibition Ctr', lat: 25.0554, lng: 121.6175, countyId: 'tpe' },
 
+  MRT_R01: { name_zh: '廣慈/奉天宮', name_en: 'Guangci/Fengtian Temple', lat: 25.03747, lng: 121.58231, countyId: 'tpe' },
   MRT_R02: { name_zh: '象山', name_en: 'Xiangshan', lat: 25.0329, lng: 121.5701, countyId: 'tpe' },
   MRT_R03: { name_zh: '台北101/世貿', name_en: 'Taipei 101/World Trade Ctr', lat: 25.0331, lng: 121.5633, countyId: 'tpe' },
   MRT_R05: { name_zh: '大安', name_en: 'Daan', lat: 25.033, lng: 121.5435, countyId: 'tpe' },
@@ -133,13 +134,13 @@ const STATION_DEFS = {
   MRT_O54: { name_zh: '蘆洲', name_en: 'Luzhou', lat: 25.0915, lng: 121.4644, countyId: 'ntpc' },
 
   MRT_BR01: { name_zh: '動物園', name_en: 'Taipei Zoo', lat: 24.9982, lng: 121.5793, countyId: 'tpe' },
-  MRT_BR09: { name_zh: '科技大樓', name_en: 'Technology Bldg.', lat: 25.02566, lng: 121.54343, countyId: 'tpe' },
+  MRT_BR08: { name_zh: '科技大樓', name_en: 'Technology Bldg.', lat: 25.02610, lng: 121.54346, countyId: 'tpe' },
   MRT_BR13: { name_zh: '松山機場', name_en: 'Songshan Airport', lat: 25.063, lng: 121.5519, countyId: 'tpe' },
   MRT_BR15: { name_zh: '劍南路', name_en: 'Jiannan Rd.', lat: 25.0848, lng: 121.5556, countyId: 'tpe' },
-  MRT_BR18: { name_zh: '港墘', name_en: 'Gangqian', lat: 25.08, lng: 121.5751, countyId: 'tpe' },
+  MRT_BR17: { name_zh: '港墘', name_en: 'Gangqian', lat: 25.08, lng: 121.5751, countyId: 'tpe' },
 
-  MRT_Y11: { name_zh: '中和', name_en: 'Zhonghe', lat: 25.0021, lng: 121.4962, countyId: 'ntpc' },
-  MRT_Y17: { name_zh: '新北產業園區', name_en: 'New Taipei Industrial Park', lat: 25.0615, lng: 121.4596, countyId: 'ntpc' },
+  MRT_Y12: { name_zh: '中和', name_en: 'Zhonghe', lat: 25.00232, lng: 121.49585, countyId: 'ntpc' },
+  MRT_Y20: { name_zh: '新北產業園區', name_en: 'New Taipei Industrial Park', lat: 25.06127, lng: 121.45981, countyId: 'ntpc' },
 
   // ===== 桃園捷運 / 機場捷運 Taoyuan Metro (Express + Commuter A1–A22) =====
   TY_A1: { name_zh: 'A1 台北車站', name_en: 'A1 Taipei Main', lat: 25.04870, lng: 121.51434, countyId: 'tpe' },
@@ -170,7 +171,7 @@ const STATION_DEFS = {
   TXG_104: { name_zh: '松竹', name_en: 'Songzhu', lat: 24.1806, lng: 120.7016, countyId: 'txg' },
   TXG_107: { name_zh: '文心中清', name_en: 'Wenxin Zhongqing', lat: 24.17370, lng: 120.67506, countyId: 'txg' },
   TXG_110: { name_zh: '市政府', name_en: 'Taichung City Hall', lat: 24.1622, lng: 120.6494, countyId: 'txg' },
-  TXG_113: { name_zh: '文心森林公園', name_en: 'Wenxin Forest Park', lat: 24.14055, lng: 120.64665, countyId: 'txg' },
+  TXG_112: { name_zh: '文心森林公園', name_en: 'Wenxin Forest Park', lat: 24.14543, lng: 120.64672, countyId: 'txg' },
   TXG_115: { name_zh: '大慶', name_en: 'Daqing', lat: 24.1194, lng: 120.6478, countyId: 'txg' },
   TXG_119: { name_zh: '高鐵台中站', name_en: 'HSR Taichung Station', lat: 24.10994, lng: 120.61539, countyId: 'txg' },
 
@@ -313,12 +314,12 @@ export const ALL_RAIL_LINES = [
   {
     code: 'TPE_R',
     system: 'tpe_mrt',
-    name_zh: '北捷 淡水信義線 (淡水－象山)',
+    name_zh: '北捷 淡水信義線 (淡水－廣慈/奉天宮)',
     name_en: 'Taipei MRT Tamsui-Xinyi (Red)',
     color: '#e3002c',
     headwayMin: 4,
     serviceHours: '06:00–24:00',
-    stations: ['MRT_R28', 'MRT_R25', 'MRT_R22', 'MRT_R16', 'MRT_R14', 'MRT_R13', 'MRT_R11', 'MRT_BL12', 'MRT_R08', 'MRT_R07', 'MRT_R05', 'MRT_R03', 'MRT_R02'],
+    stations: ['MRT_R28', 'MRT_R25', 'MRT_R22', 'MRT_R16', 'MRT_R14', 'MRT_R13', 'MRT_R11', 'MRT_BL12', 'MRT_R08', 'MRT_R07', 'MRT_R05', 'MRT_R03', 'MRT_R02', 'MRT_R01'],
   },
   {
     code: 'TPE_G',
@@ -328,7 +329,7 @@ export const ALL_RAIL_LINES = [
     color: '#008659',
     headwayMin: 5,
     serviceHours: '06:00–24:00',
-    stations: ['MRT_G01', 'MRT_G04', 'MRT_G07', 'MRT_G09', 'MRT_R08', 'MRT_BL11', 'MRT_R11', 'MRT_G15', 'MRT_G16', 'MRT_G19'],
+    stations: ['MRT_G19', 'MRT_G16', 'MRT_G15', 'MRT_R11', 'MRT_BL11', 'MRT_R08', 'MRT_G09', 'MRT_G07', 'MRT_G04', 'MRT_G01'],
   },
   {
     code: 'TPE_O',
@@ -338,7 +339,7 @@ export const ALL_RAIL_LINES = [
     color: '#f8b61c',
     headwayMin: 5,
     serviceHours: '06:00–24:00',
-    stations: ['MRT_O01', 'MRT_O02', 'MRT_G09', 'MRT_R07', 'MRT_BL14', 'MRT_G15', 'MRT_R13', 'MRT_O12', 'MRT_O15', 'MRT_O18', 'MRT_O21'],
+    stations: ['MRT_O21', 'MRT_O18', 'MRT_O15', 'MRT_O12', 'MRT_R13', 'MRT_G15', 'MRT_BL14', 'MRT_R07', 'MRT_G09', 'MRT_O02', 'MRT_O01'],
   },
   {
     code: 'TPE_O2',
@@ -348,7 +349,7 @@ export const ALL_RAIL_LINES = [
     color: '#f59e0b',
     headwayMin: 6,
     serviceHours: '06:00–24:00',
-    stations: ['MRT_O12', 'MRT_O54'],
+    stations: ['MRT_O54', 'MRT_O12'],
   },
   {
     code: 'TPE_BR',
@@ -358,7 +359,7 @@ export const ALL_RAIL_LINES = [
     color: '#c48c31',
     headwayMin: 4,
     serviceHours: '06:00–24:00',
-    stations: ['MRT_BR01', 'MRT_BR09', 'MRT_R05', 'MRT_BL15', 'MRT_G16', 'MRT_BR13', 'MRT_BR15', 'MRT_BR18', 'MRT_BL23'],
+    stations: ['MRT_BL23', 'MRT_BR17', 'MRT_BR15', 'MRT_BR13', 'MRT_G16', 'MRT_BL15', 'MRT_R05', 'MRT_BR08', 'MRT_BR01'],
   },
   {
     code: 'TPE_Y',
@@ -368,7 +369,7 @@ export const ALL_RAIL_LINES = [
     color: '#ffdb00',
     headwayMin: 7,
     serviceHours: '06:00–24:00',
-    stations: ['MRT_G04', 'LRT_K09', 'MRT_O02', 'MRT_Y11', 'MRT_BL07', 'MRT_BL08', 'MRT_Y17'],
+    stations: ['MRT_G04', 'LRT_K09', 'MRT_O02', 'MRT_Y12', 'MRT_BL07', 'MRT_BL08', 'MRT_Y20'],
   },
   {
     code: 'TY_AIR',
@@ -402,7 +403,7 @@ export const ALL_RAIL_LINES = [
     color: '#16a34a',
     headwayMin: 7,
     serviceHours: '06:00–24:00',
-    stations: ['TXG_103A', 'TXG_104', 'TXG_107', 'TXG_110', 'TXG_113', 'TXG_115', 'TXG_119'],
+    stations: ['TXG_103A', 'TXG_104', 'TXG_107', 'TXG_110', 'TXG_112', 'TXG_115', 'TXG_119'],
   },
   {
     code: 'KHH_R',
@@ -412,7 +413,7 @@ export const ALL_RAIL_LINES = [
     color: '#e11d48',
     headwayMin: 6,
     serviceHours: '05:55–24:00',
-    stations: ['KHH_R3', 'KHH_R4', 'KHH_R6', 'KHH_R8', 'KHH_R10', 'KHH_R11', 'KHH_R14', 'KHH_R16', 'KHH_R22A', 'KHH_R24', 'KHH_RK1'],
+    stations: ['KHH_RK1', 'KHH_R24', 'KHH_R22A', 'KHH_R16', 'KHH_R14', 'KHH_R11', 'KHH_R10', 'KHH_R8', 'KHH_R6', 'KHH_R4', 'KHH_R3'],
   },
   {
     code: 'KHH_O',
@@ -561,7 +562,7 @@ export function findStationByCode(codeOrObj, railTracks = null) {
 export const RAIL_WALK_INTERCHANGES = [
   { from: 'THSR_TPE', to: 'TY_A1', walkMins: 5, zh: '台北車站地下連通道 (高鐵/台鐵/北捷 ↔ 桃捷/機捷A1)', en: 'Taipei Main Underground Passage ↔ Taoyuan MRT A1' },
   { from: 'MRT_O15', to: 'TY_A2', walkMins: 2, zh: '三重站付費區連通道 (中和新蘆線 ↔ 桃捷A2普通車)', en: 'Sanchong Link (Orange ↔ TY Commuter A2)' },
-  { from: 'MRT_Y17', to: 'TY_A3', walkMins: 2, zh: '新北產業園區轉乘天橋 (環狀線 ↔ 機捷A3直達/普通)', en: 'New Taipei Ind. Park Skybridge (Y ↔ A3)' },
+  { from: 'MRT_Y20', to: 'TY_A3', walkMins: 2, zh: '新北產業園區轉乘天橋 (環狀線 ↔ 機捷A3直達/普通)', en: 'New Taipei Ind. Park Skybridge (Y ↔ A3)' },
   { from: 'THSR_NAG', to: 'MRT_BL22', walkMins: 2, zh: '南港三鐵共構連通道 (高鐵/台鐵 ↔ 北捷南港)', en: 'Nangang Tri-Rail Transfer' },
   { from: 'THSR_BNQ', to: 'MRT_BL07', walkMins: 3, zh: '板橋三鐵共構連通道 (高鐵/台鐵 ↔ 北捷板橋)', en: 'Banqiao Tri-Rail Transfer' },
   { from: 'THSR_TXG', to: 'TXG_119', walkMins: 3, zh: '高鐵台中站 ⇄ 中捷/台鐵新烏日連通道', en: 'HSR Taichung ⇄ Taichung MRT / Xinwuri' },
@@ -665,9 +666,9 @@ export const LINE_DIRECTION_META = {
     startDestZh: '頂埔', startDestEn: 'Dingpu', endDestZh: '南港展覽館', endDestEn: 'Nangang Ex.',
   },
   TPE_R: {
-    startCoord: [25.1678, 121.4456], endCoord: [25.0329, 121.5701],
+    startCoord: [25.1678, 121.4456], endCoord: [25.03747, 121.58231],
     dir0Zh: '南下', dir1Zh: '北上', dir0Short: '南', dir1Short: '北',
-    startDestZh: '淡水 / 北投', startDestEn: 'Tamsui', endDestZh: '象山', endDestEn: 'Xiangshan',
+    startDestZh: '淡水 / 北投', startDestEn: 'Tamsui', endDestZh: '廣慈/奉天宮', endDestEn: 'Guangci/Fengtian Temple',
   },
   TPE_G: {
     startCoord: [25.0499, 121.5777], endCoord: [24.9578, 121.5376],
@@ -690,7 +691,7 @@ export const LINE_DIRECTION_META = {
     startDestZh: '南港展覽館', startDestEn: 'Nangang Ex.', endDestZh: '動物園', endDestEn: 'Taipei Zoo',
   },
   TPE_Y: {
-    startCoord: [24.9829, 121.5414], endCoord: [25.0615, 121.4596],
+    startCoord: [24.9829, 121.5414], endCoord: [25.06127, 121.45981],
     dir0Zh: '順行', dir1Zh: '逆行', dir0Short: '北', dir1Short: '南',
     startDestZh: '大坪林', startDestEn: 'Dapinglin', endDestZh: '新北產業園區', endDestEn: 'New Taipei Ind.',
   },
@@ -1142,11 +1143,11 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           trainNo = `${num}次`;
         } else if (lineCode === 'TY_AIR') {
           serviceClass = '直達車';
-          const num = 100 + ((baseSeq * 2) % 88) + dirIdx;
+          const num = 200 + ((baseSeq * 2) % 88) + dirIdx;
           trainNo = `A直-${num}次`;
         } else if (lineCode === 'TY_COM') {
           serviceClass = '普通車';
-          const num = 200 + ((baseSeq * 2) % 88) + dirIdx;
+          const num = 100 + ((baseSeq * 2) % 88) + dirIdx;
           trainNo = `A普-${num}次`;
         } else if (line.system === 'lrt') {
           serviceClass = '輕軌列車';

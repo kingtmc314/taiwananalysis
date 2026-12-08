@@ -1487,6 +1487,129 @@ a {
   }
 }
 
+/* High-ergonomics enlarged tap/click targets for Taiwan Rail stations, route stops & POI pins */
+.tw-stn-hit-wrap {
+  background: transparent !important;
+  border: none !important;
+}
+
+.tw-stn-hit {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tw-stn-dot {
+  width: var(--dot-size, 13px);
+  height: var(--dot-size, 13px);
+  border-radius: 50%;
+  background: var(--dot-bg, #0b5cab);
+  border: 2.2px solid #ffffff;
+  box-shadow: 0 1.5px 4px rgba(15, 23, 42, 0.36);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.tw-stn-hit.is-xfer .tw-stn-dot {
+  border-width: 2.5px;
+  box-shadow: 0 0 0 1.5px rgba(15, 23, 42, 0.22), 0 2px 5px rgba(15, 23, 42, 0.38);
+}
+
+.tw-stn-hit.is-thsr .tw-stn-dot {
+  border-width: 2.6px;
+  box-shadow: 0 0 0 1.8px rgba(234, 88, 12, 0.38), 0 2px 6px rgba(15, 23, 42, 0.42);
+}
+
+.tw-stn-hit.is-dimmed .tw-stn-dot {
+  opacity: 0.28;
+}
+
+.tw-stn-hit.is-selected .tw-stn-dot {
+  border-color: #0f172a;
+  border-width: 2.8px;
+  transform: scale(1.22);
+  box-shadow: 0 0 0 4px rgba(11, 92, 171, 0.28), 0 2px 8px rgba(15, 23, 42, 0.45);
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .tw-stn-hit:hover .tw-stn-dot {
+    transform: scale(1.28);
+    box-shadow: 0 0 0 4px rgba(11, 92, 171, 0.22), 0 2px 7px rgba(15, 23, 42, 0.4);
+  }
+}
+
+.tw-stn-hit:active .tw-stn-dot {
+  transform: scale(1.18);
+}
+
+.tw-pin-hit {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tw-pin-hit > * {
+  transition: transform 0.12s ease;
+}
+
+@media (hover: hover) {
+  .tw-pin-hit:hover > * {
+    transform: scale(1.12);
+  }
+}
+
+.tw-stop-hit {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tw-stop-dot {
+  border-radius: 50%;
+  border: 2.2px solid #ffffff;
+  box-shadow: 0 1.5px 5px rgba(15, 23, 42, 0.36);
+  transition: transform 0.12s ease;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+@media (hover: hover) {
+  .tw-stop-hit:hover .tw-stop-dot {
+    transform: scale(1.25);
+  }
+}
+
+@media (pointer: coarse) {
+  .tw-stn-hit::before,
+  .tw-stop-hit::before,
+  .tw-pin-hit::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 999px;
+  }
+}
+
 /* Touch-friendly MTR station marker (large 28px tap area around crisp dot) */
 .hk-mtr-hit {
   width: 28px;
@@ -2074,6 +2197,13 @@ a {
   .inspector-header {
     position: static;
     padding: 8px 12px 10px;
+  }
+
+  .inspector-header.compact-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
   }
 
   .inspector-actions {

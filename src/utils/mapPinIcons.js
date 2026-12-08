@@ -141,7 +141,7 @@ export function renderSvgGlyph(type = 'notice', size = 14) {
 export function buildVectorPinHtml({
   type = 'notice',
   bg = '#0f172a',
-  size = 26,
+  size = 28,
   pulse = false,
   label = '',
 }) {
@@ -151,17 +151,17 @@ export function buildVectorPinHtml({
     : '';
 
   if (label) {
-    return `<div style="position:relative;display:inline-flex;align-items:center;gap:4px;background:${bg};color:#ffffff;padding:3px 8px 3px 5px;border-radius:999px;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.28);font-family:Inter,'Noto Sans TC',sans-serif;font-size:10.5px;font-weight:800;white-space:nowrap;line-height:1;">
+    return `<div class="tw-pin-hit"><div style="position:relative;display:inline-flex;align-items:center;gap:4px;background:${bg};color:#ffffff;padding:4px 9px 4px 6px;border-radius:999px;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.28);font-family:Inter,'Noto Sans TC',sans-serif;font-size:11px;font-weight:800;white-space:nowrap;line-height:1;">
       ${pulseRing}
-      <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:999px;background:rgba(255,255,255,0.18);">${renderSvgGlyph(type, 11)}</span>
+      <span style="display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:999px;background:rgba(255,255,255,0.18);">${renderSvgGlyph(type, 11)}</span>
       <span>${label}</span>
-    </div>`;
+    </div></div>`;
   }
 
-  return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.34)}px;background:${bg};color:#ffffff;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.32);">
+  return `<div class="tw-pin-hit"><div style="position:relative;width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.34)}px;background:${bg};color:#ffffff;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.32);">
     ${pulseRing}
     ${renderSvgGlyph(type, glyphSize)}
-  </div>`;
+  </div></div>`;
 }
 
 function escapeBadgeHtml(str) {

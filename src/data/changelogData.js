@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.8.0';
+export const APP_VERSION = 'v2.9.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.9.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.9.0 — 觸控熱區大幅放大・防誤觸放細鎖定・全臺鐵道官方數據校正',
+    title_en: 'TW InfoMap Pro v2.9.0 — Enlarged Tap Targets, Anti-Zoom-Out Guard & Verified Taiwan Rail Facts',
+    highlights_zh: [
+      '觸控與點擊熱區全面放大：全臺軌道車站改用 38×38px 透明點擊熱區（手機粗觸控外擴至 46×46px）並放大圓點層級（高鐵 15–22px、轉乘站 13–20px、一般/台鐵站 10–18px）；所有生活圖層 SVG 圖標放大至 28px/36–38px 熱區，YouBike/停車場徽章與公車、列車沿線站點同步加入透明觸控熱區，指尖點擊準確率大幅提升。',
+      '徹底解決點擊誤觸放細地圖問題：修正開啟圖層或高倍縮放時點擊圖標旁空白處／關閉彈窗誤觸縣市多邊形而縮回全台或 z10 的問題；聚焦車站／定位列車保留使用者當前高縮放倍率不主動拉遠；點擊快速路線篩選若該線已在視野內亦不強行縮放；手機版列車詳情抽屜標題列改為捲動固定。',
+      '全臺軌道官方資料 100% 校準：更新臺鐵 2025/06/23 新制里程遞減票價（取消全面 9 折、50 km 內電子票證按區間計費與常客 10%–20% 回饋）、桃園機場捷運全線 22 站與台北/板橋/桃園/新竹/彰化等高鐵里程月台配置、桃捷普通車（A普-1XX次，A1–A22 全程 82 分、A9–A10 林口山鼻 9 分）與直達車（A直-2XX次，39/64 分）真實站間行車時間與 NT$20–150 票價、北捷 R01 廣慈/奉天宮及轉乘站月台、基北北桃 TPASS 1200 與車站代碼校正。',
+    ],
+    highlights_en: [
+      'Enlarged clickable & touch targets across all map layers: rail stations now render with 38×38px hit areas (46×46px coarse-touch halos on mobile) and larger hierarchical dots (THSR 15–22px, interchange 13–20px, standard/TRA 10–18px); all POI icons enlarged to 28px/36–38px targets plus invisible tap halos for zoomed-out dots, bus stops, and train route stops.',
+      'Eliminated accidental map zoom-outs: guarded county polygon clicks behind popup state, 260ms popup-close cooldown, and active-overlay/zoom checks; focusTarget and highlighted rail lines preserve the user’s current high zoom instead of snapping back to z10/13; made TrainDetailDrawer header sticky on mobile scroll.',
+      'Verified Taiwan rail facts overhaul: updated TRA 2025/06/23 tapering fare tiers (removing deprecated 10% IC discount in favor of the 50km local-rate IC rule & 10%–20% frequent-rider cashback), official THSR cumulative km and side/stacked platform layouts, exact Taoyuan Metro Commuter (1XX series, 82m end-to-end, A9–A10 9m hop) & Express (2XX series, 39m/64m) timings and NT$20–150 fares, Taipei MRT R01 Guangci/Fengtian Temple extension, station platforms across Taipei MRT hubs & Taoyuan A1–A22, TPASS 1200 wording, and BR08/BR17/Y12/Y20/TXG_112 station codes.',
+    ],
+  },
   {
     version: 'v2.8.0',
     date: '2026-12-08',

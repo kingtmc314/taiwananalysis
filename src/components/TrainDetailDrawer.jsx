@@ -55,7 +55,7 @@ export default function TrainDetailDrawer({
     >
       <div className="sheet-handle" onClick={() => setSheetPeek((v) => !v)} />
 
-      <div className="inspector-header" style={sheetPeek ? { padding: '8px 12px 10px' } : undefined}>
+      <div className="inspector-header compact-sticky" style={sheetPeek ? { padding: '8px 12px 10px' } : undefined}>
         <div className="inspector-breadcrumb">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
             {onBack && (

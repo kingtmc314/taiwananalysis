@@ -737,10 +737,10 @@ export default function App() {
     setSelectedPoi(null);
     setPoiExpanded(false);
     setSelectedRegionId(regionId);
-    setFocusTarget({ lat: reg.center[0], lng: reg.center[1], zoom: reg.zoom || 9, t: Date.now() });
+    setFocusTarget({ lat: reg.center[0], lng: reg.center[1], zoom: reg.zoom || 9, exactZoom: true, t: Date.now() });
   }, []);
 
-  const handleSelectCounty = useCallback((countyId) => {
+  const handleSelectCounty = useCallback((countyId, opts = {}) => {
     const c = COUNTY_BY_ID[countyId];
     if (!c) return;
     setActiveDrawer(null);
@@ -749,7 +749,9 @@ export default function App() {
     setSelectedPoi(null);
     setPoiExpanded(false);
     setSelectedCountyId(countyId);
-    setFocusTarget({ lat: c.center[0], lng: c.center[1], zoom: 10, t: Date.now() });
+    if (!opts?.fromMap) {
+      setFocusTarget({ lat: c.center[0], lng: c.center[1], zoom: 10, t: Date.now() });
+    }
   }, []);
 
   // 2-stage station selection across all 512 active OSM stations

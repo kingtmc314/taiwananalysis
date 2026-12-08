@@ -79,6 +79,39 @@ function getPopupPanPadding() {
   return L.point(12, 110);
 }
 
+function computeStationDotPx(system, isXfer, zoom, isSel) {
+  if (system === 'thsr') {
+    return isSel ? 22 : zoom >= 13 ? 19 : zoom >= 11 ? 17 : 15;
+  }
+  if (isXfer) {
+    return isSel ? 20 : zoom >= 13 ? 17 : zoom >= 11 ? 15 : 13;
+  }
+  if (system === 'tra') {
+    return isSel ? 18 : zoom >= 13 ? 14.5 : zoom >= 11 ? 12.5 : 10.5;
+  }
+  return isSel ? 18 : zoom >= 13 ? 14.5 : zoom >= 11 ? 12.5 : 10;
+}
+
+function addTappableDot(latlng, { pane, radius = 6.5, color = '#ffffff', weight = 1.8, fillColor, fillOpacity = 0.92, hitRadius = 15 }, grp) {
+  L.circleMarker(latlng, {
+    pane,
+    radius,
+    color,
+    weight,
+    fillColor,
+    fillOpacity,
+    interactive: false,
+  }).addTo(grp);
+  return L.circleMarker(latlng, {
+    pane,
+    radius: hitRadius,
+    stroke: false,
+    fill: true,
+    fillColor: '#000000',
+    fillOpacity: 0.001,
+  }).addTo(grp);
+}
+
 const HIGHWAY_FILTER_SHIELDS = [
   { id: 'all', zh: '全部54', en: 'All' },
   { id: 'etc_tolled', zh: 'ETC收費', en: 'ETC Tolled' },
@@ -264,6 +297,17 @@ export default function TWMapCanvas({
   const offsetTracksRef = useRef({});
   const visibleLineCodesRef = useRef(new Set());
   const vehicleMarkersRef = useRef({});
+  const popupOpenRef = useRef(false);
+  const lastPopupCloseAtRef = useRef(0);
+  const hasDataOverlaysRef = useRef(false);
+  hasDataOverlaysRef.current = Boolean(
+    (overlays && Object.values(overlays).some(Boolean)) ||
+    activeBusRoute ||
+    activeTrainDetail ||
+    highlightedLineCode
+  );
+  const activeMetricRef = useRef(activeMetric);
+  activeMetricRef.current = activeMetric;
 
   // Immediate synchronous ref helpers with stable [] deps prevent effect rebuilds from closing opened popups
   const triggerSelectRail = useCallback((stn) => {
@@ -303,6 +347,7 @@ export default function TWMapCanvas({
       minZoom: 6,
       maxZoom: 19,
       zoomControl: false,
+      tapTolerance: 20,
     });
 
     // Clean z-ordered panes separating background halos, polylines, dots, live vehicles, badges, and alerts
@@ -409,6 +454,7 @@ export default function TWMapCanvas({
     };
 
     const onPopupOpen = (ev) => {
+      popupOpenRef.current = true;
       if (popupObs) {
         popupObs.disconnect();
         popupObs = null;
@@ -425,6 +471,8 @@ export default function TWMapCanvas({
     };
 
     const onPopupClose = () => {
+      popupOpenRef.current = false;
+      lastPopupCloseAtRef.current = Date.now();
       if (popupObs) {
         popupObs.disconnect();
         popupObs = null;
@@ -524,7 +572,10 @@ export default function TWMapCanvas({
       return;
     }
     if (Number.isFinite(focusTarget.lat) && Number.isFinite(focusTarget.lng)) {
-      map.flyTo([focusTarget.lat, focusTarget.lng], focusTarget.zoom || 13, { duration: 0.65 });
+      const curZoom = map.getZoom?.() ?? TERRITORY_ZOOM;
+      const desired = focusTarget.zoom || 13;
+      const targetZoom = focusTarget.exactZoom ? desired : Math.max(curZoom, desired);
+      map.flyTo([focusTarget.lat, focusTarget.lng], targetZoom, { duration: 0.65 });
     }
   }, [focusTarget]);
 
@@ -600,7 +651,9 @@ export default function TWMapCanvas({
         });
         layer.on('click', () => {
           if (measureMode) return;
-          callbacksRef.current.onSelectCounty?.(cid);
+          if (popupOpenRef.current || Date.now() - lastPopupCloseAtRef.current < 260) return;
+          if (activeMetricRef.current === 'none' && (hasDataOverlaysRef.current || (mapRef.current?.getZoom?.() ?? 8) > 10)) return;
+          callbacksRef.current.onSelectCounty?.(cid, { fromMap: true });
         });
       },
     });
@@ -787,29 +840,30 @@ export default function TWMapCanvas({
 
       let marker;
       if (zoomLevel < 10) {
-        marker = L.circleMarker([g.lat, g.lng], {
+        marker = addTappableDot([g.lat, g.lng], {
           pane: 'poiDotPane',
-          radius: 4.5,
+          radius: 6,
           color: '#ffffff',
-          weight: 1.5,
+          weight: 1.8,
           fillColor: color,
           fillOpacity: 0.92,
-        });
+          hitRadius: 16,
+        }, grp);
       } else {
         const icon = L.divIcon({
-          className: '',
-          iconSize: [22, 22],
-          iconAnchor: [11, 11],
-          html: buildVectorPinHtml({ type: 'toll_gantry', bg: color, size: 22 }),
+          className: 'tw-stn-hit-wrap',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+          popupAnchor: [0, -10],
+          html: buildVectorPinHtml({ type: 'toll_gantry', bg: color, size: 28 }),
         });
-        marker = L.marker([g.lat, g.lng], { icon, pane: 'poiBadgePane' });
+        marker = L.marker([g.lat, g.lng], { icon, pane: 'poiBadgePane' }).addTo(grp);
       }
       marker.bindPopup(popupHtml);
       marker.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
         triggerSelectPoi({ layer: 'etc_gantries', ...g });
       });
-      marker.addTo(grp);
     });
   }, [overlays.etc_gantries, etcGantriesData, etcGroupFilter, zoomLevel, viewportTick, triggerSelectPoi]);
 
@@ -997,29 +1051,40 @@ export default function TWMapCanvas({
             : RAIL_LINE_BY_CODE[stnLines[0]]) ||
         ALL_RAIL_LINES.find((l) => l.system === stn.system);
       const isXfer = stnLines.length > 1 || stn.system === 'thsr';
-      const baseRadius = stn.system === 'thsr' ? 6.5 : isXfer ? 5.5 : stn.system === 'tra' ? 4.5 : 4.2;
-      const initRadius = baseRadius >= 5.5 ? baseRadius : curZoom >= 11 ? baseRadius : Math.max(3.6, baseRadius - 0.5);
+      const isSel = selectedStnCode === stn.code;
+      const dotPx = computeStationDotPx(stn.system, isXfer, curZoom, isSel);
+      const fillBg = primaryLine?.color || '#0b5cab';
       const initCoord = computeParallelStationShift(stn, offsetTracksRef.current, visibleLineCodes);
+      const cls = [
+        'tw-stn-dot',
+        isXfer ? 'is-xfer' : '',
+        stn.system === 'thsr' ? 'is-thsr' : '',
+        !onHiLine && !isSel ? 'is-dimmed' : '',
+        isSel ? 'is-selected' : '',
+      ].filter(Boolean).join(' ');
 
-      const marker = L.circleMarker(initCoord, {
+      const icon = L.divIcon({
+        className: 'tw-stn-hit-wrap',
+        iconSize: [38, 38],
+        iconAnchor: [19, 19],
+        popupAnchor: [0, -10],
+        html: `<div class="tw-stn-hit"><span class="${cls}" style="--dot-size:${dotPx}px;--dot-bg:${fillBg};"></span></div>`,
+      });
+      const marker = L.marker(initCoord, {
         pane: 'railStationPane',
-        radius: initRadius,
-        color: '#ffffff',
-        weight: 1.5,
-        opacity: onHiLine ? 1 : 0.28,
-        fillColor: primaryLine?.color || '#0b5cab',
-        fillOpacity: onHiLine ? 1 : 0.22,
+        icon,
+        zIndexOffset: isSel ? 600 : stn.system === 'thsr' ? 250 : isXfer ? 120 : 0,
       }).addTo(stnGrp);
 
       if ((curZoom >= 11 && onHiLine) || stn.system === 'thsr') {
-        marker.bindTooltip(stn.name_zh, { direction: 'top', offset: [0, -6] });
+        marker.bindTooltip(stn.name_zh, { direction: 'top', offset: [0, -10] });
       }
 
       stationMarkersRef.current[stn.code] = {
         code: stn.code,
         stn,
         marker,
-        baseRadius,
+        isXfer,
         system: stn.system,
         nameZh: stn.name_zh,
         dimmed: !onHiLine,
@@ -1101,7 +1166,7 @@ export default function TWMapCanvas({
     triggerSelectRail,
   ]);
 
-  // 8a-fit. Auto-fit bounds when user selects a quick rail line filter pill
+  // 8a-fit. Auto-fit bounds when user selects a quick rail line filter pill (only if overview or off-screen)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !highlightedLineCode || !RAIL_LINE_BY_CODE[highlightedLineCode]) return;
@@ -1117,27 +1182,35 @@ export default function TWMapCanvas({
       });
     }
     if (pts.length >= 2) {
-      map.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 13 });
+      const b = L.latLngBounds(pts);
+      const curZoom = map.getZoom?.() ?? TERRITORY_ZOOM;
+      const viewBounds = map.getBounds?.();
+      if (curZoom <= 10 || (viewBounds && !viewBounds.intersects(b))) {
+        map.fitBounds(b, { padding: [48, 48], maxZoom: 13 });
+      }
     }
   }, [highlightedLineCode, railTracks]);
 
-  // 8a-style. Update station dot radius/highlight/tooltips smoothly without destroying popups
+  // 8a-style. Update station dot size/highlight/tooltips smoothly without destroying popups
   useEffect(() => {
     Object.values(stationMarkersRef.current).forEach((entry) => {
-      const { code, marker, baseRadius, system, nameZh, dimmed } = entry;
+      const { code, marker, isXfer, system, nameZh, dimmed } = entry;
       const isSel = selectedStnCode === code;
-      const zR = baseRadius >= 5.5 ? baseRadius : zoomLevel >= 11 ? baseRadius : Math.max(3.6, baseRadius - 0.5);
-      marker.setStyle({
-        radius: isSel ? 7.5 : zR,
-        color: isSel ? '#0f172a' : '#ffffff',
-        weight: isSel ? 2.6 : 1.5,
-        opacity: isSel ? 1 : dimmed ? 0.28 : 1,
-        fillOpacity: isSel ? 1 : dimmed ? 0.22 : 1,
-      });
+      const dotPx = computeStationDotPx(system, isXfer, zoomLevel, isSel);
+      const el = marker.getElement?.();
+      const dotEl = el?.querySelector?.('.tw-stn-dot');
+      if (dotEl) {
+        dotEl.style.setProperty('--dot-size', `${dotPx}px`);
+        dotEl.classList.toggle('is-selected', isSel);
+        dotEl.classList.toggle('is-dimmed', Boolean(dimmed) && !isSel);
+      }
+      if (typeof marker.setZIndexOffset === 'function') {
+        marker.setZIndexOffset(isSel ? 600 : system === 'thsr' ? 250 : isXfer ? 120 : 0);
+      }
       const wantTip = (zoomLevel >= 11 && !dimmed) || system === 'thsr';
       const hasTip = Boolean(marker.getTooltip());
       if (wantTip && !hasTip) {
-        marker.bindTooltip(nameZh, { direction: 'top', offset: [0, -6] });
+        marker.bindTooltip(nameZh, { direction: 'top', offset: [0, -10] });
       } else if (!wantTip && hasTip) {
         marker.unbindTooltip();
       }
@@ -1406,10 +1479,11 @@ export default function TWMapCanvas({
     if (overlays.events && eventsData?.events?.length) {
       eventsData.events.forEach((ev) => {
         const icon = L.divIcon({
-          className: '',
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
-          html: buildVectorPinHtml({ type: 'event', bg: '#db2777', size: 26, pulse: ev.crowdLevel === 'high' }),
+          className: 'tw-stn-hit-wrap',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+          popupAnchor: [0, -10],
+          html: buildVectorPinHtml({ type: 'event', bg: '#db2777', size: 28, pulse: ev.crowdLevel === 'high' }),
         });
         const m = L.marker([ev.lat, ev.lng], { icon, pane: 'poiBadgePane' }).addTo(evGrp);
         m.bindPopup(
@@ -1483,9 +1557,10 @@ export default function TWMapCanvas({
       }).addTo(grp);
 
       const icon = L.divIcon({
-        className: '',
-        iconSize: [72, 24],
-        iconAnchor: [36, 12],
+        className: 'tw-stn-hit-wrap',
+        iconSize: [78, 32],
+        iconAnchor: [39, 16],
+        popupAnchor: [0, -10],
         html: buildVectorPinHtml({
           type: 'earthquake',
           bg: color,
@@ -1527,10 +1602,11 @@ export default function TWMapCanvas({
         .forEach((a) => {
           const bg = a.dismissed ? '#64748b' : '#d97706';
           const icon = L.divIcon({
-            className: '',
-            iconSize: [28, 28],
-            iconAnchor: [14, 14],
-            html: buildVectorPinHtml({ type: a.dismissed ? 'cleared' : 'alert', bg, size: 26, pulse: !a.dismissed }),
+            className: 'tw-stn-hit-wrap',
+            iconSize: [36, 36],
+            iconAnchor: [18, 18],
+            popupAnchor: [0, -10],
+            html: buildVectorPinHtml({ type: a.dismissed ? 'cleared' : 'alert', bg, size: 28, pulse: !a.dismissed }),
           });
           const m = L.marker([a.lat, a.lng], { icon, pane: 'alertPane' }).addTo(ncdrGrp);
           m.bindPopup(
@@ -1560,10 +1636,11 @@ export default function TWMapCanvas({
                   ? '#0284c7'
                   : '#4f46e5';
           const icon = L.divIcon({
-            className: '',
-            iconSize: [26, 26],
-            iconAnchor: [13, 13],
-            html: buildVectorPinHtml({ type: 'news', bg, size: 24 }),
+            className: 'tw-stn-hit-wrap',
+            iconSize: [36, 36],
+            iconAnchor: [18, 18],
+            popupAnchor: [0, -10],
+            html: buildVectorPinHtml({ type: 'news', bg, size: 28 }),
           });
           const m = L.marker([n.lat, n.lng], { icon, pane: 'poiBadgePane' }).addTo(newsGrp);
           m.bindPopup(
@@ -1586,10 +1663,11 @@ export default function TWMapCanvas({
         const isRw = inc.id?.startsWith('rw-');
         const bg = isRw ? '#d97706' : '#dc2626';
         const icon = L.divIcon({
-          className: '',
-          iconSize: [26, 26],
-          iconAnchor: [13, 13],
-          html: buildVectorPinHtml({ type: isRw ? 'roadworks' : 'accident', bg, size: 25, pulse: !isRw }),
+          className: 'tw-stn-hit-wrap',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+          popupAnchor: [0, -10],
+          html: buildVectorPinHtml({ type: isRw ? 'roadworks' : 'accident', bg, size: 28, pulse: !isRw }),
         });
         const m = L.marker([inc.lat, inc.lng], { icon, pane: 'alertPane' }).addTo(incGrp);
         m.bindPopup(
@@ -1609,10 +1687,11 @@ export default function TWMapCanvas({
       (cityLive?.waterSuspensions || []).forEach((w) => {
         if (!Number.isFinite(w.lat)) return;
         const icon = L.divIcon({
-          className: '',
-          iconSize: [26, 26],
-          iconAnchor: [13, 13],
-          html: buildVectorPinHtml({ type: 'water', bg: '#0284c7', size: 25, pulse: true }),
+          className: 'tw-stn-hit-wrap',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+          popupAnchor: [0, -10],
+          html: buildVectorPinHtml({ type: 'water', bg: '#0284c7', size: 28, pulse: true }),
         });
         const m = L.marker([w.lat, w.lng], { icon, pane: 'alertPane' }).addTo(utilGrp);
         m.bindPopup(`<div><b style="color:#0284c7;">停水通知</b><div style="font-weight:700;margin-top:2px;">${escapeHtml(w.zh)}</div></div>`);
@@ -1624,10 +1703,11 @@ export default function TWMapCanvas({
       (cityLive?.powerOutages || []).forEach((p) => {
         if (!Number.isFinite(p.lat)) return;
         const icon = L.divIcon({
-          className: '',
-          iconSize: [26, 26],
-          iconAnchor: [13, 13],
-          html: buildVectorPinHtml({ type: 'power', bg: '#ca8a04', size: 25, pulse: true }),
+          className: 'tw-stn-hit-wrap',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+          popupAnchor: [0, -10],
+          html: buildVectorPinHtml({ type: 'power', bg: '#ca8a04', size: 28, pulse: true }),
         });
         const m = L.marker([p.lat, p.lng], { icon, pane: 'alertPane' }).addTo(utilGrp);
         m.bindPopup(`<div><b style="color:#ca8a04;">電力異常/停電</b><div style="font-weight:700;margin-top:2px;">${escapeHtml(p.zh)}</div></div>`);
@@ -1714,20 +1794,22 @@ export default function TWMapCanvas({
           ? L.marker([yb.lat, yb.lng], {
               pane: 'poiBadgePane',
               icon: L.divIcon({
-                className: '',
-                iconSize: [44, 22],
-                iconAnchor: [22, 11],
+                className: 'tw-stn-hit-wrap',
+                iconSize: [58, 32],
+                iconAnchor: [29, 16],
+                popupAnchor: [0, -10],
                 html: buildVectorPinHtml({ type: 'youbike', bg: color, label: `${yb.bikes}` }),
               }),
             }).addTo(ybGrp)
-          : L.circleMarker([yb.lat, yb.lng], {
+          : addTappableDot([yb.lat, yb.lng], {
               pane: 'poiDotPane',
-              radius: 4,
+              radius: 6,
               color: '#ffffff',
-              weight: 1,
+              weight: 1.6,
               fillColor: color,
               fillOpacity: 0.9,
-            }).addTo(ybGrp);
+              hitRadius: 15,
+            }, ybGrp);
 
         marker.bindPopup(
           `<div style="min-width:200px;">
@@ -1753,20 +1835,22 @@ export default function TWMapCanvas({
           ? L.marker([cp.lat, cp.lng], {
               pane: 'poiBadgePane',
               icon: L.divIcon({
-                className: '',
-                iconSize: [48, 22],
-                iconAnchor: [24, 11],
+                className: 'tw-stn-hit-wrap',
+                iconSize: [62, 32],
+                iconAnchor: [31, 16],
+                popupAnchor: [0, -10],
                 html: buildVectorPinHtml({ type: 'carpark', bg: color, label: `${cp.vacancy}` }),
               }),
             }).addTo(cpGrp)
-          : L.circleMarker([cp.lat, cp.lng], {
+          : addTappableDot([cp.lat, cp.lng], {
               pane: 'poiDotPane',
-              radius: 4.5,
+              radius: 6.5,
               color: '#ffffff',
-              weight: 1.2,
+              weight: 1.6,
               fillColor: color,
               fillOpacity: 0.9,
-            }).addTo(cpGrp);
+              hitRadius: 15,
+            }, cpGrp);
 
         marker.bindPopup(
           `<div style="min-width:205px;">
@@ -1797,10 +1881,11 @@ export default function TWMapCanvas({
         const lng = it.lng ?? it.center?.[1];
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
         const icon = L.divIcon({
-          className: '',
-          iconSize: [26, 26],
-          iconAnchor: [13, 13],
-          html: buildVectorPinHtml({ type: glyph, bg, size: 25 }),
+          className: 'tw-stn-hit-wrap',
+          iconSize: [38, 38],
+          iconAnchor: [19, 19],
+          popupAnchor: [0, -10],
+          html: buildVectorPinHtml({ type: glyph, bg, size: 28 }),
         });
         const m = L.marker([lat, lng], { icon, pane: 'poiBadgePane' }).addTo(grp);
         const zh = it.zh || it.name_zh;
@@ -1924,20 +2009,22 @@ export default function TWMapCanvas({
           ? L.marker([it.lat, it.lng], {
               pane: 'poiBadgePane',
               icon: L.divIcon({
-                className: '',
-                iconSize: [26, 26],
-                iconAnchor: [13, 13],
-                html: buildVectorPinHtml({ type: glyph, bg, size: 24 }),
+                className: 'tw-stn-hit-wrap',
+                iconSize: [36, 36],
+                iconAnchor: [18, 18],
+                popupAnchor: [0, -10],
+                html: buildVectorPinHtml({ type: glyph, bg, size: 28 }),
               }),
             }).addTo(grp)
-          : L.circleMarker([it.lat, it.lng], {
+          : addTappableDot([it.lat, it.lng], {
               pane: 'poiDotPane',
-              radius: 4.4,
+              radius: 6.2,
               color: '#ffffff',
-              weight: 1.3,
+              weight: 1.6,
               fillColor: bg,
               fillOpacity: 0.92,
-            }).addTo(grp);
+              hitRadius: 15,
+            }, grp);
 
         const countyZh = it.countyId && COUNTY_BY_ID[it.countyId] ? COUNTY_BY_ID[it.countyId].name_zh : '';
         m.bindPopup(buildPoiPopupSummaryHtml(it, layerKey, bg, zhLabel, countyZh, escapeHtml), {
@@ -2097,17 +2184,25 @@ export default function TWMapCanvas({
       if (!Number.isFinite(st.lat) || !Number.isFinite(st.lng)) return;
       const isHighlight = st.status === 'current' || st.status === 'next' || st.isFocused;
       const isPassed = st.status === 'passed';
-      L.circleMarker([st.lat, st.lng], {
-        radius: isHighlight ? 7.5 : 5,
-        color: activeTrainDetail.color || '#0b5cab',
-        weight: isHighlight ? 3 : 2,
-        fillColor: isHighlight ? '#22c55e' : isPassed ? '#cbd5e1' : '#ffffff',
-        fillOpacity: 1,
+      const dotPx = isHighlight ? 16 : 12;
+      const borderPx = isHighlight ? 3 : 2.2;
+      const lineClr = activeTrainDetail.color || '#0b5cab';
+      const fillClr = isHighlight ? '#22c55e' : isPassed ? '#cbd5e1' : '#ffffff';
+      const icon = L.divIcon({
+        className: 'tw-stn-hit-wrap',
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+        popupAnchor: [0, -10],
+        html: `<div class="tw-stop-hit"><span class="tw-stop-dot" style="width:${dotPx}px;height:${dotPx}px;background:${fillClr};border:${borderPx}px solid ${lineClr};"></span></div>`,
+      });
+      L.marker([st.lat, st.lng], {
+        icon,
         pane: 'journeyPane',
+        zIndexOffset: isHighlight ? 400 : 100,
       })
         .bindTooltip(
           `<b>${escapeHtml(st.nameZh)}</b> · ${escapeHtml(st.depTime)} (${escapeHtml(st.platform || st.trackShort)})`,
-          { direction: 'top', offset: [0, -6] }
+          { direction: 'top', offset: [0, -10] }
         )
         .addTo(grp);
     });
@@ -2213,20 +2308,28 @@ export default function TWMapCanvas({
         marker = L.marker([lat, lng], {
           pane: 'busStopPane',
           icon: L.divIcon({
-            className: '',
-            iconSize: [90, 24],
-            iconAnchor: [45, 12],
+            className: 'tw-stn-hit-wrap',
+            iconSize: [108, 34],
+            iconAnchor: [54, 17],
+            popupAnchor: [0, -10],
             html: buildVectorPinHtml({ type: 'bus', bg: badgeBg, label: escapeHtml(shortTag) }),
           }),
         }).addTo(grp);
       } else {
-        marker = L.circleMarker([lat, lng], {
+        const dotPx = isFocused ? 18 : 13;
+        const borderClr = isFocused ? '#facc15' : '#ffffff';
+        const borderPx = isFocused ? 3 : 2.2;
+        const fillClr = isFocused ? '#0f172a' : strokeColor;
+        marker = L.marker([lat, lng], {
           pane: 'busStopPane',
-          radius: isFocused ? 8.5 : 5.5,
-          color: isFocused ? '#facc15' : '#ffffff',
-          weight: isFocused ? 3 : 2,
-          fillColor: isFocused ? '#0f172a' : strokeColor,
-          fillOpacity: 0.96,
+          zIndexOffset: isFocused ? 500 : 50,
+          icon: L.divIcon({
+            className: 'tw-stn-hit-wrap',
+            iconSize: [36, 36],
+            iconAnchor: [18, 18],
+            popupAnchor: [0, -10],
+            html: `<div class="tw-stop-hit"><span class="tw-stop-dot" style="width:${dotPx}px;height:${dotPx}px;background:${fillClr};border:${borderPx}px solid ${borderClr};"></span></div>`,
+          }),
         }).addTo(grp);
       }
       marker.bindPopup(popupHtml);
@@ -2247,9 +2350,10 @@ export default function TWMapCanvas({
     busList.forEach((b) => {
       if (!Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return;
       const icon = L.divIcon({
-        className: '',
-        iconSize: [86, 24],
-        iconAnchor: [43, 12],
+        className: 'tw-stn-hit-wrap',
+        iconSize: [96, 32],
+        iconAnchor: [48, 16],
+        popupAnchor: [0, -10],
         html: buildVectorPinHtml({
           type: 'bus',
           bg: b.isRealLive ? '#15803d' : '#0b5cab',

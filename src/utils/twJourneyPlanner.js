@@ -16,6 +16,7 @@ import {
 } from '../data/twRailData';
 import { RAIL_INTERCHANGE_HUBS } from '../data/twRailInterchange';
 import { getRailTextColor, RAIL_LINE_SHORT, resolveRailPlatform } from './railPlatform';
+import { calcTraFare2025, estimateMetroHopMin } from './railTrainDetail';
 import { haversineKm } from './metrics';
 
 export const NORIKAE_LANDMARKS = [
@@ -115,7 +116,9 @@ function buildRailAdjacency(allowedSystems, { useExpress = true } = {}) {
       const sb = RAIL_STATIONS[b];
       if (!sa || !sb) continue;
       const dKm = Math.max(0.6, haversineKm([sa.lat, sa.lng], [sb.lat, sb.lng]));
-      const mins = Math.max(2, (dKm / speedKmh) * 60 + 1.2);
+      const mins = ln.system === 'ty_mrt'
+        ? estimateMetroHopMin(sa, sb, 'ty_mrt', ln.code === 'TY_AIR')
+        : Math.max(2, (dKm / speedKmh) * 60 + 1.2);
       addEdge(a, b, mins, ln.system, ln.code, dKm);
       addEdge(b, a, mins, ln.system, ln.code, dKm);
     }
@@ -242,16 +245,20 @@ function estimateSingleLegFares(mode, lineCode, fromCode, toCode, distKm, servic
   }
   if (mode === 'tra') {
     const svc = String(serviceClass || '');
-    const isTze = svc.includes('自強') || svc.includes('普悠瑪') || svc.includes('太魯閣');
-    const isChu = svc.includes('莒光');
-    const rate = isTze ? 2.27 : isChu ? 1.75 : 1.46;
-    const cashNt = Math.max(15, Math.round(distKm * rate));
     const noIc = svc.includes('3000') || svc.includes('普悠瑪') || svc.includes('太魯閣');
-    const icNt = noIc ? cashNt : Math.max(14, Math.round(distKm * 1.46 * 0.9));
+    const isTze = svc.includes('自強') || noIc;
+    const isChu = svc.includes('莒光');
+    const tier = isTze ? 'tze' : isChu ? 'chu' : 'local';
+    const cashNt = calcTraFare2025(distKm, tier);
+    const icNt = noIc
+      ? cashNt
+      : (isTze || isChu) && distKm <= 50
+        ? calcTraFare2025(distKm, 'local')
+        : cashNt;
     return { cashNt, icNt };
   }
   if (mode === 'ty_mrt') {
-    const base = Math.min(160, Math.max(30, Math.round(25 + distKm * 4.2)));
+    const base = Math.min(150, Math.max(20, Math.round(15 + distKm * 3.8)));
     return { cashNt: base, icNt: base };
   }
   if (mode === 'lrt') {
@@ -275,9 +282,9 @@ function buildBoardingHint(mode, fromZh, toZh, serviceClass = '', lineCode = '')
   }
   if (mode === 'ty_mrt' || lineCode === 'TY_AIR' || lineCode === 'TY_COM') {
     if (lineCode === 'TY_AIR' || serviceClass === '直達車') {
-      return '紫色直達車（A1 3/4月台 · 行李專用車廂）僅停重點大站';
+      return '紫色直達車（A1 1/2月台 · 行李專用車廂）僅停重點大站';
     }
-    return '藍色普通車（A1 1/2月台 · A1–A22 全線 22 站皆停）';
+    return '藍色普通車（A1 3/4月台 · A1–A22 全線 22 站皆停）';
   }
   const crossNodes = ['西門', '中正紀念堂', '古亭', '東門'];
   if (crossNodes.some((nm) => fromZh.includes(nm) || toZh.includes(nm))) {

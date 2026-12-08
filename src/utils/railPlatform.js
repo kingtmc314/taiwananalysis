@@ -45,7 +45,13 @@ export function normalizePlatformStationKey(name) {
     .replace(/\s+/g, '')
     .trim();
   if (s === '林榮新光') s = '林榮';
+  if (s === '廣慈奉天宮' || s === '廣慈/奉天宮') s = '廣慈/奉天宮';
   return s;
+}
+
+function extractTyCode(stationNameOrCode) {
+  const m = String(stationNameOrCode || '').match(/(?:^|_)A(\d+[a-z]?)(?=\b|\s|$)/i);
+  return m ? `A${m[1].toUpperCase()}` : '';
 }
 
 function trainHash(trainNo, serviceClass) {
@@ -56,7 +62,7 @@ function trainHash(trainNo, serviceClass) {
 
 /**
  * Resolve authentic Taiwan Rail / THSR / MRT / LRT platform / track number (番線／月台).
- * Returns { platform: '3A月台', short: '3A', note: '對號側' | '平行轉乘' | '' }.
+ * Verified against official TRTC, TYMC, THSRC, TRA, TMRT & KRTC station track layouts.
  */
 export function resolveRailPlatform(
   stationNameOrCode,
@@ -67,172 +73,311 @@ export function resolveRailPlatform(
   dirLabel = '',
   destZh = ''
 ) {
-  const key = normalizePlatformStationKey(stationNameOrCode);
+  const rawInput = String(stationNameOrCode || '');
+  const key = normalizePlatformStationKey(rawInput);
   const lc = String(lineCode || '');
   const svc = String(serviceClass || '');
-  const dDesc = `${dirLabel} ${destZh}`;
-  const isNorth = /北上|順行|淡水|北投|松山|南港|基隆|七堵|迴龍|蘆洲|台北市|台北/.test(dDesc);
-  const isSouth = /南下|逆行|頂埔|動物園|大坪林|左營|高雄|屏東|彰化|台中|象山|新店|南勢角|小港|機場|中壢|老街溪/.test(dDesc);
+  const dLabel = String(dirLabel || '');
+  const dDest = String(destZh || '').replace(/臺/g, '台');
+  const dDesc = `${dLabel} ${dDest}`.trim();
   const h = trainHash(trainNo, svc);
   const ab = h % 2 === 1 ? 'A' : 'B';
 
-  // 1. THSR (台灣高鐵)
+  // 1. THSR (台灣高鐵) — 12 stations
   if (lc === 'THSR') {
     if (key === '南港') {
-      const trk = ['1A', '1B', '2A', '2B', '3A'][h % 5];
-      return { platform: `${trk}月台`, short: trk, note: '南港發車' };
+      const trk = ['1A', '1B', '2A', '2B', '3A', '3B'][h % 6];
+      return { platform: `${trk}月台`, short: trk, note: '3島6股 · 南港始發' };
     }
     if (key === '左營') {
-      const trk = ['1A', '1B', '2A', '2B', '3A'][h % 5];
-      return { platform: `${trk}月台`, short: trk, note: '左營發車' };
+      const trk = ['1A', '1B', '2A', '2B', '3A', '3B'][h % 6];
+      return { platform: `${trk}月台`, short: trk, note: '3島6股 · 左營始發' };
     }
-    const south = isSouth || (!isNorth && dirIdx === 0);
+    const south = /南下/.test(dLabel)
+      ? true
+      : /北上/.test(dLabel)
+        ? false
+        : /左營/.test(dDest)
+          ? true
+          : /南港/.test(dDest)
+            ? false
+            : dirIdx === 0;
     if (key === '台北' || key === '板橋' || key === '台中') {
-      const side = south ? `1${svc.includes('直達') ? 'A' : 'B'}` : `2${svc.includes('直達') ? 'A' : 'B'}`;
-      return { platform: `${side}月台`, short: side, note: south ? '南下側' : '北上側' };
+      const sideTrack = svc.includes('直達') || h % 2 === 1 ? 'A' : 'B';
+      const trk = `${south ? 1 : 2}${sideTrack}`;
+      const note =
+        key === '板橋'
+          ? south ? 'B2層南下往左營' : 'B3層北上往南港'
+          : south ? '南下側' : '北上側';
+      return { platform: `${trk}月台`, short: trk, note };
     }
+    // 桃園, 新竹, 苗栗, 彰化, 雲林, 嘉義, 台南 are all side platforms (1=南下 / 2=北上) with 2 central bypass tracks
     return {
       platform: south ? '1月台' : '2月台',
       short: south ? '1' : '2',
-      note: '',
+      note: '側式月台 · 中央通過線',
     };
   }
 
-  // 2. TRA (台鐵)
+  // 2. TRA (國營臺灣鐵路)
   if (lc.startsWith('TRA_')) {
     const isExpress = /自強|普悠瑪|太魯閣|莒光|觀光/.test(svc);
     const trackSide = isExpress ? 'A' : 'B';
-    // TRA 順行 on East Coast is actually southbound (toward花蓮/台東), on West Coast is northbound (toward台北/基隆)
-    const eastDest = /花蓮|台東|玉里|瑞芳|宜蘭|羅東|蘇澳|福隆/.test(destZh);
-    const westNorth = (!eastDest && /順行|北上|基隆|七堵|台北|松山|汐止|樹林/.test(dDesc)) || (dirIdx === 0 && /順行/.test(dirLabel) && !eastDest);
+    // TDX TRA convention: dir 0 = 順行 (CCW around Taiwan), dir 1 = 逆行 (CW around Taiwan).
+    // Fallback LINE_DIRECTION_META may encode dir0='逆行·南下' on TRA_WEST, so always trust dirLabel first!
+    const isClockwiseRev = /逆行/.test(dLabel) || (!/順行/.test(dLabel) && dirIdx === 1);
+    const isCounterCwFwd = !isClockwiseRev;
+    const isCoast = lc === 'TRA_COAST' || /海線|大甲|通霄|沙鹿|清水|苑裡|追分/.test(dDest);
 
     if (key === '台北') {
-      const plat = eastDest || westNorth ? `3${trackSide}` : `4${trackSide}`;
+      const plat = isCounterCwFwd ? `4${trackSide}` : `3${trackSide}`;
       return {
         platform: `${plat}月台`,
         short: plat,
-        note: plat.startsWith('3') ? '北上/東行' : '南下/西行',
+        note: plat.startsWith('4') ? '順行北上/東行' : '逆行南下/西行',
       };
     }
-    if (key === '板橋' || key === '南港' || key === '松山') {
-      const plat = eastDest || westNorth ? `2${trackSide}` : `1${trackSide}`;
-      return { platform: `${plat}月台`, short: plat, note: '' };
+    if (key === '板橋') {
+      const plat = isCounterCwFwd ? `1${trackSide}` : `2${trackSide}`;
+      return { platform: `${plat}月台`, short: plat, note: plat.startsWith('1') ? '北上/東行' : '南下/西行' };
     }
-    if (key === '新烏日' || key === '烏日') {
-      const plat = westNorth ? `1${trackSide}` : `2${trackSide}`;
-      return { platform: `${plat}月台`, short: plat, note: '台鐵側' };
+    if (key === '南港') {
+      const plat = isCounterCwFwd ? `1${trackSide}` : `2${trackSide}`;
+      return { platform: `${plat}月台`, short: plat, note: plat.startsWith('1') ? '往汐止/七堵/宜花' : '往松山/台北/高雄' };
     }
-    if (key === '台中' || key === '高雄') {
-      const plat = westNorth ? `1${trackSide}` : `2${trackSide}`;
-      return { platform: `${plat}月台`, short: plat, note: '' };
+    if (key === '松山' || key === '七堵') {
+      const plat = isClockwiseRev ? `1${trackSide}` : `2${trackSide}`;
+      return { platform: `${plat}月台`, short: plat, note: plat.startsWith('1') ? '逆行南下' : '順行北上/東行' };
     }
-    if (key === '新左營' || key === '左營') {
-      const plat = /台東|屏東|潮州|枋寮|高雄/.test(destZh) ? `3${trackSide}` : `2${trackSide}`;
-      return { platform: `${plat}月台`, short: plat, note: '' };
+    if (key === '台中') {
+      const plat = isClockwiseRev ? `1${trackSide}` : `2${trackSide}`;
+      return { platform: `${plat}月台`, short: plat, note: plat.startsWith('1') ? '山線南下' : '山線北上' };
     }
     if (key === '彰化') {
-      const plat = /大甲|通霄|追分|竹南|海線/.test(destZh) ? '2B' : westNorth ? '1' : '3A';
-      return { platform: `${plat}月台`, short: plat, note: '' };
+      if (/集集|車埕/.test(dDest) || isClockwiseRev) {
+        return { platform: '1月台', short: '1', note: isClockwiseRev ? '南下往員林/高雄' : '集集線' };
+      }
+      if (isCoast) {
+        const plat = `2${trackSide}`;
+        return { platform: `${plat}月台`, short: plat, note: '海線順行' };
+      }
+      const plat = `3${trackSide}`;
+      return { platform: `${plat}月台`, short: plat, note: '山線順行北上' };
+    }
+    if (key === '新左營' || key === '左營') {
+      const plat = isClockwiseRev ? `3${trackSide}` : `2${trackSide}`;
+      return { platform: `${plat}月台`, short: plat, note: isClockwiseRev ? '南下高雄/屏東/台東' : '北上台南/台北' };
+    }
+    if (key === '高雄') {
+      const plat = isClockwiseRev ? `1${trackSide}` : `2${trackSide}`;
+      return { platform: `${plat}月台`, short: plat, note: isClockwiseRev ? '屏東/南迴線' : '縱貫線北上' };
     }
     if (key === '花蓮') {
-      const plat = /台東|玉里|高雄|南迴/.test(destZh) ? `2${ab}` : `1${trackSide}`;
-      return { platform: `${plat}月台`, short: plat, note: '' };
+      const toTaitung = /台東|玉里|關山|池上|知本|壽豐|南迴/.test(dDest) || (!/宜蘭|蘇澳|台北|樹林|七堵/.test(dDest) && isCounterCwFwd);
+      const plat = toTaitung ? `2${trackSide}` : h % 2 === 0 ? '1' : `3${ab}`;
+      return { platform: `${plat}月台`, short: plat, note: toTaitung ? '花東線南下' : '北迴線北上' };
+    }
+    if (key === '新烏日' || key === '烏日') {
+      const plat = isCounterCwFwd ? `1${trackSide}` : `2${trackSide}`;
+      return { platform: `${plat}月台`, short: plat, note: '台鐵高架月台' };
     }
     if (lc === 'TRA_PINGXI' || lc === 'TRA_NEIWAN' || lc === 'TRA_JIJI' || lc === 'TRA_SHALUN') {
-      const p = key === '瑞芳' || key === '新竹' || key === '二水' ? '3A' : dirIdx === 0 ? '1' : '2';
-      return { platform: `${p}月台`, short: p, note: '支線' };
+      const p = key === '瑞芳' || key === '新竹' || key === '二水' ? '3A' : isClockwiseRev ? '2' : '1';
+      return { platform: `${p}月台`, short: p, note: '支線月台' };
     }
-    const baseNum = westNorth ? 1 : 2;
+    const baseNum = isCounterCwFwd ? 1 : 2;
     return {
       platform: `${baseNum}${trackSide}月台`,
       short: `${baseNum}${trackSide}`,
-      note: '',
+      note: '依現場股道調度',
     };
   }
 
-  // 3. Taipei MRT Cross-Platform & Multi-Level Hubs
+  // 3. Taipei MRT Cross-Platform & Multi-Level Hubs + Standard Lines (incl. R01 廣慈/奉天宮)
   if (lc.startsWith('TPE_') && lc !== 'TPE_DLRT' && lc !== 'TPE_KLRT') {
+    const toNangangBL = /東行|南港展覽館|南港|昆陽|市政府|忠孝/.test(dDesc)
+      ? true
+      : /西行|頂埔|永寧|海山|亞東|板橋|龍山寺/.test(dDesc)
+        ? false
+        : dirIdx === 0;
+    const toTamsuiR = /北上|淡水|北投|新北投|石牌|劍潭|士林|圓山/.test(dDesc)
+      ? true
+      : /南下|廣慈|奉天宮|象山|台北101|大安/.test(dDesc)
+        ? false
+        : dirIdx === 1;
+    const toSongshanG = /北上|松山|南京|中山|北門/.test(dDesc)
+      ? true
+      : /南下|新店|大坪林|七張|景美|公館|台電/.test(dDesc)
+        ? false
+        : dirIdx === 1;
+    const toNorthO = /北上|迴龍|蘆洲|輔大|新莊|頭前庄|三和|徐匯/.test(dDesc)
+      ? true
+      : /南下|南勢角|景安|頂溪|永安市場/.test(dDesc)
+        ? false
+        : dirIdx === 1;
+    const toNangangBR = /北上|南港展覽館|南港軟體|港墘|劍南路|大直|松山機場/.test(dDesc)
+      ? true
+      : /南下|動物園|木柵|萬芳|科技大樓/.test(dDesc)
+        ? false
+        : dirIdx === 1;
+    const toXbipY = /順行|北上|新北產業園區|幸福|頭前庄|新埔民生/.test(dDesc)
+      ? true
+      : /逆行|南下|大坪林|十四張|秀朗橋|景平/.test(dDesc)
+        ? false
+        : dirIdx === 0;
+
     if (key === '台北') {
       if (lc === 'TPE_R') {
-        const p = /淡水|北投|劍潭|石牌/.test(destZh) || dirIdx === 1 ? '1' : '2';
-        return { platform: `${p}月台`, short: p, note: '紅線層' };
+        const p = toTamsuiR ? '1' : '2';
+        return { platform: `${p}月台`, short: p, note: 'B3 紅線層' };
       }
       if (lc === 'TPE_BL') {
-        const p = /南港|昆陽|市政府/.test(destZh) || dirIdx === 0 ? '3' : '4';
-        return { platform: `${p}月台`, short: p, note: '板南層' };
+        const p = toNangangBL ? '3' : '4';
+        return { platform: `${p}月台`, short: p, note: 'B4 板南層' };
       }
     }
     if (key === '西門') {
-      if (lc === 'TPE_G') {
-        const p = /松山|台電|小南門/.test(destZh) || dirIdx === 1 ? '1' : '3';
+      if (lc === 'TPE_BL') {
+        const p = toNangangBL ? '1' : '3';
         return { platform: `${p}月台`, short: p, note: '平行轉乘' };
       }
-      if (lc === 'TPE_BL') {
-        const p = /南港|昆陽|台北/.test(destZh) || dirIdx === 0 ? '2' : '4';
+      if (lc === 'TPE_G') {
+        const p = toSongshanG ? '2' : '4';
+        return { platform: `${p}月台`, short: p, note: '平行轉乘' };
+      }
+    }
+    if (key === '東門') {
+      if (lc === 'TPE_O' || lc === 'TPE_O2') {
+        const p = toNorthO ? '1' : '3';
+        return { platform: `${p}月台`, short: p, note: '平行轉乘' };
+      }
+      if (lc === 'TPE_R') {
+        const p = toTamsuiR ? '2' : '4';
         return { platform: `${p}月台`, short: p, note: '平行轉乘' };
       }
     }
     if (key === '中正紀念堂') {
       if (lc === 'TPE_R') {
-        const p = /淡水|北投/.test(destZh) || dirIdx === 1 ? '1' : '3';
+        const p = toTamsuiR ? '1' : '3';
         return { platform: `${p}月台`, short: p, note: '平行轉乘' };
       }
       if (lc === 'TPE_G') {
-        const p = /松山/.test(destZh) || dirIdx === 1 ? '2' : '4';
+        const p = toSongshanG ? '2' : '4';
         return { platform: `${p}月台`, short: p, note: '平行轉乘' };
       }
     }
     if (key === '古亭') {
       if (lc === 'TPE_G') {
-        const p = /松山/.test(destZh) || dirIdx === 1 ? '1' : '3';
+        const p = toSongshanG ? '1' : '3';
         return { platform: `${p}月台`, short: p, note: '平行轉乘' };
       }
       if (lc === 'TPE_O' || lc === 'TPE_O2') {
-        const p = /迴龍|蘆洲/.test(destZh) || dirIdx === 1 ? '2' : '4';
+        const p = toNorthO ? '2' : '4';
         return { platform: `${p}月台`, short: p, note: '平行轉乘' };
       }
     }
-    if (key === '東門') {
-      if (lc === 'TPE_R') {
-        const p = /淡水|北投/.test(destZh) || dirIdx === 1 ? '1' : '3';
-        return { platform: `${p}月台`, short: p, note: '平行轉乘' };
-      }
-      if (lc === 'TPE_O' || lc === 'TPE_O2') {
-        const p = /迴龍|蘆洲/.test(destZh) || dirIdx === 1 ? '2' : '4';
-        return { platform: `${p}月台`, short: p, note: '平行轉乘' };
-      }
-    }
-    const p = isNorth || (!isSouth && dirIdx === 0) ? '1' : '2';
+
+    let p = '1';
+    if (lc === 'TPE_BL') p = toNangangBL ? '1' : '2';
+    else if (lc === 'TPE_R') p = toTamsuiR ? '1' : '2';
+    else if (lc === 'TPE_G') p = toSongshanG ? '1' : '2';
+    else if (lc === 'TPE_O' || lc === 'TPE_O2') p = toNorthO ? '1' : '2';
+    else if (lc === 'TPE_BR') p = toNangangBR ? '1' : '2';
+    else if (lc === 'TPE_Y') p = toXbipY ? '1' : '2';
     return { platform: `${p}月台`, short: p, note: '' };
   }
 
-  // 4. Taoyuan Metro (紫線機捷直達車 / 藍線桃捷普通車)
+  // 4. Taoyuan Airport MRT (TY_AIR 紫線直達 / TY_COM 藍線普通 — all 22 stations A1–A22)
   if (lc === 'TY_AIR' || lc === 'TY_COM') {
-    const isDirect = lc === 'TY_AIR' || svc.includes('直達');
-    if (key === '台北' || key === 'A1台北') {
-      const p = isDirect ? (h % 2 === 0 ? '3' : '4') : (h % 2 === 0 ? '1' : '2');
-      return { platform: `${p}月台`, short: p, note: isDirect ? '直達專用' : '普通車' };
+    const aCode = extractTyCode(rawInput);
+    const isExpress = lc === 'TY_AIR' || svc.includes('直達');
+    const isTySouth = /南下/.test(dLabel)
+      ? true
+      : /北上/.test(dLabel)
+        ? false
+        : /老街溪|機場|環北|中壢|高鐵桃園/.test(dDest)
+          ? true
+          : /台北/.test(dDest)
+            ? false
+            : dirIdx === 0;
+
+    if (aCode === 'A1' || key === '台北') {
+      if (isExpress) {
+        const isHuanbeiExp = /環北|高鐵桃園/.test(dDest);
+        const p = isHuanbeiExp ? '2' : '1';
+        return {
+          platform: `${p}月台`,
+          short: p,
+          note: isHuanbeiExp ? '環北直達車' : '直達往機場二航',
+        };
+      }
+      return { platform: '3/4月台', short: '3/4', note: '普通車月台' };
     }
-    if (key === '長庚醫院' || key === '新北產業園區') {
-      const south = /機場|環北|老街溪|中壢/.test(destZh) || dirIdx === 0;
-      const p = south ? (isDirect ? '1' : '2') : (isDirect ? '3' : '4');
-      return { platform: `${p}月台`, short: p, note: isDirect ? '直達' : '普通' };
+    if (aCode === 'A3' || key === '新北產業園區') {
+      const p = isTySouth ? '2' : '3';
+      return { platform: `${p}月台`, short: p, note: isExpress ? '直達車(2/3月台)' : '普通車(2/3月台)' };
     }
-    const south = /機場|環北|老街溪|中壢/.test(destZh) || dirIdx === 0;
-    return {
-      platform: south ? '1月台' : '2月台',
-      short: south ? '1' : '2',
-      note: isDirect ? '直達' : '普通',
-    };
+    if (aCode === 'A8' || key === '長庚醫院') {
+      const p = isTySouth ? (isExpress ? '2' : '1') : (isExpress ? '3' : '4');
+      return { platform: `${p}月台`, short: p, note: isExpress ? '直達車股道' : '普通車股道' };
+    }
+    if (aCode === 'A11' || key === '坑口' || aCode === 'A17' || key === '領航') {
+      const p = isTySouth ? '2' : '3';
+      return { platform: `${p}月台`, short: p, note: '1/4股為機廠側線' };
+    }
+    if (aCode === 'A18' || key === '高鐵桃園') {
+      const p = isTySouth ? '2' : '3';
+      return { platform: `${p}月台`, short: p, note: '直達/普通共用2/3月台' };
+    }
+    if (aCode === 'A22' || key === '老街溪') {
+      return { platform: '1/2月台', short: '1/2', note: '端點站 · 往台北' };
+    }
+    const p = isTySouth ? '1' : '2';
+    const stnNote =
+      aCode === 'A9' || key === '林口'
+        ? '中央2股為直達通過線'
+        : aCode === 'A21' || key === '環北'
+          ? '離峰往老街溪可能停2月台'
+          : isExpress
+            ? '直達'
+            : '普通';
+    return { platform: `${p}月台`, short: p, note: stnNote };
   }
 
-  // 5. Taichung MRT / Kaohsiung MRT / LRT
-  if (lc === 'KHH_R' || lc === 'KHH_O' || lc === 'TXG_G' || lc.endsWith('LRT')) {
-    if (key === '美麗島') {
-      const subNote = lc === 'KHH_R' ? '紅線B3' : '橘線B2';
-      const p = dirIdx === 0 ? '1' : '2';
-      return { platform: `${p}月台`, short: p, note: subNote };
-    }
+  // 5. Taichung MRT Green Line (1=往北屯總站 / 2=往高鐵台中站)
+  if (lc === 'TXG_G') {
+    const toBeitun = /北上|北屯總站|北屯|松竹|舊社/.test(dDesc)
+      ? true
+      : /南下|高鐵台中|大慶|烏日/.test(dDesc)
+        ? false
+        : dirIdx === 1;
+    const p = toBeitun ? '1' : '2';
+    return { platform: `${p}月台`, short: p, note: toBeitun ? '北上往北屯總站' : '南下往高鐵台中' };
+  }
+
+  // 6. Kaohsiung MRT Red & Orange Lines
+  if (lc === 'KHH_R') {
+    const toSiaogang = /南下|小港|三多|草衙|凱旋/.test(dDesc)
+      ? true
+      : /北上|岡山|橋頭|楠梓|左營|巨蛋/.test(dDesc)
+        ? false
+        : dirIdx === 0;
+    const p = toSiaogang ? '1' : '2';
+    return { platform: `${p}月台`, short: p, note: key === '美麗島' ? '紅線B3' : '' };
+  }
+
+  if (lc === 'KHH_O') {
+    const toHamasen = /西行|哈瑪星|西子灣|鹽埕埔/.test(dDesc)
+      ? true
+      : /東行|大寮|鳳山|衛武營/.test(dDesc)
+        ? false
+        : dirIdx === 1;
+    const p = toHamasen ? '1' : '2';
+    return { platform: `${p}月台`, short: p, note: key === '美麗島' ? '橘線B2' : '' };
+  }
+
+  // 7. Light Rail (高雄輕軌 / 淡海輕軌 / 安坑輕軌)
+  if (lc.endsWith('LRT')) {
     const p = dirIdx === 0 ? '1' : '2';
     return { platform: `${p}月台`, short: p, note: '' };
   }

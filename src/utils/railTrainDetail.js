@@ -25,7 +25,7 @@ export const THSR_STATION_META = {
     thsrIdx: 1,
     stationCode: 'THSR_TPE',
     nameZh: '台北',
-    km: 9.2,
+    km: 9.4,
     structureZh: '地下4F · 島式月台 2座4股 (1A–2B)',
     platformLayoutZh: '第1月台(1A/1B)主要南下往左營、第2月台(2A/2B)主要北上往南港',
     facilitiesZh: '五鐵共構(高鐵/台鐵/北捷紅藍綠線/機捷A1)、台北轉運站、多語售票與旅客中心',
@@ -36,8 +36,8 @@ export const THSR_STATION_META = {
     stationCode: 'THSR_BNQ',
     nameZh: '板橋',
     km: 16.4,
-    structureZh: '地下3F · 島式/側式 2月台 (1A/1B/2A/2B)',
-    platformLayoutZh: '1B/1A 南下往左營、2A/2B 北上往南港（B2 貫通台鐵/板南線）',
+    structureZh: '地下2F/3F · 疊式島式月台 2座4股 (1A–2B)',
+    platformLayoutZh: '第1月台(1A/1B) 南下往左營、第2月台(2A/2B) 北上往南港（B2 貫通台鐵/板南線）',
     facilitiesZh: '四鐵共構(高鐵/台鐵/北捷板南/新北環狀)、板橋轉運站、大遠百連通道、電梯',
   },
   '04': {
@@ -45,9 +45,9 @@ export const THSR_STATION_META = {
     thsrIdx: 3,
     stationCode: 'THSR_TYN',
     nameZh: '桃園',
-    km: 42.3,
-    structureZh: '地下2F · 島式月台 2座4股 (1A–2B)',
-    platformLayoutZh: '1A/1B 南下往台中/左營、2A/2B 北上往台北/南港（正線中央通過軌）',
+    km: 45.6,
+    structureZh: '地下2F · 側式月台 2座4股 + 中央2股通過線 (1–2月台)',
+    platformLayoutZh: '第1月台(1月台) 南下往台中/左營、第2月台(2月台) 北上往台北/南港（正線中央2股通過軌）',
     facilitiesZh: '機場捷運A18直通桃園機場、華泰名品城連通、高鐵快捷公車、大型停車場與租車櫃台',
   },
   '05': {
@@ -55,7 +55,7 @@ export const THSR_STATION_META = {
     thsrIdx: 4,
     stationCode: 'THSR_HSZ',
     nameZh: '新竹',
-    km: 72.2,
+    km: 75.5,
     structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
     platformLayoutZh: '第1月台(1月台) 南下往台中/左營、第2月台(2月台) 北上往桃園/南港',
     facilitiesZh: '空橋直通台鐵六家站(進新竹市區)、竹科巡迴巴士、便利商店、哺集乳室與電梯',
@@ -65,7 +65,7 @@ export const THSR_STATION_META = {
     thsrIdx: 5,
     stationCode: 'THSR_MIA',
     nameZh: '苗栗',
-    km: 104.9,
+    km: 108.2,
     structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
     platformLayoutZh: '第1月台(1月台) 南下往台中/左營、第2月台(2月台) 北上往新竹/台北/南港',
     facilitiesZh: '鄰近台鐵豐富站(步行約3分)、高鐵快捷公車往竹南/後龍/市區、無障礙電梯、哺乳室',
@@ -75,7 +75,7 @@ export const THSR_STATION_META = {
     thsrIdx: 6,
     stationCode: 'THSR_TXG',
     nameZh: '台中',
-    km: 165.7,
+    km: 169.0,
     structureZh: '高架3F · 島式月台 2座4股 (1A–2B)',
     platformLayoutZh: '1A/1B 南下往嘉義/台南/左營、2A/2B 北上往苗栗/台北/南港',
     facilitiesZh: '三鐵共構(高鐵/台鐵新烏日/中捷綠線)、租車中心、商店街、國道與台灣好行轉運站',
@@ -85,9 +85,9 @@ export const THSR_STATION_META = {
     thsrIdx: 7,
     stationCode: 'THSR_CHH',
     nameZh: '彰化',
-    km: 193.9,
-    structureZh: '高架3F · 島式月台 2座4股 (1A–2B)',
-    platformLayoutZh: '第1月台 南下往左營、第2月台 北上往台中/南港',
+    km: 197.2,
+    structureZh: '高架3F · 側式月台 2座4股 + 中央2股通過線 (1–2月台)',
+    platformLayoutZh: '第1月台 南下往嘉義/左營、第2月台 北上往台中/南港（正線中央2股通過軌）',
     facilitiesZh: '花海意象綠建築站體、高鐵快捷公車往員林/田中台鐵、大型停車場與租車服務',
   },
   '09': {
@@ -95,7 +95,7 @@ export const THSR_STATION_META = {
     thsrIdx: 8,
     stationCode: 'THSR_YUL',
     nameZh: '雲林',
-    km: 218.5,
+    km: 221.8,
     structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
     platformLayoutZh: '第1月台 南下往嘉義/左營、第2月台 北上往台中/南港',
     facilitiesZh: '高鐵快捷公車往虎尾/斗六車站/雲林科技園區、超商與無障礙設施',
@@ -105,7 +105,7 @@ export const THSR_STATION_META = {
     thsrIdx: 9,
     stationCode: 'THSR_CHY',
     nameZh: '嘉義',
-    km: 251.5,
+    km: 254.9,
     structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
     platformLayoutZh: '第1月台 南下往台南/左營、第2月台 北上往台中/南港',
     facilitiesZh: '嘉義BRT公車捷運專用道直達嘉義台鐵站及故宮南院、台灣好行阿里山線轉乘',
@@ -115,7 +115,7 @@ export const THSR_STATION_META = {
     thsrIdx: 10,
     stationCode: 'THSR_TNN',
     nameZh: '台南',
-    km: 313.8,
+    km: 317.2,
     structureZh: '高架3F · 側式月台 2座2股 (1–2月台)',
     platformLayoutZh: '第1月台 南下往左營、第2月台 北上往嘉義/台中/南港',
     facilitiesZh: '連通道直達台鐵沙崙站(22分鐘進台南火車站)、MITSUI OUTLET PARK、大臺南會展中心',
@@ -125,12 +125,73 @@ export const THSR_STATION_META = {
     thsrIdx: 11,
     stationCode: 'THSR_ZUY',
     nameZh: '左營',
-    km: 345.2,
+    km: 348.5,
     structureZh: '地面1F · 島式月台 3座6股 (1A–3B)',
     platformLayoutZh: '1A/1B 南下終點抵站、2A/2B–3A/3B 北上往台北/南港始發月台',
     facilitiesZh: '三鐵共構(高鐵/台鐵新左營/高捷紅線R16)、墾丁快線客運、新光三越與環球購物中心',
   },
 };
+
+export function calcTraFare2025(distKm, tier = 'local') {
+  const rates =
+    tier === 'tze'
+      ? [3.39, 2.98, 2.81, 2.37, 2.20]
+      : tier === 'chu'
+        ? [2.61, 2.30, 2.17, 1.83, 1.70]
+        : [2.18, 1.92, 1.81, 1.53, 1.42];
+  const d = Math.max(10, Number(distKm) || 10);
+  const spans = [50, 50, 100, 100, Infinity];
+  let rem = d;
+  let fare = 0;
+  for (let i = 0; i < spans.length && rem > 0; i++) {
+    const seg = Math.min(rem, spans[i]);
+    fare += seg * rates[i];
+    rem -= seg;
+  }
+  return Math.round(fare);
+}
+
+export const TY_COM_HOP_MIN = {
+  'A1-A2': 5, 'A2-A3': 4, 'A3-A4': 3, 'A4-A5': 2, 'A5-A6': 4,
+  'A6-A7': 6, 'A7-A8': 4, 'A8-A9': 3, 'A9-A10': 9, 'A10-A11': 3,
+  'A11-A12': 5, 'A12-A13': 3, 'A13-A14A': 3, 'A14A-A15': 4, 'A15-A16': 4,
+  'A16-A17': 3, 'A17-A18': 3, 'A18-A19': 4, 'A19-A20': 4, 'A20-A21': 3,
+  'A21-A22': 3,
+};
+
+export const TY_EXP_HOP_MIN = {
+  'A1-A3': 8, 'A3-A8': 11, 'A8-A12': 17, 'A12-A13': 3, 'A13-A18': 16, 'A18-A21': 9,
+};
+
+function extractTyCode(stn) {
+  const raw = String(stn?.code || stn?.ref || stn?.name_zh || '').toUpperCase();
+  const m = raw.match(/(A14A|A\d{1,2})/);
+  return m ? m[1] : '';
+}
+
+export function estimateMetroHopMin(prev, curr, system, isTyExpress = false) {
+  if (!prev || !curr) return 2;
+  if (system === 'ty_mrt') {
+    const a = extractTyCode(prev);
+    const b = extractTyCode(curr);
+    const tbl = isTyExpress ? TY_EXP_HOP_MIN : TY_COM_HOP_MIN;
+    if (a && b) {
+      const hit = tbl[`${a}-${b}`] ?? tbl[`${b}-${a}`];
+      if (Number.isFinite(hit)) return hit;
+    }
+    const d = Number.isFinite(prev.lat) && Number.isFinite(curr.lat)
+      ? haversineKm([prev.lat, prev.lng], [curr.lat, curr.lng]) * 1.15
+      : 2.2;
+    return isTyExpress ? Math.max(3, Math.round(d * 1.05)) : Math.max(2, Math.round(d * 1.45));
+  }
+  const d = Number.isFinite(prev.lat) && Number.isFinite(curr.lat)
+    ? haversineKm([prev.lat, prev.lng], [curr.lat, curr.lng])
+    : 1.1;
+  if (system === 'lrt') {
+    return Math.max(1.5, Math.min(4.5, Math.round((1.2 + d * 1.9) * 2) / 2));
+  }
+  return Math.max(1.5, Math.min(5, Math.round((1.05 + d * 1.1) * 2) / 2));
+}
 
 const THSR_META_BY_NORM = Object.fromEntries(
   Object.values(THSR_STATION_META).map((m) => [m.nameZh, m])
@@ -204,8 +265,8 @@ export function getTrainSpecs(system, serviceClass = '', lineCode = '', tripLine
         rollingStock: `推拉式 PP 自強號 / EMU 自強號${tripLineTag ? `（經${tripLineTag}）` : ''}`,
         rollingStockEn: 'Tze-Chiang Limited Express (12 Cars)',
         cars: '12 節編組（親子車廂或無障礙車廂）',
-        seatPolicy: '提供對號座位，另開放電子票證刷卡乘車之無座立ち席（部分加班車除外）',
-        icCardPolicy: '可使用悠遊卡／一卡通／icash 依區間里程9折計費（單程逾50km限以區間里程另計）',
+        seatPolicy: '提供對號座位，另開放電子票證刷卡乘車之無座站票（部分加班車除外）',
+        icCardPolicy: '可使用悠遊卡／一卡通／icash 乘車（2025/06起無9折，50km內按區間計費、逾50km按自強里程計費，享常客回饋10%–20%）',
         amenities: '沿途停靠一等／特等大站，附設飲料販賣與洗手間',
         serviceTypeLabel: `${svc}${tripLineTag ? ` · 經${tripLineTag}` : ''}`,
       };
@@ -344,17 +405,21 @@ export function estimateRailFare(system, serviceClass = '', originZh = '', destZ
       distKm = Math.max(4, Math.round(haversineKm([oStn.lat, oStn.lng], [dStn.lat, dStn.lng]) * 1.18 * 10) / 10);
     }
     const svc = String(serviceClass || '');
-    const isTzeChiang = svc.includes('自強') || svc.includes('普悠瑪') || svc.includes('太魯閣');
+    const isRestrictedTze = svc.includes('3000') || svc.includes('普悠瑪') || svc.includes('太魯閣');
+    const isTzeChiang = svc.includes('自強') || isRestrictedTze;
     const isChu = svc.includes('莒光');
-    const rate = isTzeChiang ? 2.27 : isChu ? 1.75 : 1.46;
-    const baseFare = Math.max(15, Math.round((distKm * rate) / 1) * 1);
-    const eTicket = isTzeChiang && (svc.includes('3000') || svc.includes('普悠瑪') || svc.includes('太魯閣'))
-      ? null
-      : Math.max(14, Math.round(distKm * 1.46 * 0.9));
+    const tier = isTzeChiang ? 'tze' : isChu ? 'chu' : 'local';
+    const baseFare = calcTraFare2025(distKm, tier);
+    const localFare = calcTraFare2025(distKm, 'local');
+    const summaryZh = isRestrictedTze
+      ? `全程對號全票約 NT$${baseFare}（2025/06新制 · 約 ${Math.round(distKm)} km，不適用電子票證）`
+      : isTzeChiang || isChu
+        ? distKm <= 50
+          ? `參考票價約 NT$${baseFare}（電子票證50km內計區間約 NT$${localFare} · 常客回饋10%–20% · 約 ${Math.round(distKm)} km）`
+          : `參考票價約 NT$${baseFare}（2025/06新制無9折，享常客回饋10%–20% · 約 ${Math.round(distKm)} km）`
+        : `參考票價約 NT$${baseFare}（電子票證原價 · 享常客回饋10%–20% · 約 ${Math.round(distKm)} km）`;
     return {
-      summaryZh: eTicket
-        ? `參考票價約 NT$${baseFare}（電子票證/區間9折約 NT$${eTicket} · 里程約 ${Math.round(distKm)} km）`
-        : `全程對號全票約 NT$${baseFare}（約 ${Math.round(distKm)} km，不適用電子票證）`,
+      summaryZh,
       standardNt: baseFare,
       distKm,
     };
@@ -362,8 +427,8 @@ export function estimateRailFare(system, serviceClass = '', originZh = '', destZ
 
   if (system === 'ty_mrt') {
     return {
-      summaryZh: '區間票價 NT$30–160（台北A1–桃園機場 NT$160 / 支持TPASS月票）',
-      standardNt: 160,
+      summaryZh: '區間票價 NT$20–150（台北A1–桃園機場 NT$150 / 支持基北北桃 1200 TPASS）',
+      standardNt: 150,
     };
   }
 
@@ -391,7 +456,7 @@ export function estimateRailFare(system, serviceClass = '', originZh = '', destZ
   }
 
   return {
-    summaryZh: '單程里程計費 NT$20–65（台北1280/基北北桃1200 TPASS 全程暢搭）',
+    summaryZh: '單程里程計費 NT$20–65（支持基北北桃 TPASS 1200 月票與常客回饋）',
     standardNt: 30,
   };
 }
@@ -764,13 +829,21 @@ export function lookupTrainDetail(
   const isTyExpress = lineCode === 'TY_AIR' || (system === 'ty_mrt' && trainRef.serviceClass === '直達車');
   const includeTyPeakExt =
     focusNorm.includes('桃園') || focusNorm.includes('環北') || focusNorm.includes('老街溪') ||
-    destNorm.includes('環北') || destNorm.includes('老街溪') || destNorm.includes('桃園');
+    destNorm.includes('環北') || destNorm.includes('老街溪') || destNorm.includes('桃園') ||
+    /A18|A21|A22/i.test(String(trainRef.destZh || '') + String(trainRef.focusStationZh || ''));
+  const expressCoreCodes = new Set(['A1', 'A3', 'A8', 'A12', 'A13']);
+  const expressPeakCodes = new Set(['A1', 'A3', 'A8', 'A12', 'A13', 'A18', 'A21']);
   const expressCoreNorms = new Set(['A1台北', '台北', 'A3新北產業園區', '新北產業園區', 'A8長庚醫院', '長庚醫院', 'A12機場第一航廈', '機場第一航廈', 'A13機場第二航廈', '機場第二航廈']);
-  const expressPeakNorms = new Set([...expressCoreNorms, 'A18高鐵桃園', '高鐵桃園', 'A21環北', '環北']);
+  const expressPeakNorms = new Set([...expressCoreNorms, 'A18高鐵桃園', '高鐵桃園', '桃園', 'A21環北', '環北']);
   let filteredStations = lineStations;
   if (system === 'ty_mrt' && isTyExpress) {
+    const allowedCodes = includeTyPeakExt ? expressPeakCodes : expressCoreCodes;
     const allowedSet = includeTyPeakExt ? expressPeakNorms : expressCoreNorms;
-    const expFiltered = lineStations.filter((s) => allowedSet.has(normalizeTwStationName(s.name_zh)) || allowedSet.has(s.name_zh?.replace(/\s+/g, '')));
+    const expFiltered = lineStations.filter((s) =>
+      allowedCodes.has(extractTyCode(s)) ||
+      allowedSet.has(normalizeTwStationName(s.name_zh)) ||
+      allowedSet.has(s.name_zh?.replace(/\s+/g, ''))
+    );
     if (expFiltered.length >= 2) filteredStations = expFiltered;
   }
 
@@ -792,21 +865,27 @@ export function lookupTrainDetail(
     }
   }
 
-  const hopMin = system === 'ty_mrt' ? (isTyExpress ? 6 : 2.3) : system === 'lrt' ? 2.5 : 2;
+  const cumOffsets = [0];
+  for (let i = 1; i < filteredStations.length; i++) {
+    cumOffsets.push(
+      cumOffsets[i - 1] + estimateMetroHopMin(filteredStations[i - 1], filteredStations[i], system, isTyExpress)
+    );
+  }
   const anchorFinalIdx = focusNorm
     ? Math.max(0, filteredStations.findIndex((s) => normalizeTwStationName(s.name_zh) === focusNorm))
     : 0;
 
-  const startDepM = Math.round(anchorMin - anchorFinalIdx * hopMin);
+  const anchorOffsetMin = Math.round(cumOffsets[anchorFinalIdx] || 0);
+  const startDepM = Math.round(anchorMin - anchorOffsetMin);
   const dLabel = trainRef.dirLabel || trainRef.directionZh?.split('·')[0]?.trim() || '順行';
   const destTitle = trainRef.destZh || filteredStations[filteredStations.length - 1]?.name_zh || '終點站';
   const origTitle = trainRef.originZh || filteredStations[0]?.name_zh || '起點站';
   const dKeyFallback = dLabel.includes('逆') || dLabel.includes('北') || dLabel.includes('西') ? 1 : 0;
 
   const stops = filteredStations.map((s, i) => {
-    const tM = Math.round(startDepM + i * hopMin);
+    const cumMin = Math.round(cumOffsets[i] || 0);
+    const tM = startDepM + cumMin;
     const plat = resolveRailPlatform(s.name_zh || s.code, lineCode, dKeyFallback, trainRef.serviceClass || '', rawNo, dLabel, destTitle);
-    const cumMin = Math.round(i * hopMin);
     let status = 'upcoming';
     if (curMin > tM + 1) status = 'passed';
     else if (i === anchorFinalIdx && (trainRef.min ?? 9) <= 2) status = 'current';
@@ -833,7 +912,7 @@ export function lookupTrainDetail(
     };
   });
 
-  const totalDurationMin = Math.max(5, Math.round((stops.length - 1) * hopMin));
+  const totalDurationMin = Math.max(5, Math.round(cumOffsets[cumOffsets.length - 1] || 0));
   const specs = getTrainSpecs(system, trainRef.serviceClass, lineCode, trainRef.tripLineTag);
   const fare = estimateRailFare(system, trainRef.serviceClass, origTitle, destTitle, stops.length, lineCode);
   const callingPatternZh =
@@ -1130,7 +1209,7 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
       kmLabel: '',
       structureZh: '臺鐵環島鐵路車站（含岸式/島式月台，依站等設有地下道或跨站天橋）',
       platformLayoutZh: '台北/萬華/板橋/松山採南北向獨立股道；一般站依南下(逆行)/北上(順行)月台候車',
-      ticketPolicyZh: '悠遊卡／一卡通／icash 2.0 享區間里程9折（不適用 EMU3000、普悠瑪、太魯閣及特定觀光專列）；支援 TPASS 通勤月票',
+      ticketPolicyZh: '2025/06新制里程遞減費率；電子票證無9折，享常客回饋 10%–20% 及 TPASS 月票（EMU3000／普悠瑪／太魯閣須持對號車票）',
       facilitiesZh: '自動售票機與驗票閘門、無障礙電梯、候車大廳，重點大站設有無障礙服務台與便當販賣',
       firstLastSummary: fullSched?.isOfficialDaily
         ? `今日表定停靠 ${fullSched.totalToday} 班（首班 ${fullSched.firstDep} / 末班 ${fullSched.lastDep}）`
@@ -1152,12 +1231,14 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
       : '地下／高架捷運車站（配備全罩/半罩式月台門）';
   const platformLayoutZh = isTyMrt
     ? stnKeyNorm === '台北' || stnKeyNorm === 'A1台北'
-      ? '第1–2月台：藍色普通車往老街溪（每站停）｜ 第3–4月台：紫色直達車往機場（附市區預辦登機）'
-      : stnKeyNorm === '長庚醫院' || stnKeyNorm === '新北產業園區'
-        ? '1/3月台：紫色機捷直達車｜ 2/4月台：藍色桃捷普通車（同向跨月台快速轉乘）'
-        : tyHasExp
-          ? '第1月台(南下) 往機場/高鐵桃園/環北、第2月台(北上) 往台北（直達車／普通車共同停靠）'
-          : '第1月台(南下) 往機場/老街溪、第2月台(北上) 往台北（僅普通車停靠 · 直達車過站不停）'
+      ? '第1–2月台：紫色機捷直達車（機場第1月台 / 環北第2月台，附預辦登機）｜ 第3–4月台：藍色桃捷普通車（每站停）'
+      : stnKeyNorm === '長庚醫院'
+        ? '1/4月台：藍色普通車（1月台往老街溪 / 4月台往台北）｜ 2/3月台：紫色直達車（2月台往機場 / 3月台往台北，同向跨月台轉乘）'
+        : stnKeyNorm === '新北產業園區' || stnKeyNorm === '坑口' || stnKeyNorm === '領航' || stnKeyNorm === '高鐵桃園'
+          ? `第2月台(南下) 往機場/老街溪、第3月台(北上) 往台北（${tyHasExp ? '直達車／普通車共同停靠 · 袋型待避月台' : '僅普通車停靠 · 中央為直達車通過軌'}）`
+          : tyHasExp
+            ? '第1月台(南下) 往機場/環北、第2月台(北上) 往台北（直達車／普通車共同停靠）'
+            : '第1月台(南下) 往機場/老街溪、第2月台(北上) 往台北（僅普通車停靠 · 直達車過站不停）'
     : '雙向獨立或平行跨線月台（見時刻表各方向月台編號）';
 
   return {

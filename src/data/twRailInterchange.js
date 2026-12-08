@@ -131,7 +131,7 @@ export const RAIL_INTERCHANGE_HUBS = [
     lineCodes: ['TY_AIR', 'TY_COM', 'TPE_Y'],
     members: [
       { code: 'TY_MRT_A3', altCodes: ['TY_A3'], nameNorm: '新北產業園區', lineCodes: ['TY_AIR', 'TY_COM'], walkMins: 0 },
-      { code: 'TPE_MRT_Y20', altCodes: ['MRT_Y17'], nameNorm: '新北產業園區', lineCodes: ['TPE_Y'], walkMins: 2 },
+      { code: 'TPE_MRT_Y20', altCodes: ['MRT_Y20', 'MRT_Y17'], nameNorm: '新北產業園區', lineCodes: ['TPE_Y'], walkMins: 2 },
     ],
   },
   {
