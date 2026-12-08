@@ -12,6 +12,7 @@ export default function AirportDrawer({
   const [dirTab, setDirTab] = useState('departures'); // 'departures' | 'arrivals' | 'all_airports'
   const [query, setQuery] = useState('');
   const [terminalFilter, setTerminalFilter] = useState('ALL');
+  const [sheetPeek, setSheetPeek] = useState(false);
 
   const rows = useMemo(() => {
     if (dirTab === 'all_airports') return [];
@@ -30,16 +31,29 @@ export default function AirportDrawer({
   const summary = flightsData?.summary || {};
 
   return (
-    <aside className="inspector" aria-label="Taoyuan Airport & Taiwan Airports">
-      <div className="inspector-header">
+    <aside className={`inspector ${sheetPeek ? 'sheet-peek' : ''}`} aria-label="Taoyuan Airport & Taiwan Airports">
+      <div
+        className="sheet-handle"
+        role="button"
+        tabIndex={0}
+        onClick={() => setSheetPeek((v) => !v)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSheetPeek((v) => !v)}
+        aria-label={isZh ? '縮合或展開詳情面板' : 'Toggle sheet height'}
+      />
+      <div className="inspector-header" style={sheetPeek ? { padding: '8px 12px 10px' } : undefined}>
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0369a1', fontWeight: 800 }}>
             <Plane size={13} />
             {isZh ? '桃園機場 (TPE) 實時航班 & 全台 12 機場' : 'TPE Live Flights & 12 Taiwan Airports'}
           </span>
-          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
-            <X size={14} />
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <button type="button" className="btn btn-sm mobile-peek-btn" onClick={() => setSheetPeek((v) => !v)}>
+              {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '🗺️ 睇地圖' : 'Map')}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+              <X size={14} />
+            </button>
+          </div>
         </div>
 
         <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>

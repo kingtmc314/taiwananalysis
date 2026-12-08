@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Camera,
@@ -97,6 +97,11 @@ export default function PoiDetailDrawer({
   onClose,
 }) {
   const isZh = lang === 'zh';
+  const [sheetPeek, setSheetPeek] = useState(false);
+
+  useEffect(() => {
+    setSheetPeek(false);
+  }, [poi]);
 
   const nearestRail = useMemo(() => {
     if (!poi || !Number.isFinite(poi.lat) || !Number.isFinite(poi.lng)) return [];
@@ -116,17 +121,34 @@ export default function PoiDetailDrawer({
   const title = isZh ? poi.zh || poi.name_zh || poi.title : poi.en || poi.name_en || poi.zh;
 
   return (
-    <aside className="inspector" aria-label="POI Full Details">
-      <div className="inspector-header">
+    <aside className={`inspector ${sheetPeek ? 'sheet-peek' : ''}`} aria-label="POI Full Details">
+      <div
+        className="sheet-handle"
+        role="button"
+        tabIndex={0}
+        onClick={() => setSheetPeek((v) => !v)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSheetPeek((v) => !v)}
+        aria-label={isZh ? '縮合或展開詳情面板' : 'Toggle sheet height'}
+      />
+      <div className="inspector-header" style={sheetPeek ? { padding: '8px 12px 10px' } : undefined}>
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: meta.color, fontWeight: 800 }}>
             <MapPin size={13} />
             {isZh ? meta.zh : meta.en}
             {county ? ` · ${isZh ? county.name_zh : county.name_en}` : ''}
           </span>
-          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
-            <X size={14} />
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <button
+              type="button"
+              className="btn btn-sm mobile-peek-btn"
+              onClick={() => setSheetPeek((v) => !v)}
+            >
+              {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '🗺️ 睇地圖' : 'Map')}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+              <X size={14} />
+            </button>
+          </div>
         </div>
 
         <h2 className="inspector-title" style={{ fontSize: 16.5 }}>{title}</h2>

@@ -18,6 +18,7 @@ export default function RouteSearchDrawer({
   const isZh = lang === 'zh';
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('all'); // 'all' | 'rail' | 'bus' | 'highway'
+  const [sheetPeek, setSheetPeek] = useState(false);
 
   useEffect(() => {
     onEnsureBusIndex?.();
@@ -131,16 +132,29 @@ export default function RouteSearchDrawer({
   }, [query, mode, allStations, lineStationCounts, busRoutes]);
 
   return (
-    <aside className="inspector" aria-label="Search Taiwan Rail, Bus & Highways">
-      <div className="inspector-header">
+    <aside className={`inspector ${sheetPeek ? 'sheet-peek' : ''}`} aria-label="Search Taiwan Rail, Bus & Highways">
+      <div
+        className="sheet-handle"
+        role="button"
+        tabIndex={0}
+        onClick={() => setSheetPeek((v) => !v)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSheetPeek((v) => !v)}
+        aria-label={isZh ? '縮合或展開詳情面板' : 'Toggle sheet height'}
+      />
+      <div className="inspector-header" style={sheetPeek ? { padding: '8px 12px 10px' } : undefined}>
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0b5cab', fontWeight: 800 }}>
             <TrainFront size={13} />
             {isZh ? `全台車站、2,600+公車及 54國道搜尋` : 'Search Rail, Buses & Hwys'}
           </span>
-          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
-            <X size={14} />
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <button type="button" className="btn btn-sm mobile-peek-btn" onClick={() => setSheetPeek((v) => !v)}>
+              {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '🗺️ 睇地圖' : 'Map')}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+              <X size={14} />
+            </button>
+          </div>
         </div>
 
         <div style={{ position: 'relative', marginTop: 8 }}>

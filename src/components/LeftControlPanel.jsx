@@ -385,7 +385,7 @@ export default function LeftControlPanel({
     } else {
       onFocusLocation?.(item.lat, item.lng, 14, null, null);
     }
-    if (window.innerWidth <= 820) onCloseSidebar?.();
+    if (window.innerWidth <= 1080) onCloseSidebar?.();
   };
 
   const currentHubObj = OVERLAY_PILLARS.find((h) => h.id === activeHub) || OVERLAY_PILLARS[0];
@@ -473,7 +473,7 @@ export default function LeftControlPanel({
                     setQuery('');
                     setGeoResults([]);
                     onFocusLocation?.(g.lat, g.lng, 15, null, null);
-                    if (window.innerWidth <= 820) onCloseSidebar?.();
+                    if (window.innerWidth <= 1080) onCloseSidebar?.();
                   }}
                 >
                   <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -492,7 +492,7 @@ export default function LeftControlPanel({
               className="quick-dock-btn is-primary"
               onClick={() => {
                 onOpenJourneyPlanner?.();
-                if (window.innerWidth <= 820) onCloseSidebar?.();
+                if (window.innerWidth <= 1080) onCloseSidebar?.();
               }}
             >
               <Navigation size={13} />
@@ -503,7 +503,7 @@ export default function LeftControlPanel({
               className="quick-dock-btn"
               onClick={() => {
                 onOpenInterchangeDrawer?.();
-                if (window.innerWidth <= 820) onCloseSidebar?.();
+                if (window.innerWidth <= 1080) onCloseSidebar?.();
               }}
             >
               <TrainFront size={13} color="#0b5cab" />
@@ -514,7 +514,7 @@ export default function LeftControlPanel({
               className="quick-dock-btn"
               onClick={() => {
                 onOpenBusDrawer?.();
-                if (window.innerWidth <= 820) onCloseSidebar?.();
+                if (window.innerWidth <= 1080) onCloseSidebar?.();
               }}
             >
               <Bus size={13} color="#0369a1" />
@@ -756,7 +756,7 @@ export default function LeftControlPanel({
                                   onClick={() => {
                                     setOverlays((p) => ({ ...p, schools: true }));
                                     onFocusLocation?.(s.lat, s.lng, 15, 'schools', s);
-                                    if (window.innerWidth <= 820) onCloseSidebar?.();
+                                    if (window.innerWidth <= 1080) onCloseSidebar?.();
                                   }}
                                 >
                                   <span style={{ fontWeight: 600, fontSize: 11 }}>{isZh ? s.zh : s.en || s.zh}</span>
@@ -782,7 +782,7 @@ export default function LeftControlPanel({
                 className="btn btn-sm"
                 onClick={() => {
                   onOpenEtcDrawer?.();
-                  if (window.innerWidth <= 820) onCloseSidebar?.();
+                  if (window.innerWidth <= 1080) onCloseSidebar?.();
                 }}
                 style={{ flex: 1, justifyContent: 'center', fontSize: 11, color: '#0b5cab', borderColor: '#bfdbfe', background: '#eff6ff' }}
               >
@@ -942,7 +942,7 @@ export default function LeftControlPanel({
                       className="pill-btn"
                       onClick={() => {
                         onSelectCounty?.(c.id);
-                        if (window.innerWidth <= 820) onCloseSidebar?.();
+                        if (window.innerWidth <= 1080) onCloseSidebar?.();
                       }}
                       style={{ fontSize: 11, padding: '3px 8px' }}
                     >
@@ -962,7 +962,7 @@ export default function LeftControlPanel({
                       onClick={() => {
                         setOverlays((p) => ({ ...p, urban_hubs: true }));
                         onFocusLocation?.(h.center[0], h.center[1], 13, 'urban_hubs', { ...h, lat: h.center[0], lng: h.center[1] });
-                        if (window.innerWidth <= 820) onCloseSidebar?.();
+                        if (window.innerWidth <= 1080) onCloseSidebar?.();
                       }}
                       style={{ fontSize: 10.5, padding: '2px 7px' }}
                     >

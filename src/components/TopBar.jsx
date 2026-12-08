@@ -12,6 +12,7 @@ import {
   Map as MapIcon,
   Menu,
   RefreshCw,
+  Share2,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
@@ -36,8 +37,10 @@ export default function TopBar({
   ferryRoutesData,
   loadingLive,
   hasUnreadVersion,
+  activeLayerCount = 0,
   onToggleSidebar,
   onRefreshLive,
+  onShareView,
   onOpenChangelog,
   onOpenRouteSearch,
   onOpenJourneyPlanner,
@@ -158,6 +161,9 @@ export default function TopBar({
             aria-label="Toggle controls"
           >
             <Menu size={16} />
+            {activeLayerCount > 0 && (
+              <span className="sidebar-toggle-badge">{activeLayerCount}</span>
+            )}
           </button>
           <div className="brand-mark">TW</div>
           <div>
@@ -463,6 +469,17 @@ export default function TopBar({
           >
             <Globe size={13} />
             <span>{isZh ? 'EN' : '中文'}</span>
+          </button>
+
+          <button
+            id="btn-share-view"
+            type="button"
+            className="btn btn-sm"
+            onClick={onShareView}
+            title={isZh ? '複製跨裝置同步連結（手機／平板／電腦開啟相同視角與圖層）' : 'Copy cross-device sync link'}
+          >
+            <Share2 size={13} />
+            <span>{isZh ? '跨裝置' : 'Share'}</span>
           </button>
 
           <button

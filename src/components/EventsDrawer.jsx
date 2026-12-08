@@ -19,6 +19,7 @@ export default function EventsDrawer({
 }) {
   const isZh = lang === 'zh';
   const [cat, setCat] = useState('all');
+  const [sheetPeek, setSheetPeek] = useState(false);
 
   const events = useMemo(() => {
     const list = eventsData?.events || [];
@@ -29,16 +30,29 @@ export default function EventsDrawer({
   const hwMap = useMemo(() => Object.fromEntries(TW_HIGHWAYS.map((h) => [h.id, h])), []);
 
   return (
-    <aside className="inspector" aria-label="Taiwan Major Events">
-      <div className="inspector-header">
+    <aside className={`inspector ${sheetPeek ? 'sheet-peek' : ''}`} aria-label="Taiwan Major Events">
+      <div
+        className="sheet-handle"
+        role="button"
+        tabIndex={0}
+        onClick={() => setSheetPeek((v) => !v)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSheetPeek((v) => !v)}
+        aria-label={isZh ? '縮合或展開詳情面板' : 'Toggle sheet height'}
+      />
+      <div className="inspector-header" style={sheetPeek ? { padding: '8px 12px 10px' } : undefined}>
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#db2777', fontWeight: 800 }}>
             <Sparkles size={13} />
             {isZh ? `台灣大型活動與人潮路況監察 (${events.length})` : `Taiwan Major Events (${events.length})`}
           </span>
-          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
-            <X size={14} />
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <button type="button" className="btn btn-sm mobile-peek-btn" onClick={() => setSheetPeek((v) => !v)}>
+              {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '🗺️ 睇地圖' : 'Map')}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+              <X size={14} />
+            </button>
+          </div>
         </div>
 
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 8 }}>

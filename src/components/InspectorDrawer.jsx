@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { CloudSun, Crosshair, GitCompareArrows, MapPin, Navigation, Sparkles, X } from 'lucide-react';
 import { REGIONS, URBAN_HUBS } from '../data/twData';
 import { TW_HOSPITALS, TW_RESERVOIRS } from '../data/twPoisData';
@@ -23,6 +24,12 @@ export default function InspectorDrawer({
   onClose,
 }) {
   const isZh = lang === 'zh';
+  const [sheetPeek, setSheetPeek] = useState(false);
+
+  useEffect(() => {
+    setSheetPeek(false);
+  }, [county?.id, activeRegion?.id]);
+
   if (!county && activeRegion) {
     const memberCounties = (enrichedCounties || []).filter((c) => activeRegion.countyIds?.includes(c.id));
     const totalPop = memberCounties.reduce((sum, c) => sum + (c.population || 0), 0);
@@ -32,15 +39,28 @@ export default function InspectorDrawer({
     const avgAqi = aqis.length ? Math.round(aqis.reduce((a, b) => a + b, 0) / aqis.length) : null;
     const regName = isZh ? (activeRegion.name_zh || activeRegion.zh) : (activeRegion.name_en || activeRegion.en);
     return (
-      <aside className="inspector sheet-peek" aria-label={isZh ? '區域詳細資料' : 'Region inspector'}>
-        <div className="inspector-header">
+      <aside className={`inspector ${sheetPeek ? 'sheet-peek' : ''}`} aria-label={isZh ? '區域詳細資料' : 'Region inspector'}>
+        <div
+          className="sheet-handle"
+          role="button"
+          tabIndex={0}
+          onClick={() => setSheetPeek((v) => !v)}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSheetPeek((v) => !v)}
+          aria-label={isZh ? '縮合或展開詳情面板' : 'Toggle sheet height'}
+        />
+        <div className="inspector-header" style={sheetPeek ? { padding: '8px 12px 10px' } : undefined}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="pill-btn" style={{ padding: '2px 8px', fontSize: 10 }}>
               {isZh ? `區域總覽 · ${memberCounties.length} 縣市` : `Region · ${memberCounties.length} Counties`}
             </span>
-            <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }} aria-label={isZh ? '關閉' : 'Close'}>
-              <X size={14} />
-            </button>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <button type="button" className="btn btn-sm mobile-peek-btn" onClick={() => setSheetPeek((v) => !v)}>
+                {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '🗺️ 睇地圖' : 'Map')}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }} aria-label={isZh ? '關閉' : 'Close'}>
+                <X size={14} />
+              </button>
+            </div>
           </div>
           <h2 className="inspector-title" style={{ marginTop: 6 }}>
             {regName}
@@ -127,16 +147,29 @@ export default function InspectorDrawer({
   const hospitals = TW_HOSPITALS.filter((h) => h.countyId === county.id);
 
   return (
-    <aside className="inspector" aria-label="County Inspector">
-      <div className="inspector-header">
+    <aside className={`inspector ${sheetPeek ? 'sheet-peek' : ''}`} aria-label="County Inspector">
+      <div
+        className="sheet-handle"
+        role="button"
+        tabIndex={0}
+        onClick={() => setSheetPeek((v) => !v)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSheetPeek((v) => !v)}
+        aria-label={isZh ? '縮合或展開詳情面板' : 'Toggle sheet height'}
+      />
+      <div className="inspector-header" style={sheetPeek ? { padding: '8px 12px 10px' } : undefined}>
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: region?.color || '#0b5cab', fontWeight: 800 }}>
             <MapPin size={13} />
             {isZh ? region?.name_zh : region?.name_en} · {county.countyCode}
           </span>
-          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
-            <X size={14} />
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <button type="button" className="btn btn-sm mobile-peek-btn" onClick={() => setSheetPeek((v) => !v)}>
+              {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '🗺️ 睇地圖' : 'Map')}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+              <X size={14} />
+            </button>
+          </div>
         </div>
 
         <h2 className="inspector-title">{isZh ? county.name_zh : county.name_en}</h2>

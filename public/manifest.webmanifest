@@ -1,0 +1,31 @@
+{
+  "name": "台灣全能地理與實時監察平台 · TW InfoMap Pro",
+  "short_name": "TW InfoMap",
+  "description": "台灣 22 縣市全能互動地圖、即時鐵路/公車/乘換案內、國道 ETC、83,000+ 商場酒店美食便利加油充電站與防災監察（跨裝置適用）。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f9",
+  "theme_color": "#0b5cab",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

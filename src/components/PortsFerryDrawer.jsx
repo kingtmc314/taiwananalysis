@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Anchor, Ship, Wind, X } from 'lucide-react';
 import { TW_PORTS } from '../data/twPoisData';
 
@@ -12,6 +12,7 @@ export default function PortsFerryDrawer({
   onClose,
 }) {
   const isZh = lang === 'zh';
+  const [sheetPeek, setSheetPeek] = useState(false);
   const routes = ferryRoutesData?.routes || [];
 
   const windWarnings = useMemo(
@@ -32,16 +33,29 @@ export default function PortsFerryDrawer({
   }, [liveData]);
 
   return (
-    <aside className="inspector" aria-label="Taiwan Ports & Offshore Ferries">
-      <div className="inspector-header">
+    <aside className={`inspector ${sheetPeek ? 'sheet-peek' : ''}`} aria-label="Taiwan Ports & Offshore Ferries">
+      <div
+        className="sheet-handle"
+        role="button"
+        tabIndex={0}
+        onClick={() => setSheetPeek((v) => !v)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSheetPeek((v) => !v)}
+        aria-label={isZh ? '縮合或展開詳情面板' : 'Toggle sheet height'}
+      />
+      <div className="inspector-header" style={sheetPeek ? { padding: '8px 12px 10px' } : undefined}>
         <div className="inspector-breadcrumb">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0891b2', fontWeight: 800 }}>
             <Ship size={13} />
             {isZh ? `台灣 14 商港與 ${routes.length} 條渡輪航線` : `Taiwan 14 Ports & ${routes.length} Ferries`}
           </span>
-          <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
-            <X size={14} />
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <button type="button" className="btn btn-sm mobile-peek-btn" onClick={() => setSheetPeek((v) => !v)}>
+              {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '🗺️ 睇地圖' : 'Map')}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
+              <X size={14} />
+            </button>
+          </div>
         </div>
       </div>
 

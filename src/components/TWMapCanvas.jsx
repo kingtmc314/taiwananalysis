@@ -71,6 +71,14 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function getPopupPanPadding() {
+  if (typeof window === 'undefined') return L.point(12, 110);
+  if (window.innerHeight <= 540) return L.point(12, 96);
+  if (window.innerWidth <= 740) return L.point(12, 165);
+  if (window.innerWidth <= 1080) return L.point(12, 130);
+  return L.point(12, 110);
+}
+
 const HIGHWAY_FILTER_SHIELDS = [
   { id: 'all', zh: '全部54', en: 'All' },
   { id: 'etc_tolled', zh: 'ETC收費', en: 'ETC Tolled' },
@@ -200,6 +208,8 @@ export default function TWMapCanvas({
   onOpenJourneyPlanner,
   onToggleOverlay,
   onResetView,
+  initialViewport = null,
+  onViewportReport,
 }) {
   const isZh = lang === 'zh';
   const mapElRef = useRef(null);
@@ -208,11 +218,12 @@ export default function TWMapCanvas({
   const labelTileRef = useRef(null);
   const layerRefs = useRef({});
   const activeDetailCallbackRef = useRef(null);
+  const lastViewportRef = useRef(initialViewport);
 
   const [hoveredCounty, setHoveredCounty] = useState(null);
   const [measureMode, setMeasureMode] = useState(false);
   const [measurePts, setMeasurePts] = useState([]);
-  const [zoomLevel, setZoomLevel] = useState(TERRITORY_ZOOM);
+  const [zoomLevel, setZoomLevel] = useState(() => initialViewport?.zoom ?? TERRITORY_ZOOM);
   const [viewportTick, setViewportTick] = useState(0);
   const [vehicleTick, setVehicleTick] = useState(() => Date.now());
   const [railSysTab, setRailSysTab] = useState(null);
@@ -245,6 +256,7 @@ export default function TWMapCanvas({
     onSelectPoi,
     onExpandPoi,
     onSelectBusStop,
+    onViewportReport,
   };
   const railLiveRef = useRef({});
   railLiveRef.current = { railSchedule, traLiveBoard, metroLiveBoards };
@@ -282,9 +294,12 @@ export default function TWMapCanvas({
   // 1. Initialize Leaflet Map once (SVG renderer ensures root <svg> pointer-events:none prevents full-screen canvas blocking)
   useEffect(() => {
     if (!mapElRef.current || mapRef.current) return;
+    const initVp = lastViewportRef.current;
     const map = L.map(mapElRef.current, {
-      center: TERRITORY_CENTER,
-      zoom: TERRITORY_ZOOM,
+      center: initVp && Number.isFinite(initVp.lat) && Number.isFinite(initVp.lng)
+        ? [initVp.lat, initVp.lng]
+        : TERRITORY_CENTER,
+      zoom: initVp && Number.isFinite(initVp.zoom) ? initVp.zoom : TERRITORY_ZOOM,
       minZoom: 6,
       maxZoom: 19,
       zoomControl: false,
@@ -359,7 +374,12 @@ export default function TWMapCanvas({
 
     let vpTimer = null;
     const onViewportChange = () => {
-      setZoomLevel(map.getZoom());
+      const z = map.getZoom();
+      const c = map.getCenter();
+      const vp = { lat: c.lat, lng: c.lng, zoom: z };
+      lastViewportRef.current = vp;
+      callbacksRef.current.onViewportReport?.(vp);
+      setZoomLevel(z);
       if (vpTimer) clearTimeout(vpTimer);
       vpTimer = setTimeout(() => setViewportTick((t) => t + 1), 110);
     };
@@ -1063,7 +1083,7 @@ export default function TWMapCanvas({
             </div>`,
             {
               maxWidth: 315,
-              autoPanPaddingTopLeft: L.point(12, 165),
+              autoPanPaddingTopLeft: getPopupPanPadding(),
               autoPanPaddingBottomRight: L.point(12, 64),
             }
           )
@@ -1922,7 +1942,7 @@ export default function TWMapCanvas({
         const countyZh = it.countyId && COUNTY_BY_ID[it.countyId] ? COUNTY_BY_ID[it.countyId].name_zh : '';
         m.bindPopup(buildPoiPopupSummaryHtml(it, layerKey, bg, zhLabel, countyZh, escapeHtml), {
           maxWidth: 315,
-          autoPanPaddingTopLeft: L.point(12, 165),
+          autoPanPaddingTopLeft: getPopupPanPadding(),
           autoPanPaddingBottomRight: L.point(12, 64),
         });
         m.on('click', (e) => {

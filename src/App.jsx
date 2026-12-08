@@ -53,6 +53,12 @@ import {
   fetchTwTraLiveBoard,
   resolveMetroOperator,
 } from './services/twRailLiveApi';
+import {
+  buildShareHash,
+  loadSavedPrefs,
+  parseUrlState,
+  saveUserPrefs,
+} from './utils/urlSync';
 
 const DEFAULT_OVERLAYS = {
   // 交通 Transit (17)
@@ -122,9 +128,22 @@ const DEFAULT_OVERLAYS = {
   recycling: false,
 };
 
+const VALID_OVERLAY_KEYS = new Set(Object.keys(DEFAULT_OVERLAYS));
+
 export default function App() {
-  const [lang, setLang] = useState('zh');
-  const [activeView, setActiveView] = useState('map'); // 'map' | 'compare' | 'finder' | 'analytics'
+  const initialHydrationRef = useRef(null);
+  if (!initialHydrationRef.current) {
+    const hashStr = typeof window !== 'undefined' ? window.location.hash : '';
+    initialHydrationRef.current = {
+      url: parseUrlState(hashStr, VALID_OVERLAY_KEYS),
+      prefs: loadSavedPrefs(),
+    };
+  }
+  const initUrl = initialHydrationRef.current.url;
+  const initPrefs = initialHydrationRef.current.prefs;
+
+  const [lang, setLang] = useState(() => initUrl.lang || initPrefs.lang || 'zh');
+  const [activeView, setActiveView] = useState(() => initUrl.view || 'map'); // 'map' | 'compare' | 'finder' | 'analytics'
   const [regionFilter, setRegionFilter] = useState('all');
   const [railTracks, setRailTracks] = useState(null);
   const [protectedAreasGeo, setProtectedAreasGeo] = useState(null);
@@ -145,12 +164,24 @@ export default function App() {
   const [gpsFollow, setGpsFollow] = useState(false);
   const fetchedPacksRef = useRef(new Set());
   const watchIdRef = useRef(null);
+  const viewportRef = useRef(initUrl.viewport || { lat: 23.6978, lng: 120.9605, zoom: 8 });
+  const deepLinkAppliedRef = useRef(false);
+  const [shareToast, setShareToast] = useState(null);
+  const shareToastTimerRef = useRef(null);
   const [activeMetric, setActiveMetric] = useState('none'); // Clean-start invariant: 'none'
-  const [basemap, setBasemap] = useState('nlsc_emap');
+  const [basemap, setBasemap] = useState(() => initUrl.basemap || initPrefs.basemap || 'nlsc_emap');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Clean-start invariant: ALL map overlays default to false
-  const [overlays, setOverlays] = useState(() => ({ ...DEFAULT_OVERLAYS }));
+  // Clean-start invariant: ALL map overlays default to false unless explicitly supplied via shared URL hash
+  const [overlays, setOverlays] = useState(() => {
+    const base = { ...DEFAULT_OVERLAYS };
+    if (initUrl.layers?.length) {
+      initUrl.layers.forEach((k) => {
+        if (VALID_OVERLAY_KEYS.has(k)) base[k] = true;
+      });
+    }
+    return base;
+  });
   const [selectedRailSystems, setSelectedRailSystems] = useState(() =>
     RAIL_SYSTEMS.map((s) => s.id)
   );
@@ -941,6 +972,123 @@ export default function App() {
 
   const activeLayerCount = Object.values(overlays).filter(Boolean).length;
 
+  useEffect(() => {
+    saveUserPrefs({ lang, basemap });
+  }, [lang, basemap]);
+
+  useEffect(() => {
+    if (deepLinkAppliedRef.current || !railTracks) return;
+    const { stn, hub } = initialHydrationRef.current?.url || {};
+    if (!stn && !hub) {
+      deepLinkAppliedRef.current = true;
+      return;
+    }
+    deepLinkAppliedRef.current = true;
+    if (stn) {
+      const targetStn = findStationByCode(stn, railTracks);
+      if (targetStn) {
+        setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+        setSelectedRailStation(targetStn);
+        setPoiExpanded(true);
+        setFocusTarget({ lat: targetStn.lat, lng: targetStn.lng, zoom: 14, t: Date.now() });
+      }
+    } else if (hub && RAIL_INTERCHANGE_BY_ID[hub]) {
+      const targetHub = RAIL_INTERCHANGE_BY_ID[hub];
+      setSelectedInterchangeHubId(targetHub.id);
+      setOverlays((p) => ({ ...p, thsr: true, tra: true, mrt: true, lrt: true }));
+      setActiveDrawer('interchange');
+      if (Number.isFinite(targetHub.lat) && Number.isFinite(targetHub.lng)) {
+        setFocusTarget({ lat: targetHub.lat, lng: targetHub.lng, zoom: 14, t: Date.now() });
+      }
+    }
+  }, [railTracks]);
+
+  const handleViewportReport = useCallback((vp) => {
+    if (vp && Number.isFinite(vp.lat) && Number.isFinite(vp.lng)) {
+      viewportRef.current = vp;
+    }
+  }, []);
+
+  const showToastMsg = useCallback((msg) => {
+    if (shareToastTimerRef.current) clearTimeout(shareToastTimerRef.current);
+    setShareToast(msg);
+    shareToastTimerRef.current = setTimeout(() => setShareToast(null), 2800);
+  }, []);
+
+  const handleShareView = useCallback(async () => {
+    const { hash, url } = buildShareHash({
+      viewport: viewportRef.current,
+      overlays,
+      basemap,
+      lang,
+      activeView,
+      selectedRailStation,
+      poiExpanded,
+      activeDrawer,
+      selectedInterchangeHubId,
+    });
+    try {
+      window.history.replaceState(null, '', hash || window.location.pathname);
+    } catch {
+      // ignore history errors
+    }
+
+    const fallbackCopy = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        // ignore clipboard fallback error
+      }
+    };
+
+    const isTouchDevice =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(pointer: coarse)')?.matches;
+
+    if (isTouchDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: lang === 'zh' ? '台灣全能地理與實時監察平台 · 同步視角' : 'TW InfoMap Pro Sync View',
+          text: lang === 'zh' ? '在手機／平板／電腦開啟相同的台灣地圖視角與圖層：' : 'Open this exact map view across devices:',
+          url,
+        });
+        showToastMsg(lang === 'zh' ? '已透過系統分享並同步網址！' : 'Shared & synced link!');
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        fallbackCopy();
+      }
+    } catch {
+      fallbackCopy();
+    }
+    showToastMsg(lang === 'zh' ? '已複製跨裝置分享連結！' : 'Cross-device sync link copied!');
+  }, [
+    overlays,
+    basemap,
+    lang,
+    activeView,
+    selectedRailStation,
+    poiExpanded,
+    activeDrawer,
+    selectedInterchangeHubId,
+    showToastMsg,
+  ]);
+
   return (
     <div className="app-shell">
       <TopBar
@@ -959,8 +1107,10 @@ export default function App() {
         ferryRoutesData={ferryRoutesData}
         loadingLive={loadingLive}
         hasUnreadVersion={hasUnreadVersion}
+        activeLayerCount={activeLayerCount}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onRefreshLive={refreshAllLive}
+        onShareView={handleShareView}
         onOpenChangelog={handleOpenChangelog}
         onOpenRouteSearch={() => {
           closeAllDrawers();
@@ -1156,6 +1306,8 @@ export default function App() {
               handleClearBusRoute();
               setFocusTarget({ reset: true, t: Date.now() });
             }}
+            initialViewport={initialHydrationRef.current?.url?.viewport || null}
+            onViewportReport={handleViewportReport}
           />
 
           {/* Side Drawers (2-stage UX: POI/Station drawers open ONLY when poiExpanded === true) */}
@@ -1671,6 +1823,12 @@ export default function App() {
         liveUpdatedAt={liveData?.status?.fetchedAt}
         onClose={() => setChangelogModal((p) => ({ ...p, open: false }))}
       />
+
+      {shareToast && (
+        <div className="share-toast" role="status" aria-live="polite">
+          {shareToast}
+        </div>
+      )}
     </div>
   );
 }

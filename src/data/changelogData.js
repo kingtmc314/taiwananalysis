@@ -1,7 +1,25 @@
-export const APP_VERSION = 'v2.7.0';
+export const APP_VERSION = 'v2.8.0';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.8.0',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.8.0 — 跨裝置全平台自適應・PWA 安裝・一鍵同步分享連結',
+    title_en: 'TW InfoMap Pro v2.8.0 — Full Cross-Device Adaptation, Installable PWA & Instant View Sync Links',
+    highlights_zh: [
+      '五大裝置自適應排版全面升級：支援桌面寬螢幕、平板直／橫向（821–1080px 側欄自動收納＋右側浮動雙欄視圖讓地圖與詳情同步顯示）、手機直向（全系列 12 種抽屜皆備「🗺️ 睇地圖」縮放把手）、手機橫向（自動轉為右側半欄＋精簡頂底導航列，橫屏瀏覽不遮地圖）。',
+      '原生態 PWA 跨平台支援：新增 Web App Manifest 與 iOS/Android/桌面高解析圖示（apple-touch-icon & maskable），iPhone／iPad Safari、Android Chrome 與桌機皆可「加入主畫面」全螢幕 App 啟動，並完整適配劉海／動態島 Safe-Area、觸控熱區與防誤觸回彈捲動。',
+      '一鍵跨裝置分享同步連結（頂部「跨裝置」按鈕）：自動封裝當前經緯度、縮放、開啟圖層、底圖、語系與車站／轉乘面板狀態至網址（#lat/lng/z/layers），支援手機系統原生分享與桌機剪貼簿複製；語系與底圖偏好亦會記憶於本機瀏覽器。',
+      '一併修復手機版區域總覽面板在預設狀態下隱藏內容之顯示問題，以及多裝置彈窗自動避讓距離。',
+    ],
+    highlights_en: [
+      'Full 5-device adaptive layout engine: Desktop widescreen, Tablet Portrait & Landscape (auto-collapsing 821–1080px layer drawer + floating side-by-side detail card), Mobile Portrait (unified swipe/tap peek handle across all 12 drawers), and Mobile Landscape (auto-docks drawers to the right half with compact bars).',
+      'Native installable PWA support via Web App Manifest and high-res iOS/Android/Desktop icons with notch/Dynamic Island safe-area insets, coarse-pointer touch targets, and scroll containment.',
+      'One-tap Cross-Device Share & Sync ("Share" button in TopBar) encoding viewport, active layers, basemap, language, and station/hub deep-links via Web Share API or clipboard, plus local preference persistence for language & basemap.',
+      'Fixed mobile region inspector initial visibility and dynamic popup auto-pan clearance across all screen heights.',
+    ],
+  },
   {
     version: 'v2.7.0',
     date: '2026-12-08',
