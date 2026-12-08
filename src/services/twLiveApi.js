@@ -13,12 +13,12 @@ import {
 } from '../data/twPoisData';
 import { haversineKm } from '../utils/metrics';
 
-export async function fetchTwCityLive() {
+export async function fetchTwCityLive(force = false) {
   const tryFetch = async (url) => {
     const ctrl = new AbortController();
     const id = setTimeout(() => ctrl.abort(), 9000);
     try {
-      const res = await fetch(url, { signal: ctrl.signal });
+      const res = await fetch(url, { signal: ctrl.signal, cache: 'no-cache' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.json();
     } finally {
@@ -28,7 +28,7 @@ export async function fetchTwCityLive() {
 
   // Tier 1: Vercel serverless live endpoint; Tier 2: GitHub Actions refreshed static snapshot
   try {
-    const apiData = await tryFetch('/api/tw-live');
+    const apiData = await tryFetch(force ? `/api/tw-live?t=${Date.now()}` : '/api/tw-live');
     if (apiData && (apiData.liveNews?.length || apiData.earthquakes?.length)) {
       return { ...apiData, apiSource: 'vercel-live' };
     }
@@ -37,7 +37,8 @@ export async function fetchTwCityLive() {
   }
 
   try {
-    const snap = await tryFetch(`./data/tw-city-live.json?t=${Math.floor(Date.now() / 120000)}`);
+    const bust = force ? Date.now() : Math.floor(Date.now() / 120000);
+    const snap = await tryFetch(`./data/tw-city-live.json?t=${bust}`);
     return { ...snap, apiSource: 'snapshot' };
   } catch {
     return {
@@ -58,9 +59,10 @@ export async function fetchTwCityLive() {
   }
 }
 
-export async function fetchTwFlightsLive() {
+export async function fetchTwFlightsLive(force = false) {
   try {
-    const res = await fetch(`./data/tw-flights-live.json?t=${Math.floor(Date.now() / 180000)}`);
+    const bust = force ? Date.now() : Math.floor(Date.now() / 180000);
+    const res = await fetch(`./data/tw-flights-live.json?t=${bust}`, { cache: 'no-cache' });
     if (!res.ok) return null;
     return await res.json();
   } catch {

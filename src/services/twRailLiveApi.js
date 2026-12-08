@@ -1,8 +1,10 @@
 // Official MOTC TDX Rail Schedule Snapshot + Live TRA/Metro LiveBoard Clients (rate-limit safe)
 
 let scheduleCache = null;
+let scheduleFetchedAt = 0;
 let schedulePromise = null;
 
+const SCHEDULE_TTL_MS = 15 * 60 * 1000;
 const TRA_LIVE_TTL_MS = 120_000;
 const METRO_LIVE_TTL_MS = 90_000;
 const BACKOFF_MS = 600_000; // 10 min backoff on HTTP 429 or transient network error
@@ -17,27 +19,63 @@ const metroFetchedAt = {};
 const metroBackoffUntil = {};
 const metroPromiseByOp = {};
 
-export async function fetchTwRailScheduleSnapshot() {
-  if (scheduleCache) return scheduleCache;
-  if (schedulePromise) return schedulePromise;
+export function getTaipeiTodayIso(now = new Date()) {
+  const tw = new Date(now.getTime() + 8 * 3600000);
+  return tw.toISOString().slice(0, 10);
+}
+
+export async function fetchTwRailScheduleSnapshot(force = false) {
+  const todayIso = getTaipeiTodayIso();
+  if (
+    !force &&
+    scheduleCache &&
+    scheduleCache.date &&
+    scheduleCache.date >= todayIso &&
+    Date.now() - scheduleFetchedAt < SCHEDULE_TTL_MS
+  ) {
+    return scheduleCache;
+  }
+  if (!force && schedulePromise) return schedulePromise;
   schedulePromise = (async () => {
     try {
       const ctrl = new AbortController();
       const id = setTimeout(() => ctrl.abort(), 12000);
       try {
-        const res = await fetch('./data/tw-rail-schedule.json?v=3', { signal: ctrl.signal });
-        if (!res.ok) return null;
-        const data = await res.json();
+        const bust = force ? Date.now() : Math.floor(Date.now() / 300000);
+        const res = await fetch(`./data/tw-rail-schedule.json?t=${bust}`, {
+          signal: ctrl.signal,
+          cache: 'no-cache',
+        });
+        if (!res.ok) return scheduleCache;
+        let data = await res.json();
+        if (data && data.date && data.date < todayIso) {
+          try {
+            const nRes = await fetch(`./data/tw-rail-schedule-next.json?t=${Date.now()}`, {
+              signal: ctrl.signal,
+              cache: 'no-cache',
+            });
+            if (nRes.ok) {
+              const nextData = await nRes.json();
+              if (nextData && nextData.date && nextData.date >= todayIso && (Array.isArray(nextData.thsr) || Array.isArray(nextData.tra))) {
+                if (!nextData.tyMrt && data.tyMrt) nextData.tyMrt = data.tyMrt;
+                data = nextData;
+              }
+            }
+          } catch {
+            // keep today's snapshot if next snapshot unavailable
+          }
+        }
         if (data && (Array.isArray(data.thsr) || Array.isArray(data.tra))) {
           scheduleCache = data;
+          scheduleFetchedAt = Date.now();
           return scheduleCache;
         }
-        return null;
+        return scheduleCache;
       } finally {
         clearTimeout(id);
       }
     } catch {
-      return null;
+      return scheduleCache;
     } finally {
       schedulePromise = null;
     }
@@ -102,8 +140,9 @@ export async function fetchTwTraLiveBoard() {
 export function resolveMetroOperator(systemOrLine) {
   const key = String(systemOrLine || '').trim();
   if (!key) return null;
-  if (key === 'TPE_Y' || key === 'TPE_DLRT' || key === 'TPE_KLRT') return 'NTMC';
+  if (key === 'TPE_Y' || key === 'TPE_DLRT' || key === 'TPE_KLRT' || key === 'TPE_LB') return 'NTMC';
   if (key === 'KHH_LRT') return 'KLRT';
+  if (key === 'txg_mrt' || key === 'TXG_G') return 'TMRT';
   if (key === 'tpe_mrt' || key.startsWith('TPE_')) return 'TRTC';
   if (key === 'ty_mrt' || key === 'TY_AIR' || key === 'TY_COM') return 'TYMC';
   if (key === 'khh_mrt' || key.startsWith('KHH_')) return 'KRTC';

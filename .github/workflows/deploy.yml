@@ -4,7 +4,7 @@ on:
   push:
     branches: ['main']
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '5 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -29,11 +29,12 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm ci
-      - name: Refresh Live Taiwan Feeds (CWA EQ, Warnings, NCDR, CPC Fuel, News, TPE Flights, TDX Rail)
+      - name: Refresh Live Taiwan Feeds (CWA EQ, Warnings, NCDR, CPC Fuel, News, TPE Flights, Rail & TyMetro)
         run: |
           python3 scripts/fetch_tw_live.py || true
           python3 scripts/fetch_tw_flights.py || true
           python3 scripts/fetch_tw_rail_schedule.py --if-stale || true
+          python3 scripts/write_data_manifest.py || true
       - name: Build production bundle
         run: npm run build
       - name: Setup Pages

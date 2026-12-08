@@ -1,4 +1,5 @@
 import {
+  LINE_DIRECTION_META,
   RAIL_LINE_BY_CODE,
   RAIL_STATION_LIST,
   RAIL_STATIONS,
@@ -1063,6 +1064,7 @@ export function lookupTrainDetail(
   const tyRouteContext = `${focusNorm} ${destNorm} ${normalizeTwStationName(trainRef.originZh || '')} ${String(trainRef.originZh || '')} ${String(trainRef.destZh || '')} ${String(trainRef.focusStationZh || '')}`;
   const includeTyPeakExt =
     svcStr.includes('延駛') ||
+    svcStr.includes('增停') ||
     /高鐵桃園|桃園高鐵|環北|A18|A21/i.test(tyRouteContext);
   const expressCoreCodes = new Set(['A1', 'A3', 'A8', 'A12', 'A13']);
   const expressPeakCodes = new Set(['A1', 'A3', 'A8', 'A12', 'A13', 'A18', 'A21']);
@@ -1134,7 +1136,9 @@ export function lookupTrainDetail(
   let anchorMin = Math.round(curMin) + (trainRef.min ?? trainRef.etaMin ?? 3);
   if (focusNorm) {
     anchorFinalIdx = Math.max(0, matchStopIdx(filteredStations, trainRef.focusStationZh || trainRef.stationZh));
-    if (typeof trainRef.depTime === 'string' && /^\d{2}:\d{2}$/.test(trainRef.depTime)) {
+    if (Number.isFinite(trainRef.schedDepM)) {
+      anchorMin = trainRef.schedDepM;
+    } else if (typeof trainRef.depTime === 'string' && /^\d{2}:\d{2}$/.test(trainRef.depTime)) {
       const [hh, mm] = trainRef.depTime.split(':').map(Number);
       if (Number.isFinite(hh) && Number.isFinite(mm)) {
         anchorMin = hh * 60 + mm;
@@ -1324,7 +1328,7 @@ export function lookupTrainDetail(
     isRunning,
     livePhase,
     hasLiveBoard: Boolean(trainRef.hasLiveBoard),
-    hasOfficial: false,
+    hasOfficial: Boolean(trainRef.isOfficial || trainRef.hasOfficial),
     delayMin: trainRef.delayMin || 0,
     atStationZh: atStop?.nameZh || '',
     atPlatform: atStop?.platform || '',
@@ -1446,7 +1450,9 @@ export function getStationFullSchedule(
     const dir1Count = trains.filter((t) => t.dirKey === 1).length;
     return {
       isOfficialDaily: true,
+      isFullDaily: true,
       isMetroHeadway: false,
+      sourceLabelZh: '台灣高鐵官方每日時刻表',
       totalToday: trains.length,
       dir0Count,
       dir1Count,
@@ -1455,6 +1461,17 @@ export function getStationFullSchedule(
       firstDep: trains[0]?.depTime || '--:--',
       lastDep: trains[trains.length - 1]?.depTime || '--:--',
       classes: Array.from(classes),
+      lines: [
+        {
+          code: 'THSR',
+          shortZh: RAIL_LINE_SHORT.THSR?.zh || '高鐵',
+          color: lineColor,
+          textColor,
+          count: trains.length,
+        },
+      ],
+      color: lineColor,
+      textColor,
       trains,
     };
   }
@@ -1509,6 +1526,7 @@ export function getStationFullSchedule(
         schedDepM,
         delayMin,
         hasLiveBoard: Boolean(liveInfo),
+        isOfficial: true,
         isPast: effDepM < nowMin - 1,
         minUntil: effDepM - nowMin,
         platform: plat.platform,
@@ -1517,6 +1535,7 @@ export function getStationFullSchedule(
         remainingStops: stops.length - 1 - stopIdx,
         totalDurationMin: (stops[stops.length - 1]?.[1] ?? schedDepM) - (stops[0]?.[2] ?? schedDepM),
         lineCode: primaryTraLine,
+        lineShortZh: RAIL_LINE_SHORT[primaryTraLine]?.zh || '台鐵',
         system: 'tra',
         color: lineColor,
         textColor,
@@ -1529,7 +1548,9 @@ export function getStationFullSchedule(
     const dir1Count = trains.filter((t) => t.dirKey === 1).length;
     return {
       isOfficialDaily: true,
+      isFullDaily: true,
       isMetroHeadway: false,
+      sourceLabelZh: '臺鐵局官方每日時刻表',
       totalToday: trains.length,
       dir0Count,
       dir1Count,
@@ -1538,29 +1559,667 @@ export function getStationFullSchedule(
       firstDep: trains[0]?.depTime || '--:--',
       lastDep: trains[trains.length - 1]?.depTime || '--:--',
       classes: Array.from(classes),
+      lines: [
+        {
+          code: primaryTraLine,
+          shortZh: RAIL_LINE_SHORT[primaryTraLine]?.zh || '台鐵',
+          color: lineColor,
+          textColor,
+          count: trains.length,
+        },
+      ],
+      color: lineColor,
+      textColor,
+      emptyReasonZh:
+        trains.length === 0
+          ? '此站今日臺鐵官方時刻表無定期客運列車停靠（可能為號誌站、無定期班次招呼站或季節性專車停靠站）。'
+          : '',
       trains,
     };
   }
 
-  // Metro / Airport MRT / LRT Operating Hours & Headway Table + Upcoming Horizon
+  // Official Taoyuan Airport MRT Daily Timetable (tymetro.com.tw A1-A22)
+  if (sys === 'ty_mrt' && railSchedule?.tyMrt?.stations) {
+    const tyKey = extractTyCode(stn);
+    const tyRec = tyKey ? railSchedule.tyMrt.stations[tyKey] : null;
+    const twDate = new Date(now.getTime() + 8 * 3600000);
+    const dow = twDate.getUTCDay();
+    const isHoliday = dow === 0 || dow === 6;
+    const rawRows = tyRec ? (isHoliday && Array.isArray(tyRec.hd) ? tyRec.hd : tyRec.wd) : null;
+
+    if (Array.isArray(rawRows) && rawRows.length > 0) {
+      const aNumMatch = tyKey.match(/(\d+)/);
+      const aNum = aNumMatch ? parseInt(aNumMatch[1], 10) : 1;
+      const svcMap = { 1: '直達車', 2: '延駛直達車', 3: '普通車', 4: '機場區間車', 5: '跳站普通車' };
+      const trains = [];
+      const classes = new Set();
+      const byLineCount = { TY_AIR: 0, TY_COM: 0 };
+
+      rawRows
+        .slice()
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+        .forEach(([depM, dir, kind], idx) => {
+          const isExpress = kind === 1 || kind === 2;
+          const lc = isExpress ? 'TY_AIR' : 'TY_COM';
+          const lcColor = RAIL_LINE_BY_CODE[lc]?.color || (isExpress ? '#7c3aed' : '#2563eb');
+          const lcTextColor = getRailTextColor(lcColor);
+          const serviceClass = svcMap[kind] || '普通車';
+          const dKey = dir === 1 ? 1 : 0;
+          const originZh =
+            dKey === 1
+              ? kind === 1 || kind === 4
+                ? 'A13 機場第二航廈'
+                : kind === 2
+                  ? 'A21 環北'
+                  : 'A22 老街溪'
+              : 'A1 台北車站';
+          const destZh =
+            dKey === 1
+              ? 'A1 台北車站'
+              : kind === 1 || kind === 4
+                ? 'A13 機場第二航廈'
+                : kind === 2
+                  ? 'A21 環北'
+                  : 'A22 老街溪';
+          const dirLabel =
+            dKey === 1
+              ? '北上 · 往台北(A1)'
+              : kind === 1 || kind === 4
+                ? '南下 · 往機場二航(A13)'
+                : kind === 2
+                  ? '南下 · 延駛環北(A21)'
+                  : '南下 · 往中壢老街溪(A22)';
+          const stopsCount = kind === 1 ? 5 : kind === 2 ? 7 : kind === 4 ? 13 : 22;
+          const totalDurationMin = kind === 1 ? 39 : kind === 2 ? 62 : kind === 4 ? 50 : 82;
+          const trainNo = `${isExpress ? 'A直' : 'A普'}-${String(100 + idx * 2 + dKey).padStart(3, '0')}次`;
+          const rawTrainNo = trainNo.replace(/次$/, '');
+          const depTime = formatTaipeiHHMM(depM);
+          const plat = resolveRailPlatform(stn.name_zh || stn.code, lc, dKey, serviceClass, trainNo, dirLabel, destZh);
+          const estPos = Math.min(stopsCount - 2, Math.max(0, Math.round(((aNum - 1) * (stopsCount - 1)) / 21)));
+          const remainingStops = dKey === 0 ? Math.max(1, stopsCount - 1 - estPos) : Math.max(1, estPos);
+          classes.add(serviceClass);
+          byLineCount[lc] += 1;
+          trains.push({
+            rawTrainNo,
+            trainNo,
+            serviceClass,
+            tripLineTag: '',
+            dirKey: dKey,
+            dirLabel,
+            originZh,
+            destZh,
+            arrTime: depTime,
+            depTime,
+            schedDepM: depM,
+            delayMin: 0,
+            hasLiveBoard: false,
+            isOfficial: true,
+            isPast: depM < nowMin - 1,
+            minUntil: depM - nowMin,
+            platform: plat.platform,
+            trackShort: plat.short,
+            stopsCount,
+            remainingStops,
+            totalDurationMin,
+            lineCode: lc,
+            lineShortZh: RAIL_LINE_SHORT[lc]?.zh || (isExpress ? '機捷直達' : '機捷普通'),
+            system: 'ty_mrt',
+            color: lcColor,
+            textColor: lcTextColor,
+          });
+        });
+
+      const dir0Count = trains.filter((t) => t.dirKey === 0).length;
+      const dir1Count = trains.filter((t) => t.dirKey === 1).length;
+      const linesSummary = ['TY_AIR', 'TY_COM']
+        .filter((lc) => byLineCount[lc] > 0)
+        .map((lc) => ({
+          code: lc,
+          shortZh: RAIL_LINE_SHORT[lc]?.zh || lc,
+          color: RAIL_LINE_BY_CODE[lc]?.color || '#2563eb',
+          textColor: getRailTextColor(RAIL_LINE_BY_CODE[lc]?.color || '#2563eb'),
+          count: byLineCount[lc],
+        }));
+      const primaryColor = byLineCount.TY_AIR > 0 ? RAIL_LINE_BY_CODE.TY_AIR?.color || '#7c3aed' : RAIL_LINE_BY_CODE.TY_COM?.color || '#2563eb';
+      const firstDep = trains[0]?.depTime || '--:--';
+      const lastDep = trains[trains.length - 1]?.depTime || '--:--';
+
+      return {
+        isOfficialDaily: true,
+        isFullDaily: true,
+        isMetroHeadway: false,
+        sourceLabelZh: '桃園捷運官方時刻表',
+        totalToday: trains.length,
+        dir0Count,
+        dir1Count,
+        dir0Label: '南下 · 往機場/老街溪',
+        dir1Label: '北上 · 往台北(A1)',
+        firstDep,
+        lastDep,
+        operatingHoursZh: `${firstDep} – ${lastDep}（${isHoliday ? '假日' : '平日'}官方時刻）`,
+        peakHeadwayZh: '15 分鐘/班（直達/普通交錯約 7.5 分）',
+        offPeakHeadwayZh: '15 分鐘/班',
+        lateHeadwayZh: '15 分鐘/班',
+        classes: Array.from(classes),
+        lines: linesSummary,
+        color: primaryColor,
+        textColor: getRailTextColor(primaryColor),
+        trains,
+      };
+    }
+  }
+
+  // Full Multi-Line Daily Timetable Generator across TPE/TXG/KHH MRT, All 3 LRTs, 13 Scenic Railways & 5 Cable Cars (+ TyMetro fallback)
+  const buildSlots = (startM, endM, stepFn) => {
+    const out = [];
+    let t = startM;
+    while (t <= endM + 0.01) {
+      out.push(Math.round(t));
+      const step = typeof stepFn === 'function' ? stepFn(t) : stepFn;
+      t += Math.max(2, step);
+    }
+    return out;
+  };
+
+  const getLineDailyProfile = (lineCode, lSys, baseHw) => {
+    const hw = Math.max(3, baseHw || 6);
+    if (lSys === 'txg_mrt') {
+      const fn = (m) => (m >= 1380 ? 12 : (m >= 420 && m <= 540) || (m >= 1020 && m <= 1170) ? 6 : 9);
+      const s0 = buildSlots(360, 1440, fn);
+      return {
+        originTimes0: s0,
+        originTimes1: s0.map((m, i) => m + (i % 2 === 0 ? 1 : 2)),
+        operatingHoursZh: '06:00 – 00:00（每日營運）',
+        peakHeadwayZh: '6 分鐘/班',
+        offPeakHeadwayZh: '9 分鐘/班',
+        lateHeadwayZh: '12 分鐘/班（23:00 後）',
+        serviceClass: '一般列車',
+        prefix: 'TC',
+        suffix: '次',
+      };
+    }
+    if (lSys === 'khh_mrt') {
+      const fn = (m) => (m >= 1380 ? 12 : (m >= 420 && m <= 540) || (m >= 1020 && m <= 1170) ? 5 : 8);
+      const s0 = buildSlots(355, 1440, fn);
+      return {
+        originTimes0: s0,
+        originTimes1: s0.map((m) => m + 2),
+        operatingHoursZh: '05:55 – 00:00（全年無休）',
+        peakHeadwayZh: '5 分鐘/班',
+        offPeakHeadwayZh: '8 分鐘/班',
+        lateHeadwayZh: '12 分鐘/班（23:00 後）',
+        serviceClass: '一般列車',
+        prefix: lineCode.replace('KHH_', 'KH'),
+        suffix: '次',
+      };
+    }
+    if (lSys === 'lrt') {
+      const isKhh = lineCode === 'KHH_LRT';
+      const firstM = isKhh ? 390 : 360;
+      const lastM = isKhh ? 1330 : 1440;
+      const fn = (m) => ((m >= 420 && m <= 540) || (m >= 1020 && m <= 1170) ? 10 : 15);
+      const s0 = buildSlots(firstM, lastM, fn);
+      return {
+        originTimes0: s0,
+        originTimes1: s0.map((m) => m + 4),
+        operatingHoursZh: isKhh ? '06:30 – 22:10（環狀營運）' : '06:00 – 00:00（每日營運）',
+        peakHeadwayZh: '10 分鐘/班',
+        offPeakHeadwayZh: '15 分鐘/班',
+        lateHeadwayZh: '15 分鐘/班',
+        serviceClass: '輕軌列車',
+        prefix: lineCode.replace('TPE_', '').replace('KHH_', ''),
+        suffix: '次',
+      };
+    }
+    if (lSys === 'scenic_rail') {
+      if (lineCode === 'AFR_MAIN') {
+        return {
+          originTimes0: [540, 600, 690],
+          originTimes1: [600, 780, 870],
+          operatingHoursZh: '09:00 – 16:30（對號林鐵班次）',
+          peakHeadwayZh: '每日固定 3 往返',
+          offPeakHeadwayZh: '需事先訂票乘車',
+          lateHeadwayZh: '夜間停駛',
+          serviceClass: '阿里山號',
+          prefix: 'AFR',
+          suffix: '次',
+        };
+      }
+      if (lineCode === 'AFR_ZHUSHAN') {
+        const s0 = [270, 300, 330, ...buildSlots(540, 960, 30)];
+        return {
+          originTimes0: s0,
+          originTimes1: s0.map((m) => m + 15),
+          operatingHoursZh: '04:30 – 16:30（觀日＋日間支線）',
+          peakHeadwayZh: '觀日梯次 / 30 分鐘',
+          offPeakHeadwayZh: '30 分鐘/班',
+          lateHeadwayZh: '16:30 後收班',
+          serviceClass: '觀日／支線列車',
+          prefix: 'ZHU',
+          suffix: '次',
+        };
+      }
+      if (lineCode === 'TPS_BONG') {
+        const s0 = buildSlots(450, 930, 60);
+        return {
+          originTimes0: s0,
+          originTimes1: s0.map((m) => m + 30),
+          operatingHoursZh: '07:30 – 16:00（整點／半點發車）',
+          peakHeadwayZh: '60 分鐘/班',
+          offPeakHeadwayZh: '60 分鐘/班',
+          lateHeadwayZh: '16:00 後收班',
+          serviceClass: '蹦蹦車',
+          prefix: 'TPS',
+          suffix: '號',
+        };
+      }
+      if (lineCode === 'WULAI_CART') {
+        const s0 = buildSlots(480, 1020, 15);
+        return {
+          originTimes0: s0,
+          originTimes1: s0.map((m) => m + 7),
+          operatingHoursZh: '08:00 – 17:00（每日營運）',
+          peakHeadwayZh: '10–15 分鐘/班',
+          offPeakHeadwayZh: '15 分鐘/班',
+          lateHeadwayZh: '17:00 後收班',
+          serviceClass: '觀光台車',
+          prefix: 'WL',
+          suffix: '號',
+        };
+      }
+      if (lineCode === 'OLD_MT_RAIL') {
+        const slots = [510, 600, 690, 810, 900, 990];
+        return {
+          originTimes0: slots,
+          originTimes1: slots.map((m) => m + 30),
+          operatingHoursZh: '08:30 – 17:00（預約梯次制）',
+          peakHeadwayZh: '每日 6 預約梯次',
+          offPeakHeadwayZh: '每梯次約 90 分鐘',
+          lateHeadwayZh: '17:00 後收班',
+          serviceClass: 'Rail Bike',
+          prefix: 'OMR',
+          suffix: '梯',
+        };
+      }
+      if (lineCode === 'SHENAO_RB') {
+        const s0 = buildSlots(540, 1020, 30);
+        return {
+          originTimes0: s0,
+          originTimes1: s0.map((m) => m + 15),
+          operatingHoursZh: '09:00 – 17:00（半小時梯次）',
+          peakHeadwayZh: '30 分鐘/班',
+          offPeakHeadwayZh: '30 分鐘/班',
+          lateHeadwayZh: '17:00 後收班',
+          serviceClass: 'Rail Bike',
+          prefix: 'SAR',
+          suffix: '梯',
+        };
+      }
+      if (lineCode === 'TIANSONGPI') {
+        const s0 = buildSlots(570, 1020, 30);
+        return {
+          originTimes0: s0,
+          originTimes1: [],
+          operatingHoursZh: '09:30 – 17:00（園區小火車）',
+          peakHeadwayZh: '30 分鐘/班',
+          offPeakHeadwayZh: '30 分鐘/班',
+          lateHeadwayZh: '17:00 後收班',
+          serviceClass: '園區小火車',
+          prefix: 'TSP',
+          suffix: '號',
+        };
+      }
+      const stepSugar = lineCode === 'TSR_SUANTOU' ? 30 : 60;
+      const s0 = buildSlots(540, 990, stepSugar);
+      return {
+        originTimes0: s0,
+        originTimes1: s0.map((m) => m + 15),
+        operatingHoursZh: '09:00 – 16:30（糖鐵五分車）',
+        peakHeadwayZh: `${stepSugar} 分鐘/班`,
+        offPeakHeadwayZh: `${stepSugar} 分鐘/班`,
+        lateHeadwayZh: '16:30 後收班',
+        serviceClass: '五分車',
+        prefix: 'TSR',
+        suffix: '次',
+      };
+    }
+    if (lSys === 'cable_car') {
+      const cfg =
+        lineCode === 'CABLE_MAOKONG'
+          ? { start: 540, end: 1260, step: 10, hours: '09:00 – 21:00（週一保養休園除外）' }
+          : lineCode === 'CABLE_SML'
+            ? { start: 600, end: 960, step: 12, hours: '10:00 – 16:00（視天候調整）' }
+            : lineCode === 'CABLE_FORMOSAN'
+              ? { start: 570, end: 990, step: 12, hours: '09:30 – 16:30（園區營運）' }
+              : lineCode === 'CABLE_WULAI'
+                ? { start: 510, end: 1020, step: 15, hours: '08:30 – 17:00（高空往復）' }
+                : { start: 570, end: 1005, step: 15, hours: '09:30 – 16:45（園區營運）' };
+      const s0 = buildSlots(cfg.start, cfg.end, cfg.step);
+      return {
+        originTimes0: s0,
+        originTimes1: s0.map((m) => m + Math.floor(cfg.step / 2)),
+        operatingHoursZh: cfg.hours,
+        peakHeadwayZh: `${cfg.step} 分鐘/班`,
+        offPeakHeadwayZh: `${cfg.step} 分鐘/班`,
+        lateHeadwayZh: '收班後暫停載客',
+        serviceClass: '空中纜車',
+        prefix: lineCode.replace('CABLE_', 'CB').slice(0, 5),
+        suffix: '號',
+      };
+    }
+    if (lSys === 'ty_mrt') {
+      const s0 = buildSlots(360, 1410, 15);
+      return {
+        originTimes0: s0,
+        originTimes1: s0.map((m) => m + 7),
+        operatingHoursZh: '06:00 – 23:30',
+        peakHeadwayZh: '15 分鐘/班',
+        offPeakHeadwayZh: '15 分鐘/班',
+        lateHeadwayZh: '15 分鐘/班',
+        serviceClass: lineCode === 'TY_AIR' ? '直達車' : '普通車',
+        prefix: lineCode === 'TY_AIR' ? 'A直' : 'A普',
+        suffix: '次',
+      };
+    }
+    // tpe_mrt (default metro lines + Xinbeitou/Xiaobitan branch shuttles)
+    const peakHw = Math.max(3, Math.round(hw * 0.7));
+    const lateHw = Math.min(12, hw + 4);
+    const fn = (m) => (m >= 1380 ? lateHw : (m >= 420 && m <= 540) || (m >= 1020 && m <= 1170) ? peakHw : hw);
+    const s0 = buildSlots(360, 1440, fn);
+    return {
+      originTimes0: s0,
+      originTimes1: s0.map((m, i) => m + (i % 2 === 0 ? 1 : 2)),
+      operatingHoursZh: '06:00 – 00:00（全年無休）',
+      peakHeadwayZh: `${peakHw}–${Math.max(peakHw + 1, hw)} 分鐘/班`,
+      offPeakHeadwayZh: `${hw}–${hw + 2} 分鐘/班`,
+      lateHeadwayZh: `${lateHw}–15 分鐘/班（23:00 後）`,
+      serviceClass: '一般列車',
+      prefix: lineCode.replace('TPE_', ''),
+      suffix: '次',
+    };
+  };
+
+  const resolveLineOrderedStations = (lc) => {
+    const lMeta = RAIL_LINE_BY_CODE[lc] || {};
+    const dMeta = LINE_DIRECTION_META[lc] || {};
+    const pool = railTracks?.stations?.length ? railTracks.stations : RAIL_STATION_LIST;
+    if (lc === 'TPE_R' && stnNorm === '新北投') {
+      const bt = pool.find((s) => normalizeTwStationName(s.name_zh) === '北投') || RAIL_STATIONS.MRT_R22;
+      return { ordered: [bt, stn].filter(Boolean), isBranchShuttle: true };
+    }
+    if (lc === 'TPE_G' && stnNorm === '小碧潭') {
+      const qz = pool.find((s) => normalizeTwStationName(s.name_zh) === '七張') || {
+        code: 'TPE_MRT_G03',
+        ref: 'G03',
+        name_zh: '七張',
+        lat: 24.9752,
+        lng: 121.5435,
+      };
+      return { ordered: [qz, stn].filter(Boolean), isBranchShuttle: true };
+    }
+
+    const lineOsm = pool.filter((s) => (s.lines || []).includes(lc));
+    const segs = railTracks?.lines?.[lc]?.lines || [];
+    let sortSeg = segs[0];
+    let maxDegSq = Infinity;
+    if (lc === 'TY_AIR' && segs.length >= 2) {
+      sortSeg = [...segs[0], ...segs[1].slice(1)];
+    } else if (lc === 'TPE_DLRT' && segs.length >= 2) {
+      const onBlueOcean = /漁人碼頭|沙崙|海洋大學|台北海洋|V26|V27|V28/.test(`${stnNorm} ${stn.ref || ''} ${stn.code || ''}`);
+      if (onBlueOcean) {
+        let joinIdx = 0;
+        let bestJoinD = Infinity;
+        const pJoin = segs[1][0];
+        for (let i = 0; i < segs[0].length; i++) {
+          const d = (segs[0][i][0] - pJoin[0]) ** 2 + (segs[0][i][1] - pJoin[1]) ** 2;
+          if (d < bestJoinD) {
+            bestJoinD = d;
+            joinIdx = i;
+          }
+        }
+        sortSeg = [...segs[0].slice(0, joinIdx + 1), ...segs[1]];
+        maxDegSq = 0.0035 ** 2;
+      } else {
+        maxDegSq = 0.0035 ** 2;
+      }
+    } else if ((lc === 'TPE_R' || lc === 'TPE_G') && Array.isArray(segs[0])) {
+      maxDegSq = 0.0035 ** 2;
+    } else if (lc === 'AFR_MAIN' && segs.length >= 2) {
+      const sqD = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+      const startRef = [23.48043, 120.44213];
+      let bestI = 0;
+      let bestRev = false;
+      let bestD = Infinity;
+      segs.forEach((s, idx) => {
+        if (!Array.isArray(s) || s.length < 2) return;
+        const d0 = sqD(startRef, s[0]);
+        const d1 = sqD(startRef, s[s.length - 1]);
+        if (d0 < bestD) { bestD = d0; bestI = idx; bestRev = false; }
+        if (d1 < bestD) { bestD = d1; bestI = idx; bestRev = true; }
+      });
+      const stitched = bestRev ? [...segs[bestI]].reverse() : [...segs[bestI]];
+      const used = new Set([bestI]);
+      while (used.size < segs.length) {
+        const tail = stitched[stitched.length - 1];
+        let nI = -1;
+        let nRev = false;
+        let nD = Infinity;
+        segs.forEach((s, idx) => {
+          if (used.has(idx) || !Array.isArray(s) || s.length < 2) return;
+          const d0 = sqD(tail, s[0]);
+          const d1 = sqD(tail, s[s.length - 1]);
+          if (d0 < nD) { nD = d0; nI = idx; nRev = false; }
+          if (d1 < nD) { nD = d1; nI = idx; nRev = true; }
+        });
+        if (nI === -1 || nD > 0.0028 ** 2) break;
+        used.add(nI);
+        stitched.push(...(nRev ? [...segs[nI]].reverse() : segs[nI]));
+      }
+      sortSeg = stitched;
+      maxDegSq = Infinity;
+    }
+
+    let ordered = [];
+    if (lineOsm.length >= 2 && Array.isArray(sortSeg) && sortSeg.length >= 2) {
+      ordered = lineOsm
+        .map((s) => {
+          let bestI = 0;
+          let bestD = Infinity;
+          for (let i = 0; i < sortSeg.length; i++) {
+            const d = (s.lat - sortSeg[i][0]) ** 2 + (s.lng - sortSeg[i][1]) ** 2;
+            if (d < bestD) {
+              bestD = d;
+              bestI = i;
+            }
+          }
+          return { s, bestI, bestD };
+        })
+        .filter((x) => x.bestD <= maxDegSq)
+        .sort((a, b) => a.bestI - b.bestI)
+        .map((x) => x.s);
+    }
+    if (ordered.length < 2) {
+      ordered = (lMeta.stations || [])
+        .map((sc) => RAIL_STATIONS[sc] || pool.find((s) => s.code === sc || s.ref === sc))
+        .filter(Boolean);
+    }
+    if (ordered.length >= 2 && lc !== 'KHH_LRT' && lc !== 'TIANSONGPI' && dMeta.startCoord && dMeta.endCoord) {
+      const first = ordered[0];
+      const dToStart = haversineKm([first.lat, first.lng], dMeta.startCoord);
+      const dToEnd = haversineKm([first.lat, first.lng], dMeta.endCoord);
+      if (dToEnd < dToStart) ordered = [...ordered].reverse();
+    }
+    return { ordered, isBranchShuttle: false };
+  };
+
   const primaryLc = (stn.lines || [])[0] || 'TPE_BL';
-  const lineMeta = RAIL_LINE_BY_CODE[primaryLc] || {};
-  const hw = lineMeta.headwayMin || 6;
-  const color = lineMeta.color || '#0070bd';
+  const stnLines = stn.lines?.length ? stn.lines : [primaryLc];
+  const allTrains = [];
+  const classSet = new Set();
+  const linesSummary = [];
+  let primaryProfile = null;
+
+  stnLines.forEach((lc) => {
+    const lMeta = RAIL_LINE_BY_CODE[lc] || RAIL_LINE_BY_CODE[primaryLc] || {};
+    const dMeta = LINE_DIRECTION_META[lc] || {};
+    const lSys = lMeta.system || sys;
+    const lcColor = lMeta.color || '#0070bd';
+    const lcTextColor = getRailTextColor(lcColor);
+    const { ordered, isBranchShuttle } = resolveLineOrderedStations(lc);
+    const profile = getLineDailyProfile(lc, lSys, lMeta.headwayMin || 6);
+    if (!primaryProfile) primaryProfile = profile;
+
+    const cum = [0];
+    for (let i = 1; i < ordered.length; i++) {
+      cum.push(cum[i - 1] + estimateMetroHopMin(ordered[i - 1], ordered[i], lSys, lc === 'TY_AIR'));
+    }
+    let posIdx = ordered.findIndex(
+      (s) => s.code === stn.code || (stn.ref && s.ref === stn.ref) || normalizeTwStationName(s.name_zh) === stnNorm
+    );
+    if (posIdx === -1 && ordered.length > 0 && Number.isFinite(stn.lat)) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      ordered.forEach((s, idx) => {
+        const d = haversineKm([stn.lat, stn.lng], [s.lat, s.lng]);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = idx;
+        }
+      });
+      posIdx = bestIdx;
+    }
+    if (posIdx === -1) posIdx = 0;
+
+    const totalDur = Math.max(4, Math.round(cum[cum.length - 1] || 15));
+    const offset0 = Math.round(cum[posIdx] || 0);
+    const offset1 = Math.max(0, totalDur - offset0);
+    const stopsCount = Math.max(2, ordered.length);
+
+    const isLoop = lc === 'KHH_LRT' || lc === 'TIANSONGPI';
+    const atStart =
+      !isLoop &&
+      (posIdx === 0 || (dMeta.startCoord && Number.isFinite(stn.lat) && haversineKm([stn.lat, stn.lng], dMeta.startCoord) < 0.32));
+    const atEnd =
+      !isLoop &&
+      (posIdx === ordered.length - 1 ||
+        (dMeta.endCoord && Number.isFinite(stn.lat) && haversineKm([stn.lat, stn.lng], dMeta.endCoord) < 0.32));
+
+    const startName = dMeta.startDestZh || ordered[0]?.name_zh || stn.name_zh;
+    const endName = dMeta.endDestZh || ordered[ordered.length - 1]?.name_zh || stn.name_zh;
+    const dir0Label = isBranchShuttle ? `支線 · 往${endName}` : dMeta.dir0Zh || `往${endName}`;
+    const dir1Label = isBranchShuttle ? `本線轉乘 · 往${startName}` : dMeta.dir1Zh || `往${startName}`;
+
+    let lineTrainCount = 0;
+    const addSlot = (origM, dKey, idx) => {
+      const depM = Math.round(origM + (dKey === 0 ? offset0 : offset1));
+      if (depM < 240 || depM > 1520) return;
+      const dLabel = dKey === 0 ? dir0Label : dir1Label;
+      const originZh = dKey === 0 ? startName : endName;
+      const destZh = isLoop
+        ? dKey === 0
+          ? dMeta.endDestZh || '順行循環'
+          : dMeta.startDestZh || '逆行循環'
+        : dKey === 0
+          ? endName
+          : startName;
+      const trainNo = `${profile.prefix}-${String(101 + idx * 2 + dKey).padStart(3, '0')}${profile.suffix}`;
+      const rawTrainNo = trainNo.replace(/[次號梯]$/, '');
+      const depTime = formatTaipeiHHMM(depM);
+      const plat = resolveRailPlatform(stn.name_zh || stn.code, lc, dKey, profile.serviceClass, trainNo, dLabel, destZh);
+      const remainingStops = isLoop
+        ? Math.max(1, stopsCount - 1)
+        : dKey === 0
+          ? Math.max(1, stopsCount - 1 - posIdx)
+          : Math.max(1, posIdx);
+      classSet.add(profile.serviceClass);
+      lineTrainCount += 1;
+      allTrains.push({
+        rawTrainNo,
+        trainNo,
+        serviceClass: profile.serviceClass,
+        tripLineTag: '',
+        dirKey: dKey,
+        dirLabel: dLabel,
+        originZh,
+        destZh,
+        arrTime: depTime,
+        depTime,
+        schedDepM: depM,
+        delayMin: 0,
+        hasLiveBoard: false,
+        isOfficial: false,
+        isPast: depM < nowMin - 1,
+        minUntil: depM - nowMin,
+        platform: plat.platform,
+        trackShort: plat.short,
+        stopsCount,
+        remainingStops,
+        totalDurationMin: totalDur,
+        lineCode: lc,
+        lineShortZh: RAIL_LINE_SHORT[lc]?.zh || lMeta.name_zh || lc,
+        system: lSys,
+        color: lcColor,
+        textColor: lcTextColor,
+      });
+    };
+
+    if (!atEnd || isLoop) {
+      profile.originTimes0.forEach((m, idx) => addSlot(m, 0, idx));
+    }
+    if (!atStart || (isLoop && profile.originTimes1.length)) {
+      profile.originTimes1.forEach((m, idx) => addSlot(m, 1, idx));
+    }
+    if (!allTrains.some((t) => t.lineCode === lc)) {
+      profile.originTimes0.forEach((m, idx) => addSlot(m, 0, idx));
+    }
+
+    linesSummary.push({
+      code: lc,
+      shortZh: RAIL_LINE_SHORT[lc]?.zh || lMeta.name_zh || lc,
+      color: lcColor,
+      textColor: lcTextColor,
+      count: lineTrainCount,
+    });
+  });
+
+  allTrains.sort((a, b) => a.schedDepM - b.schedDepM || a.lineCode.localeCompare(b.lineCode));
+  const primaryMeta = RAIL_LINE_BY_CODE[primaryLc] || {};
+  const color = primaryMeta.color || '#0070bd';
   const textColor = getRailTextColor(color);
-  const totalLineStations = lineMeta.stations?.length || (railTracks?.stations || []).filter((s) => (s.lines || []).includes(primaryLc)).length || 20;
+  const dir0Count = allTrains.filter((t) => t.dirKey === 0).length;
+  const dir1Count = allTrains.filter((t) => t.dirKey === 1).length;
+  const primaryDmeta = LINE_DIRECTION_META[primaryLc] || {};
+  const sourceLabelZh =
+    sys === 'scenic_rail'
+      ? '觀光鐵道每日營運班次推估'
+      : sys === 'cable_car'
+        ? '空中纜車每日營運班次表'
+        : sys === 'lrt'
+          ? '輕軌全線全日班距時刻表'
+          : '捷運全線全日班距時刻表';
 
   return {
     isOfficialDaily: false,
+    isFullDaily: true,
     isMetroHeadway: true,
-    operatingHoursZh: sys === 'ty_mrt' ? '05:57 – 23:37（機捷末班視機場班次）' : '06:00 – 00:00（全年無休）',
-    peakHeadwayZh: `${Math.max(2, Math.round(hw * 0.7))}–${Math.max(3, Math.round(hw * 0.9))} 分鐘/班`,
-    offPeakHeadwayZh: `${hw}–${hw + 3} 分鐘/班`,
-    lateHeadwayZh: `${Math.min(15, hw + 5)}–15 分鐘/班（23:00 後）`,
-    totalLineStations,
+    sourceLabelZh,
+    totalToday: allTrains.length,
+    dir0Count,
+    dir1Count,
+    dir0Label: primaryDmeta.dir0Short ? `${primaryDmeta.dir0Short}行` : '南下 / 順行',
+    dir1Label: primaryDmeta.dir1Short ? `${primaryDmeta.dir1Short}行` : '北上 / 逆行',
+    firstDep: allTrains[0]?.depTime || '--:--',
+    lastDep: allTrains[allTrains.length - 1]?.depTime || '--:--',
+    operatingHoursZh: primaryProfile?.operatingHoursZh || '06:00 – 00:00（全年無休）',
+    peakHeadwayZh: primaryProfile?.peakHeadwayZh || '4–6 分鐘/班',
+    offPeakHeadwayZh: primaryProfile?.offPeakHeadwayZh || '6–9 分鐘/班',
+    lateHeadwayZh: primaryProfile?.lateHeadwayZh || '10–15 分鐘/班（23:00 後）',
+    totalLineStations: primaryMeta.stations?.length || 20,
+    classes: Array.from(classSet),
+    lines: linesSummary,
     color,
     textColor,
-    trains: [],
+    trains: allTrains,
   };
 }
 
@@ -1585,7 +2244,7 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
       platformLayoutZh: tMeta?.platformLayoutZh || '第1月台 南下往左營、第2月台 北上往南港',
       ticketPolicyZh: '支援高鐵對號座、10–12車自由座、T Express 手機QR進站及悠遊/一卡通聯名卡（開自動加值）直刷',
       facilitiesZh: tMeta?.facilitiesZh || '人工與自動售票機、超商、哺乳室、無障礙電梯、計程車與快捷公車接駁區',
-      firstLastSummary: fullSched?.isOfficialDaily
+      firstLastSummary: fullSched?.totalToday
         ? `今日共 ${fullSched.totalToday} 班（首班 ${fullSched.firstDep} / 末班 ${fullSched.lastDep}）`
         : '營運時間 06:00 – 24:00',
       dailyTrainCount: fullSched?.totalToday || null,
@@ -1609,7 +2268,9 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
       ticketPolicyZh: '2025/06新制里程遞減費率；電子票證無9折，享常客回饋 10%–20% 及 TPASS 月票（EMU3000／普悠瑪／太魯閣須持對號車票）',
       facilitiesZh: '自動售票機與驗票閘門、無障礙電梯、候車大廳，重點大站設有無障礙服務台與便當販賣',
       firstLastSummary: fullSched?.isOfficialDaily
-        ? `今日表定停靠 ${fullSched.totalToday} 班（首班 ${fullSched.firstDep} / 末班 ${fullSched.lastDep}）`
+        ? fullSched.totalToday > 0
+          ? `今日表定停靠 ${fullSched.totalToday} 班（首班 ${fullSched.firstDep} / 末班 ${fullSched.lastDep}）`
+          : '今日臺鐵官方時刻表無定期客運列車停靠（號誌/專車/季節站）'
         : '依各線每日首末班車時刻營運',
       dailyTrainCount: fullSched?.totalToday || null,
     };
@@ -1651,7 +2312,9 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
       platformLayoutZh,
       ticketPolicyZh: '觀光體驗專線（依林鐵／糖鐵／台車／Rail Bike 公告現場購票或預約，不適用一般捷運 TPASS）',
       facilitiesZh: '售票與觀光報到亭、導覽解說牌、遮陽休憩座椅與無障礙協助',
-      firstLastSummary: fullSched?.operatingHoursZh || '日間觀光營運時段（約 08:30 – 17:30，依季節與路線公告調整）',
+      firstLastSummary: fullSched?.totalToday
+        ? `今日共 ${fullSched.totalToday} 班（首班 ${fullSched.firstDep} / 末班 ${fullSched.lastDep}）`
+        : fullSched?.operatingHoursZh || '日間觀光營運時段（約 08:30 – 17:30，依季節與路線公告調整）',
       dailyTrainCount: fullSched?.totalToday || null,
     };
   }
@@ -1675,7 +2338,9 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
         ? '支援悠遊卡、一卡通、單程票及貓纜暢遊一日票／套票'
         : '依園區／風景區售票規定購票乘車（含單程、來回或園區聯票）',
       facilitiesZh: '纜車售票機、無障礙電梯與登車通道、高空氣象警示看板與休憩大廳',
-      firstLastSummary: fullSched?.operatingHoursZh || (isMaokong ? '週二至日日間至夜間營運（週一保養休園，含國定假日除外）' : '景區日間營運時段（約 09:00 – 17:00，視天候與季節調整）'),
+      firstLastSummary: fullSched?.totalToday
+        ? `今日共 ${fullSched.totalToday} 梯次（首班 ${fullSched.firstDep} / 末班 ${fullSched.lastDep}）`
+        : fullSched?.operatingHoursZh || (isMaokong ? '週二至日日間至夜間營運（週一保養休園，含國定假日除外）' : '景區日間營運時段（約 09:00 – 17:00，視天候與季節調整）'),
       dailyTrainCount: fullSched?.totalToday || null,
     };
   }
@@ -1733,7 +2398,9 @@ export function getStationDetailedInfo(stn, railTracks = null, railSchedule = nu
         ? '悠遊卡／一卡通／icash／TPASS 基北北桃 1200 月票（直達車與普通車採相同里程票價，最高單程 NT$150）'
         : '單程代幣／QR 乘車碼／悠遊卡／一卡通／icash 2.0 及 TPASS 通勤月票全線適用，轉乘市區公車享折扣',
     facilitiesZh: '自動加值售票機、無障礙電梯、哺乳室、充電座、緊急通話對講機與洗手間',
-    firstLastSummary: fullSched?.operatingHoursZh || '營運時間 06:00 – 00:00',
-    dailyTrainCount: null,
+    firstLastSummary: fullSched?.totalToday
+      ? `今日共 ${fullSched.totalToday} 班（首班 ${fullSched.firstDep} / 末班 ${fullSched.lastDep}）`
+      : fullSched?.operatingHoursZh || '營運時間 06:00 – 00:00',
+    dailyTrainCount: fullSched?.totalToday || null,
   };
 }

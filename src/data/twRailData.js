@@ -123,6 +123,7 @@ const STATION_DEFS = {
   MRT_G04: { name_zh: '大坪林', name_en: 'Dapinglin', lat: 24.9829, lng: 121.5414, countyId: 'ntpc' },
   MRT_G07: { name_zh: '公館', name_en: 'Gongguan', lat: 25.0149, lng: 121.5342, countyId: 'tpe' },
   MRT_G09: { name_zh: '古亭', name_en: 'Guting', lat: 25.0263, lng: 121.5229, countyId: 'tpe' },
+  MRT_G13: { name_zh: '北門', name_en: 'Beimen', lat: 25.0494, lng: 121.51033, countyId: 'tpe' },
   MRT_G15: { name_zh: '松江南京', name_en: 'Songjiang Nanjing', lat: 25.052, lng: 121.533, countyId: 'tpe' },
   MRT_G16: { name_zh: '南京復興', name_en: 'Nanjing Fuxing', lat: 25.0523, lng: 121.544, countyId: 'tpe' },
   MRT_G19: { name_zh: '松山', name_en: 'Songshan', lat: 25.0499, lng: 121.5777, countyId: 'tpe' },
@@ -142,6 +143,7 @@ const STATION_DEFS = {
   MRT_BR17: { name_zh: '港墘', name_en: 'Gangqian', lat: 25.08, lng: 121.5751, countyId: 'tpe' },
 
   MRT_Y12: { name_zh: '中和', name_en: 'Zhonghe', lat: 25.00232, lng: 121.49585, countyId: 'ntpc' },
+  MRT_Y17: { name_zh: '新埔民生', name_en: 'Xinpu Minsheng', lat: 25.02613, lng: 121.46667, countyId: 'ntpc' },
   MRT_Y20: { name_zh: '新北產業園區', name_en: 'New Taipei Industrial Park', lat: 25.06127, lng: 121.45981, countyId: 'ntpc' },
 
   // ===== 桃園捷運 / 機場捷運 Taoyuan Metro (Express + Commuter A1–A22) =====
@@ -239,7 +241,7 @@ const STATION_DEFS = {
   SC_SHENAO_BADOUZI: { name_zh: '八斗子 RailBike', name_en: 'Badouzi RailBike', lat: 25.13470, lng: 121.80432, countyId: 'kee' },
   SC_SHENAO_MAIN: { name_zh: '深澳 RailBike', name_en: "Shen'ao RailBike", lat: 25.12958, lng: 121.81392, countyId: 'ntpc' },
   SC_TSP_MAIN: { name_zh: '天送埤車站', name_en: 'Tiansongpi', lat: 24.66254, lng: 121.61982, countyId: 'ila' },
-  SC_TSP_TURN: { name_zh: '伐木園區折返點', name_en: 'Logging Park', lat: 24.66210, lng: 121.61845, countyId: 'ila' },
+  SC_TSP_TURN: { name_zh: '伐木園區折返點', name_en: 'Logging Park', lat: 24.66240, lng: 121.61899, countyId: 'ila' },
 
   // ===== 全台空中纜車 Aerial Gondolas =====
   CB_MK_ZOO: { name_zh: '動物園纜車站', name_en: 'Taipei Zoo Gondola', lat: 24.99596, lng: 121.57629, countyId: 'tpe' },
@@ -823,6 +825,8 @@ export const RAIL_WALK_INTERCHANGES = [
   { from: 'SC_WULAI_STN', to: 'CB_WL_LOW', walkMins: 5, zh: '烏來台車瀑布段 ⇄ 雲仙樂園空中纜車站', en: 'Wulai Scenic Cart ⇄ Wulai Cable Car' },
   { from: 'CB_SML_FACV', to: 'CB_FA_GUANSHAN', walkMins: 2, zh: '日月潭纜車九族站 ⇄ 九族園內纜車觀山樓站', en: 'SML Ropeway ⇄ Formosan Village Cableway' },
   { from: 'TRA_1070', to: 'TPE_LB08', walkMins: 3, zh: '台鐵鶯歌車站 ⇄ 北捷三鶯線 LB08 鶯歌車站轉乘天橋', en: 'TRA Yingge ⇄ Sanying Line LB08', matchTo: 'TPE_MRT_LB08' },
+  { from: 'MRT_BL08', to: 'MRT_Y17', walkMins: 4, zh: '板南線新埔站 ⇄ 環狀線新埔民生站站外轉乘步道', en: 'Bannan Xinpu ⇄ Circular Xinpu Minsheng Walk', matchFrom: 'TPE_MRT_BL08', matchTo: 'TPE_MRT_Y17' },
+  { from: 'MRT_G13', to: 'TY_A1', walkMins: 5, zh: '松山新店線北門站 ⇄ 機場捷運 A1 台北車站地下連通道', en: 'Songshan-Xindian Beimen ⇄ Airport MRT A1', matchFrom: 'TPE_MRT_G13', matchTo: 'TY_MRT_A1' },
 ];
 
 // Official THSR Standard Car Base Fares (NT$) between station indices 0..11
@@ -1599,6 +1603,133 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             textColor: lineTextColor,
             source: 'tdx_live',
             directions,
+          });
+          return;
+        }
+      }
+    }
+
+    // Official Taoyuan Airport MRT scraped station timetable (A1-A22 weekday / holiday)
+    const tyStationsMap = railSchedule?.tyMrt?.stations;
+    if (line.system === 'ty_mrt' && tyStationsMap) {
+      const tyMatch = String(stn.ref || stn.code || stn.name_zh || '').toUpperCase().match(/(A14A|A\d{1,2})/);
+      const tyKey = tyMatch ? tyMatch[1] : '';
+      const tyRec = tyKey ? tyStationsMap[tyKey] : null;
+      if (tyRec) {
+        const twDt = new Date(now.getTime() + 8 * 3600000);
+        const dow = twDt.getUTCDay();
+        const isHol = dow === 0 || dow === 6;
+        const allRows = (isHol && Array.isArray(tyRec.hd)) ? tyRec.hd : tyRec.wd || [];
+        const matchRows = allRows.filter(([, , kind]) =>
+          lineCode === 'TY_AIR' ? kind === 1 || kind === 2 : kind === 3 || kind === 4 || kind === 5
+        );
+        if (!matchRows.length) return;
+        const lineTextColor = getRailTextColor(line.color);
+        const dirs = [];
+        [0, 1].forEach((dIdx) => {
+          const dRows = matchRows
+            .filter(([, d]) => d === dIdx)
+            .slice()
+            .sort((a, b) => a[0] - b[0]);
+          if (!dRows.length) return;
+          const upRows = isNightClosed ? [] : dRows.filter(([depM]) => depM >= nowMin - 1).slice(0, 3);
+          const pick = upRows.length
+            ? upRows.map((r, k) => ({ row: r, wrapDay: false, k }))
+            : dRows.slice(0, 2).map((r, k) => ({ row: r, wrapDay: true, k }));
+          const trains = pick.map(({ row: [depM, , kind], wrapDay, k }) => {
+            const diffMin = wrapDay ? depM + 1440 - nowMin : Math.max(0, depM - nowMin);
+            const svc =
+              kind === 1 ? '直達車' : kind === 2 ? '延駛直達車' : kind === 4 ? '機場區間車' : kind === 5 ? '跳站普通車' : '普通車';
+            const isPeakExt = kind === 2;
+            const dLbl =
+              dIdx === 1
+                ? '北上 · 往台北(A1)'
+                : kind === 1 || kind === 4
+                  ? '南下 · 往機場二航(A13)'
+                  : kind === 2
+                    ? '南下 · 延駛環北(A21)'
+                    : '南下 · 往中壢老街溪(A22)';
+            const destZh =
+              dIdx === 1
+                ? 'A1 台北車站'
+                : kind === 1 || kind === 4
+                  ? 'A13 機場第二航廈'
+                  : kind === 2
+                    ? 'A21 環北'
+                    : 'A22 老街溪';
+            const destEn =
+              dIdx === 1
+                ? 'A1 Taipei Main'
+                : kind === 1 || kind === 4
+                  ? 'Airport Terminal 2'
+                  : kind === 2
+                    ? 'A21 Huanbei'
+                    : 'A22 Laojie River';
+            const originZh =
+              dIdx === 1
+                ? kind === 1 || kind === 4
+                  ? 'A13 機場第二航廈'
+                  : kind === 2
+                    ? 'A21 環北'
+                    : 'A22 老街溪'
+                : 'A1 台北車站';
+            const trainNo = `${lineCode === 'TY_AIR' ? 'A直' : 'A普'}-${String(100 + k * 2 + (Math.floor(depM / 5) % 80) + dIdx).padStart(3, '0')}次`;
+            const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dIdx, svc, trainNo, dLbl, destZh);
+            const snippet = estimateMetroLiveSnippet(dIdx, diffMin, lineCode === 'TY_AIR' ? isPeakExt : true);
+            const depStr = formatTaipeiHHMM(depM);
+            return {
+              min: isNightClosed ? null : diffMin,
+              dirIdx: dIdx,
+              labelZh: isNightClosed
+                ? `收班時段 (首班 ${depStr})`
+                : wrapDay
+                  ? `明日首班 ${depStr}`
+                  : diffMin <= 1
+                    ? '進站中'
+                    : `${diffMin} 分鐘`,
+              labelEn: isNightClosed ? `Closed (First ${depStr})` : diffMin <= 1 ? 'Arriving' : `${diffMin} min`,
+              trainNo,
+              rawTrainNo: trainNo.replace(/次$/, ''),
+              serviceClass: svc,
+              dirLabel: dLbl,
+              originZh,
+              destZh,
+              destEn,
+              depTime: depStr,
+              schedDepM: depM,
+              delayMin: 0,
+              hasLiveBoard: false,
+              isOfficial: true,
+              source: 'tymetro_official',
+              tag: dLbl,
+              stopsCount: kind === 1 ? 5 : kind === 2 ? 7 : kind === 4 ? 13 : 22,
+              lineCode: line.code,
+              system: line.system,
+              platform: plat.platform,
+              trackShort: plat.short,
+              platformNote: plat.note,
+              lineColor: line.color,
+              lineTextColor,
+              ...snippet,
+            };
+          });
+          dirs.push({
+            dest: trains[0].destZh,
+            dirLabel: trains[0].dirLabel,
+            dirIdx: dIdx,
+            trains,
+          });
+        });
+        if (dirs.length) {
+          groups.push({
+            lineCode: line.code,
+            system: line.system,
+            lineZh: line.name_zh,
+            lineEn: line.name_en,
+            color: line.color,
+            textColor: lineTextColor,
+            source: 'tymetro_official',
+            directions: dirs,
           });
           return;
         }

@@ -17,6 +17,7 @@ import {
   calcTraFare2025,
   estimateRailFare,
   getStationDetailedInfo,
+  getStationFullSchedule,
   getTrainSpecs,
   lookupTrainDetail,
 } from '../src/utils/railTrainDetail.js';
@@ -942,6 +943,110 @@ await check('TRA Chengzhui (tripLine=3) trains route & run strictly along TRA_CH
   assert.ok(liveCz, `Chengzhui ${czRec[0]} active in live estimator at midpoint min=${midMin}`);
   const spurDistM = Math.min(...czSegs.map((pt) => haversineKm([liveCz.lat, liveCz.lng], pt) * 1000));
   assert.ok(spurDistM <= 250, `Chengzhui ${czRec[0]} live vehicle locked onto TRA_CHENGZHUI spur (${spurDistM.toFixed(1)}m <= 250m)`);
+});
+
+// 25. Authoritative station-to-line memberships across all 589 stations (zero proximity bleed)
+await check('All 589 stations have exact authoritative lines without 500m proximity bleed', async () => {
+  assert.equal(railTracks.stations.length, 589, 'Total OSM stations == 589');
+  for (const s of railTracks.stations) {
+    assert.ok(Array.isArray(s.lines) && s.lines.length >= 1, `Station ${s.code} (${s.name_zh}) has non-empty lines`);
+  }
+  const byCode = Object.fromEntries(railTracks.stations.map((s) => [s.code, s]));
+  const assertExactLines = (code, expected) => {
+    const st = byCode[code];
+    assert.ok(st, `Station ${code} exists in railTracks`);
+    assert.deepEqual([...st.lines].sort(), [...expected].sort(), `${code} (${st.name_zh}) exact lines`);
+  };
+  assertExactLines('TPE_MRT_R08G10', ['TPE_R', 'TPE_G']);
+  assertExactLines('TPE_MRT_BL08', ['TPE_BL']);
+  assertExactLines('TPE_MRT_Y17', ['TPE_Y']);
+  assertExactLines('TPE_MRT_G13', ['TPE_G']);
+  assertExactLines('TPE_MRT_G08', ['TPE_G']);
+  assertExactLines('TPE_MRT_G11', ['TPE_G']);
+  assertExactLines('TPE_MRT_O01', ['TPE_O', 'TPE_O2']);
+  assertExactLines('TPE_MRT_O12', ['TPE_O', 'TPE_O2']);
+  assertExactLines('TPE_MRT_O13', ['TPE_O']);
+  assertExactLines('TPE_MRT_R06', ['TPE_R']);
+  assertExactLines('TRA_2200', ['TRA_COAST']);
+  assertExactLines('TRA_2260', ['TRA_COAST', 'TRA_CHENGZHUI']);
+});
+
+// 26. Full daily timetable across ALL 9 systems + click-through lookup without 24h wrap
+await check('All 9 rail/scenic/cable systems expose full clickable daily timetables + late-evening non-wrap lookup', async () => {
+  const schedPath = path.resolve(process.cwd(), 'public/data/tw-rail-schedule.json');
+  const liveSchedule = JSON.parse(fs.readFileSync(schedPath, 'utf8'));
+  const eveningTw = new Date('2026-12-09T14:00:00Z'); // 22:00 Asia/Taipei
+  const targetCodes = [
+    'THSR_n3933501987',
+    'TRA_1000',
+    'TY_MRT_A1',
+    'TY_MRT_A13',
+    'TY_MRT_A22',
+    'TPE_MRT_R08G10',
+    'TXG_110',
+    'KHH_R10',
+    'LRT_C12',
+    'SC_AFR_CHIAYI',
+    'CB_MK_ZOO',
+  ];
+  for (const code of targetCodes) {
+    const stn = railTracks.stations.find((s) => s.code === code) || RAIL_STATIONS[code];
+    assert.ok(stn, `Target station ${code} found`);
+    const fsData = getStationFullSchedule(stn, eveningTw, liveSchedule, null, railTracks);
+    assert.ok(fsData && fsData.totalToday > 0 && fsData.trains.length > 0, `${code} (${stn.name_zh}) has full daily trains (${fsData?.totalToday})`);
+
+    const sampleTrain = fsData.trains[0];
+    assert.ok(sampleTrain.schedDepM < 900, `${code} first daily train is morning (${sampleTrain.depTime})`);
+    const clicked = lookupTrainDetail(
+      { ...sampleTrain, focusStationZh: stn.name_zh },
+      eveningTw,
+      liveSchedule,
+      null,
+      railTracks
+    );
+    assert.ok(clicked && clicked.stops.length >= 2, `${code} clicking ${sampleTrain.trainNo} resolves >=2 stops`);
+    if (clicked.system !== 'thsr' && clicked.system !== 'tra') {
+      assert.equal(clicked.livePhase, 'finished', `${code} morning train at 22:00 does not wrap +24h (phase=${clicked.livePhase})`);
+    }
+  }
+
+  const cksStn = railTracks.stations.find((s) => s.code === 'TPE_MRT_R08G10');
+  const cksSched = getStationFullSchedule(cksStn, eveningTw, liveSchedule, null, railTracks);
+  assert.deepEqual(
+    cksSched.lines.map((l) => l.code).sort(),
+    ['TPE_G', 'TPE_R'],
+    '中正紀念堂 daily schedule contains strictly TPE_R & TPE_G'
+  );
+
+  const a13Stn = railTracks.stations.find((s) => s.code === 'TY_MRT_A13');
+  const a13Sched = getStationFullSchedule(a13Stn, eveningTw, liveSchedule, null, railTracks);
+  assert.equal(a13Sched.isOfficialDaily, true, 'TY_MRT_A13 uses official tymetro daily schedule');
+  assert.ok(a13Sched.trains.some((t) => t.lineCode === 'TY_AIR') && a13Sched.trains.some((t) => t.lineCode === 'TY_COM'), 'TY_MRT_A13 has both TY_AIR & TY_COM');
+
+  const a22Stn = railTracks.stations.find((s) => s.code === 'TY_MRT_A22');
+  const a22Sched = getStationFullSchedule(a22Stn, eveningTw, liveSchedule, null, railTracks);
+  assert.equal(a22Sched.isOfficialDaily, true, 'TY_MRT_A22 uses official tymetro daily schedule');
+  assert.equal(a22Sched.dir0Count, 0, 'TY_MRT_A22 has 0 southbound departures');
+  assert.ok(a22Sched.dir1Count > 40 && a22Sched.trains.every((t) => t.lineCode === 'TY_COM'), 'TY_MRT_A22 runs northbound TY_COM only');
+});
+
+// 27. Automated freshness artifacts (rolling 2-day schedule + 22 TyMetro + manifest)
+await check('Rolling 2-day official schedule snapshots, 22 TyMetro stations & tw-data-manifest.json are fresh', async () => {
+  const schedPath = path.resolve(process.cwd(), 'public/data/tw-rail-schedule.json');
+  const nextPath = path.resolve(process.cwd(), 'public/data/tw-rail-schedule-next.json');
+  const manPath = path.resolve(process.cwd(), 'public/data/tw-data-manifest.json');
+  const cur = JSON.parse(fs.readFileSync(schedPath, 'utf8'));
+  const nxt = JSON.parse(fs.readFileSync(nextPath, 'utf8'));
+  const man = JSON.parse(fs.readFileSync(manPath, 'utf8'));
+
+  assert.equal(cur.date, '2026-12-09', 'tw-rail-schedule.json date === 2026-12-09');
+  assert.equal(cur.nextDate, '2026-12-10', 'tw-rail-schedule.json nextDate === 2026-12-10');
+  assert.equal(Object.keys(cur.tyMrt?.stations || {}).length, 22, 'tw-rail-schedule.json has 22 tyMrt stations');
+  assert.equal(nxt.date, '2026-12-10', 'tw-rail-schedule-next.json date === 2026-12-10');
+  assert.ok(cur.thsr.length >= 120 && cur.tra.length >= 700, 'Today THSR & TRA counts complete');
+  assert.ok(nxt.thsr.length >= 120 && nxt.tra.length >= 700, 'Tomorrow THSR & TRA counts complete');
+  assert.equal(man.taipeiDate, '2026-12-09', 'Manifest taipeiDate === 2026-12-09');
+  assert.equal(man.datasets?.railSchedule?.tyMrtStations, 22, 'Manifest reports 22 tyMrtStations');
 });
 
 console.log(`ALL ${passed} RAIL FACT VERIFICATION CHECKS PASSED!`);

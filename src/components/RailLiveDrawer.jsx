@@ -67,6 +67,7 @@ export default function RailLiveDrawer({
   const [schedDir, setSchedDir] = useState('all'); // 'all' | '0' | '1'
   const [schedBand, setSchedBand] = useState('upcoming'); // 'upcoming' | 'morning' | 'afternoon' | 'evening' | 'all'
   const [schedClass, setSchedClass] = useState('all');
+  const [schedLine, setSchedLine] = useState('all');
   const [sheetPeek, setSheetPeek] = useState(false);
 
   useEffect(() => {
@@ -86,6 +87,7 @@ export default function RailLiveDrawer({
     setSchedDir('all');
     setSchedBand('upcoming');
     setSchedClass('all');
+    setSchedLine('all');
   }, [stn?.code]);
 
   const hub = useMemo(
@@ -160,6 +162,7 @@ export default function RailLiveDrawer({
     const twDt = new Date(nowTick);
     const nowMin = ((twDt.getUTCHours() + 8) % 24) * 60 + twDt.getUTCMinutes();
     return list.filter((t) => {
+      if (schedLine !== 'all' && t.lineCode !== schedLine) return false;
       if (schedDir !== 'all' && String(t.dirKey) !== schedDir) return false;
       if (schedClass !== 'all' && t.serviceClass !== schedClass) return false;
       if (schedBand === 'upcoming') {
@@ -173,7 +176,7 @@ export default function RailLiveDrawer({
       }
       return true;
     });
-  }, [fullSched, nowTick, schedDir, schedBand, schedClass]);
+  }, [fullSched, nowTick, schedLine, schedDir, schedBand, schedClass]);
 
   const jointBoard = useMemo(() => {
     if (!hub || tab !== 'joint') return null;
@@ -235,7 +238,8 @@ export default function RailLiveDrawer({
 
   if (!stn) return null;
   const county = COUNTY_BY_ID[stn.countyId];
-  const hasOfficial = departures.some((g) => g.source === 'tdx_official' || g.source === 'tdx_live');
+  const hasTyOfficial = departures.some((g) => g.source === 'tymetro_official');
+  const hasOfficial = hasTyOfficial || departures.some((g) => g.source === 'tdx_official' || g.source === 'tdx_live');
   const hasLiveBoard = departures.some((g) => g.source === 'tdx_live');
   const cleanCode = stationInfo?.displayCode || stn.ref || (isZh ? '軌道車站' : 'Rail Station');
 
@@ -393,7 +397,7 @@ export default function RailLiveDrawer({
         {/* TAB 1: UPCOMING TRAINS (WITH CLICKABLE ROWS TO OPEN TrainDetailDrawer) */}
         {tab === 'live' && (
           <>
-            {fullSched?.isOfficialDaily && (
+            {fullSched?.totalToday > 0 && (
               <div
                 style={{
                   display: 'flex',
@@ -479,9 +483,11 @@ export default function RailLiveDrawer({
               >
                 {hasLiveBoard
                   ? 'TDX 官方實時動態'
-                  : hasOfficial
-                    ? `TDX 官方時刻 (${railSchedule?.date || '今日'})`
-                    : '即時班距推估'}
+                  : hasTyOfficial
+                    ? '桃園捷運官方時刻表'
+                    : hasOfficial
+                      ? `TDX 官方時刻 (${railSchedule?.date || '今日'})`
+                      : '即時班距推估'}
               </span>
             </div>
 
@@ -682,43 +688,101 @@ export default function RailLiveDrawer({
           </>
         )}
 
-        {/* TAB 2: FULL DAILY SCHEDULE TABLE / METRO HEADWAYS */}
+        {/* TAB 2: FULL DAILY SCHEDULE TABLE ACROSS ALL 9 RAIL/SCENIC/CABLE SYSTEMS */}
         {tab === 'full' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-            {fullSched?.isOfficialDaily ? (
+            {fullSched && (fullSched.trains?.length > 0 || fullSched.isOfficialDaily) ? (
               <>
                 <div className="stat-card" style={{ background: '#f8fafc', padding: '8px 10px' }}>
-                  <div style={{ fontSize: 12, fontWeight: 900, color: '#0f172a' }}>
-                    {stn.name_zh} · 今日全線停靠時刻表 ({fullSched.totalToday} 班)
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: 12, fontWeight: 900, color: '#0f172a' }}>
+                      {stn.name_zh} · 全日停靠時刻表 ({fullSched.totalToday} 班)
+                    </div>
+                    {fullSched.sourceLabelZh && (
+                      <span
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: 800,
+                          padding: '2px 6px',
+                          borderRadius: 999,
+                          background: fullSched.isOfficialDaily ? '#e0f2fe' : '#f1f5f9',
+                          color: fullSched.isOfficialDaily ? '#0369a1' : '#475569',
+                        }}
+                      >
+                        {fullSched.sourceLabelZh}
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
                     首班發車 {fullSched.firstDep} · 末班發車 {fullSched.lastDep} · 點擊任一班次檢視沿途停靠與票價
                   </div>
+                  {fullSched.isMetroHeadway && (
+                    <div style={{ fontSize: 10.5, color: '#0369a1', background: '#f0f9ff', padding: '4px 7px', borderRadius: 6, marginTop: 5 }}>
+                      營運 {fullSched.operatingHoursZh} · 尖峰 {fullSched.peakHeadwayZh} · 離峰 {fullSched.offPeakHeadwayZh}
+                    </div>
+                  )}
+
+                  {/* Multi-Line Filter (interchange hubs like CKS Memorial Hall) */}
+                  {(fullSched.lines || []).length > 1 && (
+                    <div className="tt-filter-row" style={{ marginTop: 7 }}>
+                      <button
+                        type="button"
+                        className={`chip-pill ${schedLine === 'all' ? 'active' : ''}`}
+                        onClick={() => setSchedLine('all')}
+                      >
+                        全部路線 ({fullSched.totalToday})
+                      </button>
+                      {fullSched.lines.map((ln) => {
+                        const isActive = schedLine === ln.code;
+                        return (
+                          <button
+                            key={ln.code}
+                            type="button"
+                            className={`chip-pill ${isActive ? 'active' : ''}`}
+                            onClick={() => setSchedLine(ln.code)}
+                            style={
+                              isActive
+                                ? { background: ln.color, borderColor: ln.color, color: ln.textColor || '#fff' }
+                                : { borderColor: ln.color, color: '#0f172a' }
+                            }
+                          >
+                            {ln.shortZh} ({ln.count})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {/* Direction Filter */}
-                  <div className="tt-filter-row" style={{ marginTop: 7 }}>
-                    <button
-                      type="button"
-                      className={`chip-pill ${schedDir === 'all' ? 'active' : ''}`}
-                      onClick={() => setSchedDir('all')}
-                    >
-                      全部 ({fullSched.totalToday})
-                    </button>
-                    <button
-                      type="button"
-                      className={`chip-pill ${schedDir === '0' ? 'active' : ''}`}
-                      onClick={() => setSchedDir('0')}
-                    >
-                      {fullSched.dir0Label} ({fullSched.dir0Count})
-                    </button>
-                    <button
-                      type="button"
-                      className={`chip-pill ${schedDir === '1' ? 'active' : ''}`}
-                      onClick={() => setSchedDir('1')}
-                    >
-                      {fullSched.dir1Label} ({fullSched.dir1Count})
-                    </button>
-                  </div>
+                  {fullSched.totalToday > 0 && (
+                    <div className="tt-filter-row" style={{ marginTop: 6 }}>
+                      <button
+                        type="button"
+                        className={`chip-pill ${schedDir === 'all' ? 'active' : ''}`}
+                        onClick={() => setSchedDir('all')}
+                      >
+                        全部方向 ({fullSched.totalToday})
+                      </button>
+                      {fullSched.dir0Count > 0 && (
+                        <button
+                          type="button"
+                          className={`chip-pill ${schedDir === '0' ? 'active' : ''}`}
+                          onClick={() => setSchedDir('0')}
+                        >
+                          {fullSched.dir0Label} ({fullSched.dir0Count})
+                        </button>
+                      )}
+                      {fullSched.dir1Count > 0 && (
+                        <button
+                          type="button"
+                          className={`chip-pill ${schedDir === '1' ? 'active' : ''}`}
+                          onClick={() => setSchedDir('1')}
+                        >
+                          {fullSched.dir1Label} ({fullSched.dir1Count})
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {/* Time Band Filter */}
                   <div className="tt-filter-row" style={{ marginTop: 5 }}>
@@ -742,7 +806,7 @@ export default function RailLiveDrawer({
                   </div>
 
                   {/* Service Class Filter */}
-                  {fullSched.classes.length > 1 && (
+                  {(fullSched.classes || []).length > 1 && (
                     <div className="tt-filter-row" style={{ marginTop: 5 }}>
                       <button
                         type="button"
@@ -765,7 +829,11 @@ export default function RailLiveDrawer({
                   )}
                 </div>
 
-                {filteredFullTrains.length === 0 ? (
+                {fullSched.totalToday === 0 && fullSched.emptyReasonZh ? (
+                  <div style={{ padding: 16, textAlign: 'center', fontSize: 12, color: '#64748b', background: '#f8fafc', borderRadius: 8 }}>
+                    {fullSched.emptyReasonZh}
+                  </div>
+                ) : filteredFullTrains.length === 0 ? (
                   <div style={{ padding: 18, textAlign: 'center', fontSize: 12, color: '#64748b' }}>
                     此時段暫無符合篩選之班次，請切換「全日全部」查看今日所有列車。
                   </div>
@@ -775,7 +843,7 @@ export default function RailLiveDrawer({
                       const cStyle = classBadgeColor(t.serviceClass);
                       return (
                         <button
-                          key={`${t.trainNo}-${t.depTime}-${idx}`}
+                          key={`${t.lineCode}-${t.trainNo}-${t.depTime}-${idx}`}
                           type="button"
                           className="rail-board-row rail-row-clickable"
                           style={{
@@ -794,6 +862,20 @@ export default function RailLiveDrawer({
                           </span>
                           <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                              {(fullSched.lines || []).length > 1 && t.lineShortZh && (
+                                <span
+                                  style={{
+                                    fontSize: 9.5,
+                                    fontWeight: 800,
+                                    padding: '1px 5px',
+                                    borderRadius: 4,
+                                    background: t.color,
+                                    color: t.textColor || '#fff',
+                                  }}
+                                >
+                                  {t.lineShortZh}
+                                </span>
+                              )}
                               <span
                                 className="rail-dir-chip"
                                 style={{ background: `${t.color}1a`, borderColor: t.color, color: '#0f172a' }}
@@ -855,9 +937,6 @@ export default function RailLiveDrawer({
                     <div className="station-meta-k">深夜時段班距</div>
                     <div className="station-meta-v">{fullSched?.lateHeadwayZh}</div>
                   </div>
-                </div>
-                <div style={{ fontSize: 11, color: '#475569', marginTop: 8 }}>
-                  目前即時近期班次請點「近期班次」分頁直接點選車次查看全線停靠站。
                 </div>
               </div>
             )}

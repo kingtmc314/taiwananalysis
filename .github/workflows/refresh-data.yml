@@ -2,7 +2,7 @@ name: Scheduled Live Taiwan Data Sync
 
 on:
   schedule:
-    - cron: '15 * * * *'
+    - cron: '15 16,0,6,12 * * *'
   workflow_dispatch:
 
 permissions:
@@ -21,11 +21,12 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Refresh All Live Taiwan Feeds (CWA EQ, Warnings, NCDR, CPC Fuel, News, TPE Flights, TDX Rail)
+      - name: Refresh All Live Taiwan Feeds (CWA EQ, Warnings, NCDR, CPC Fuel, News, TPE Flights, Rail & TyMetro)
         run: |
           python3 scripts/fetch_tw_live.py || true
           python3 scripts/fetch_tw_flights.py || true
           python3 scripts/fetch_tw_rail_schedule.py --if-stale || true
+          python3 scripts/write_data_manifest.py || true
 
       - name: Commit & Push Updated Live Data Snapshots
         run: |

@@ -257,7 +257,7 @@ export default function App() {
       .then((d) => d && setHighwaySegments(d))
       .catch(() => {});
 
-    fetch('./data/tw-rail-tracks.json?v=3')
+    fetch('./data/tw-rail-tracks.json?v=4')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setRailTracks(d))
       .catch(() => {});
@@ -436,26 +436,42 @@ export default function App() {
     };
   }, [gpsTracking, gpsFollow]);
 
-  const refreshAllLive = useCallback(async () => {
+  const lastVisSyncRef = useRef(0);
+  const refreshAllLive = useCallback(async (force = false) => {
+    const isForce = force === true;
     setLoadingLive(true);
     try {
-      const [rt, cl, fl] = await Promise.all([
+      const [rt, cl, fl, rs, tr] = await Promise.all([
         fetchAllRealtimeData(),
-        fetchTwCityLive(),
-        fetchTwFlightsLive(),
+        fetchTwCityLive(isForce),
+        fetchTwFlightsLive(isForce),
+        fetchTwRailScheduleSnapshot(isForce),
+        fetchTwTraLiveBoard(),
       ]);
       setLiveData(rt);
       setCityLive(cl);
       if (fl) setFlightsData(fl);
+      if (rs) setRailSchedule(rs);
+      if (tr) setTraLiveBoard(tr);
+      lastVisSyncRef.current = Date.now();
     } finally {
       setLoadingLive(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshAllLive();
-    const timer = setInterval(refreshAllLive, 5 * 60 * 1000);
-    return () => clearInterval(timer);
+    refreshAllLive(false);
+    const timer = setInterval(() => refreshAllLive(false), 5 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastVisSyncRef.current > 2 * 60 * 1000) {
+        refreshAllLive(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [refreshAllLive]);
 
   const traLiveActive = Boolean(
@@ -1132,7 +1148,7 @@ export default function App() {
         hasUnreadVersion={hasUnreadVersion}
         activeLayerCount={activeLayerCount}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
-        onRefreshLive={refreshAllLive}
+        onRefreshLive={() => refreshAllLive(true)}
         onShareView={handleShareView}
         onOpenChangelog={handleOpenChangelog}
         onOpenRouteSearch={() => {

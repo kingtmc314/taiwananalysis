@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.9.4';
-export const APP_RELEASE_DATE = '2026-12-08';
+export const APP_VERSION = 'v2.9.5';
+export const APP_RELEASE_DATE = '2026-12-09';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.9.5',
+    date: '2026-12-09',
+    title_zh: 'TW InfoMap Pro v2.9.5 — 車站路線零誤判校驗、9 大軌道系統全日時刻表與全自動雙日數據保鮮',
+    title_en: 'TW InfoMap Pro v2.9.5 — Exact Station-Line Membership, Full Daily Timetables Across All 9 Systems & Automated Freshness',
+    highlights_zh: [
+      '徹底修正過去 500 公尺鄰近半徑造成的跨線誤掛（如中正紀念堂僅屬淡水信義/松山新店線、新埔/新埔民生及台鐵海線各站共 25 站精準淨化），並新增板南新埔↔環狀新埔民生、北門↔機捷 A1 地下連通道轉乘標示。',
+      '全臺 9 大系統（高鐵、臺鐵、北捷/新北三鶯、桃園機捷 A1–A22 官方網站時刻表、中捷、高捷、三大輕軌、13 條觀光/林鐵/糖鐵及 5 座高空纜車）全數支援「全日時刻 / 全部班次」完整列表、多線轉乘站路線篩選與點擊任一班次檢視全線停靠。',
+      '全面升級全自動實時更新管線：每日同步抓取「今日＋明日」滾動雙日官方高鐵/臺鐵/桃捷時刻表與健康清單 (`tw-data-manifest.json`)，搭配每小時自動建置部署及前端跨午夜自動切換、5 分鐘定時刷新與回頁觸發同步。',
+    ],
+    highlights_en: [
+      'Replaced 500m proximity bleed with deterministic authoritative station-to-line rules across all 589 stations (eliminating phantom lines on Chiang Kai-shek Memorial Hall, Xinpu, Songjiang Nanjing, TRA Coast stations, etc.) and added Xinpu⇄Xinpu Minsheng and Beimen⇄A1 walk interchanges.',
+      'Enabled complete, filterable, clickable Daily Timetables across all 9 systems — scraping official A1–A22 Taoyuan Metro weekday/holiday schedules from tymetro.com.tw and generating full multi-line schedules for all Taipei/New Taipei/Taichung/Kaohsiung MRT, 3 LRTs, 13 scenic railways, and 5 cable cars.',
+      'Upgraded automatic freshness with rolling 2-day schedule snapshots (`tw-rail-schedule.json` + `tw-rail-schedule-next.json`), `tw-data-manifest.json`, hourly GitHub Pages sync + 4x daily commit workflow, midnight browser rollover, visibility-change refresh, and no-cache busting.',
+    ],
+  },
   {
     version: 'v2.9.4',
     date: '2026-12-08',

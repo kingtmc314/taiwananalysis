@@ -997,32 +997,127 @@ def main():
         if dup:
             continue
 
-        matched_lines = []
+        TPE_CANONICAL_ORDER = ["TPE_BL", "TPE_R", "TPE_G", "TPE_O", "TPE_O2", "TPE_BR", "TPE_Y", "TPE_LB"]
+
+        def resolve_authoritative_lines():
+            ref_u = str(s["ref"] or "").upper().strip()
+            if sys_id == "thsr":
+                return ["THSR"]
+            if sys_id == "txg_mrt":
+                return ["TXG_G"]
+            if sys_id == "ty_mrt":
+                if ref_u.startswith("A"):
+                    return ["TY_COM"] + (["TY_AIR"] if ref_u in TY_EXPRESS_REFS else [])
+                return ["TY_COM"]
+            if sys_id == "lrt":
+                if ref_u.startswith("C"):
+                    return ["KHH_LRT"]
+                if ref_u.startswith("V"):
+                    return ["TPE_DLRT"]
+                if ref_u.startswith("K"):
+                    return ["TPE_KLRT"]
+                return []
+            if sys_id == "khh_mrt":
+                out_k = []
+                for pref in re.findall(r"(RK|OT|R|O)\d+", ref_u):
+                    if pref in ("R", "RK") and "KHH_R" not in out_k:
+                        out_k.append("KHH_R")
+                    elif pref in ("O", "OT") and "KHH_O" not in out_k:
+                        out_k.append("KHH_O")
+                return out_k
+            if sys_id == "tpe_mrt":
+                tpe_set = set()
+                for pref, num_s in re.findall(r"(BL|BR|LB|G|R|O|Y)(\d+)", ref_u):
+                    num = int(num_s)
+                    if pref == "O":
+                        if 1 <= num <= 12:
+                            tpe_set.add("TPE_O")
+                            tpe_set.add("TPE_O2")
+                        elif 13 <= num <= 21:
+                            tpe_set.add("TPE_O")
+                        elif 50 <= num <= 54:
+                            tpe_set.add("TPE_O2")
+                    else:
+                        tpe_set.add(f"TPE_{pref}")
+                # Official single-ref interchanges where OSM encodes only one line code on the node
+                if ref_u == "BL01":
+                    tpe_set.add("TPE_LB")
+                elif ref_u == "BL07":
+                    tpe_set.add("TPE_Y")
+                elif ref_u == "BL23":
+                    tpe_set.add("TPE_BR")
+                elif ref_u in ("G04", "O02", "O17"):
+                    tpe_set.add("TPE_Y")
+                return [lc for lc in TPE_CANONICAL_ORDER if lc in tpe_set]
+            if sys_id == "tra" and ref_u.isdigit():
+                n = int(ref_u.zfill(4))
+                if 1191 <= n <= 1208:
+                    return ["TRA_NEIWAN"]
+                if 2110 <= n <= 2250:
+                    return ["TRA_COAST"]
+                if n == 2260:
+                    return ["TRA_COAST", "TRA_CHENGZHUI"]
+                if n == 3350:
+                    return ["TRA_WEST", "TRA_CHENGZHUI"]
+                if n in (1250, 3360):
+                    return ["TRA_WEST", "TRA_COAST"]
+                if 3431 <= n <= 3436:
+                    return ["TRA_JIJI"]
+                if n == 3430:
+                    return ["TRA_WEST", "TRA_JIJI"]
+                if 4271 <= n <= 4272:
+                    return ["TRA_SHALUN"]
+                if n == 4270:
+                    return ["TRA_WEST", "TRA_SHALUN"]
+                if 7331 <= n <= 7336 or n in (7361, 7362):
+                    return ["TRA_PINGXI"]
+                if n in (7330, 7350, 7360):
+                    return ["TRA_EAST", "TRA_PINGXI"]
+                if n == 920:
+                    return ["TRA_WEST", "TRA_EAST"]
+                if n in (1190, 1210):
+                    return ["TRA_WEST", "TRA_NEIWAN"]
+                if n == 4400:
+                    return ["TRA_WEST", "TRA_SOUTH"]
+                if n == 6000:
+                    return ["TRA_EAST", "TRA_SOUTH"]
+                if 900 <= n <= 1250 or 3140 <= n <= 4400:
+                    return ["TRA_WEST"]
+                if 4410 <= n <= 5240:
+                    return ["TRA_SOUTH"]
+                if 6010 <= n <= 7390:
+                    return ["TRA_EAST"]
+            return []
+
+        final_lines = resolve_authoritative_lines()
         best_snap = [s["lat"], s["lng"]]
         best_dist = float("inf")
 
-        for lcode, lobj in lines_out.items():
-            lsys = lobj["system"]
-            if sys_id == "tra" and lsys != "tra":
+        if final_lines:
+            for lcode in final_lines:
+                lobj = lines_out.get(lcode)
+                if not lobj:
+                    continue
+                cand_pt, d = closest_point_on_tracks([s["lat"], s["lng"]], lobj["lines"])
+                if d < best_dist:
+                    best_dist = d
+                    best_snap = cand_pt
+            if best_dist > 500.0:
                 continue
-            if sys_id == "thsr" and lsys != "thsr":
+        else:
+            # Fallback for non-numeric TRA signal halts (古莊/枋野/陽光小站): closest single same-system track
+            matched_lines = []
+            for lcode, lobj in lines_out.items():
+                if lobj["system"] != sys_id:
+                    continue
+                cand_pt, d = closest_point_on_tracks([s["lat"], s["lng"]], lobj["lines"])
+                if d < 500.0:
+                    matched_lines.append((d, lcode, cand_pt))
+            if not matched_lines:
                 continue
-            if sys_id in ("tpe_mrt", "ty_mrt", "txg_mrt", "khh_mrt", "lrt") and lsys != sys_id:
-                continue
-            cand_pt, d = closest_point_on_tracks([s["lat"], s["lng"]], lobj["lines"])
-            if d < 500.0:
-                matched_lines.append((d, lcode))
-            if d < best_dist:
-                best_dist = d
-                best_snap = cand_pt
-
-        if not matched_lines or best_dist > 500.0:
-            continue
-
-        matched_lines.sort()
-        final_lines = [lc for _, lc in matched_lines]
-        if sys_id == "ty_mrt" and s["ref"].startswith("A"):
-            final_lines = ["TY_COM"] + (["TY_AIR"] if s["ref"] in TY_EXPRESS_REFS else [])
+            matched_lines.sort()
+            best_dist, best_lc, best_snap = matched_lines[0]
+            final_lines = [best_lc]
 
         final_lat, final_lng = best_snap if (30.0 < best_dist <= 450.0) else (s["lat"], s["lng"])
         code_base = s["ref"] or s["uid"]

@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
-"""Fetch official daily THSR (www.thsrc.com.tw) & TRA (ods.railway.gov.tw) timetables into public/data/tw-rail-schedule.json."""
+"""Fetch official daily THSR (www.thsrc.com.tw), TRA (ods.railway.gov.tw) & Taoyuan Metro (tymetro.com.tw) timetables into public/data/tw-rail-schedule.json and rolling next-day public/data/tw-rail-schedule-next.json."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 import os
 import re
 import ssl
 import sys
+import time
 import urllib.parse
 import urllib.request
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT_DIR, "public", "data")
 OUT_PATH = os.path.join(DATA_DIR, "tw-rail-schedule.json")
+NEXT_OUT_PATH = os.path.join(DATA_DIR, "tw-rail-schedule-next.json")
 TRACKS_PATH = os.path.join(DATA_DIR, "tw-rail-tracks.json")
 
 THSR_SEARCH_URL = "https://www.thsrc.com.tw/TimeTable/Search"
 TRA_ODS_LIST_URL = "https://ods.railway.gov.tw/tra-ods-web/ods/download/dataResource/railway_schedule/JSON/list.json"
+TYMETRO_URL_TMPL = "https://www.tymetro.com.tw/tymetro-new/tw/_pages/travel-guide/timetable-{slug}"
 
 MISSING_TRA_REFS = {
     "0900": "基隆",
@@ -166,8 +170,9 @@ def build_tra_station_map():
     return stns
 
 
-def fetch_tra_daily(today_compact, tra_stations):
-    html_list = http_req(TRA_ODS_LIST_URL)
+def fetch_tra_daily(today_compact, tra_stations, html_list=None):
+    if html_list is None:
+        html_list = http_req(TRA_ODS_LIST_URL)
     matches = re.findall(
         r'href=["\'](/tra-ods-web/ods/download/[^"\']+)["\'][^>]*>\s*([0-9]{8}\.json)\s*<',
         html_list,
@@ -220,9 +225,134 @@ def fetch_tra_daily(today_compact, tra_stations):
     return tra_trains
 
 
+TY_KIND_MAP = {
+    "des01": 1,  # 直達車 (A1,A3,A8,A12,A13)
+    "des02": 2,  # 尖峰增停直達車 (延駛A18/A21)
+    "des03": 3,  # 普通車 (每站停靠)
+    "des04": 4,  # 增開往機場服務班次
+    "des05": 5,  # 尖峰跳站普通車
+}
+
+
+def _fetch_single_ty_station(n):
+    slug = "A14a" if n == 14 else f"A{n}"
+    key = "A14A" if n == 14 else f"A{n}"
+    req_url = TYMETRO_URL_TMPL.format(slug=slug)
+    html = None
+    last_err = None
+    for attempt in range(3):
+        try:
+            html = http_req(req_url, timeout=25)
+            if html and "<table" in html:
+                break
+        except Exception as e:
+            last_err = e
+            time.sleep(0.8 * (attempt + 1))
+    if not html or "<table" not in html:
+        raise RuntimeError(f"TyMetro {key} failed: {last_err}")
+
+    wd = []
+    hd = []
+    tbs = re.findall(r"<table.*?</table>", html, flags=re.S)
+    for ti, tb in enumerate(tbs):
+        trs = re.findall(r"<tr.*?</tr>", tb, flags=re.S)
+        if not trs:
+            continue
+        hdr = re.sub(r"<[^>]+>", "", trs[0])
+        if "往台北" in hdr:
+            direction = 1
+        elif "往機場" in hdr or "往中壢" in hdr:
+            direction = 0
+        else:
+            continue
+
+        bucket = wd if ti < 2 else hd
+        for tr in trs:
+            hm = re.search(r'<th[^>]*scope=["\']?row["\']?[^>]*>\s*(\d{1,2})\s*</th>', tr)
+            if not hm:
+                continue
+            hr = int(hm.group(1))
+            for td in re.findall(r"<td.*?</td>", tr, flags=re.S):
+                td_clean = re.sub(r"<div[^>]*sr-only.*?</div>", "", td, flags=re.S)
+                cls_m = re.search(r"\b(des0[1-9])\b", td_clean)
+                mn_m = re.search(r">\s*(\d{1,2})\s*<", td_clean) or re.search(
+                    r"\b(\d{1,2})\b", re.sub(r"<[^>]+>", " ", td_clean)
+                )
+                if not mn_m:
+                    continue
+                mn = int(mn_m.group(1))
+                dep_min = (hr + 24 if hr < 4 else hr) * 60 + mn
+                kind = TY_KIND_MAP.get(cls_m.group(1) if cls_m else "des03", 3)
+                bucket.append([dep_min, direction, kind])
+
+    wd.sort(key=lambda x: (x[0], x[1], x[2]))
+    hd.sort(key=lambda x: (x[0], x[1], x[2]))
+    return key, {"wd": wd, "hd": hd if hd and hd != wd else "same"}
+
+
+def fetch_ty_mrt_timetables(prev_ty_mrt=None):
+    prev_stns = (prev_ty_mrt or {}).get("stations") or {}
+    stations = {}
+    errors = []
+
+    def _safe_fetch(n):
+        key = "A14A" if n == 14 else f"A{n}"
+        try:
+            return _fetch_single_ty_station(n)
+        except Exception as e:
+            errors.append(f"{key}:{e}")
+            return key, prev_stns.get(key)
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for key, rec in ex.map(_safe_fetch, range(1, 23)):
+            if rec and len(rec.get("wd") or []) >= 40:
+                stations[key] = rec
+
+    if len(stations) < 20 and len(prev_stns) >= 22:
+        print(
+            f"[RailSchedule] TyMetro partial fetch ({len(stations)}/22, errs={errors[:3]}); keeping previous tyMrt.",
+            file=sys.stderr,
+        )
+        return prev_ty_mrt
+
+    if errors:
+        print(f"[RailSchedule] TyMetro fallback/warnings: {errors[:4]}", file=sys.stderr)
+
+    return {
+        "source": "tymetro.com.tw Official Station Timetables (A1-A22)",
+        "fetchedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "kinds": {
+            "1": "直達車",
+            "2": "尖峰增停直達車",
+            "3": "普通車",
+            "4": "機場區間車",
+            "5": "跳站普通車",
+        },
+        "stations": {k: stations[k] for k in sorted(stations.keys(), key=lambda x: (int(re.sub(r"\D", "", x) or 0), x))},
+    }
+
+
+def _read_json_safe(path):
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def _write_json_atomic(path, payload):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp_path = path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp_path, path)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--if-stale", action="store_true", help="Skip fetch if today's valid schedule already exists")
+    parser.add_argument("--if-stale", action="store_true", help="Skip fetch if today + next rolling schedules and TyMetro are valid")
     args = parser.parse_args()
 
     now_tw = taipei_now()
@@ -230,26 +360,42 @@ def main():
     today_slash = now_tw.strftime("%Y/%m/%d")
     today_compact = now_tw.strftime("%Y%m%d")
 
-    if args.if_stale and os.path.exists(OUT_PATH):
-        try:
-            with open(OUT_PATH, "r", encoding="utf-8") as f:
-                cur = json.load(f)
-            if (
-                cur.get("date") == today_dash
-                and len(cur.get("thsr") or []) >= 120
-                and len(cur.get("tra") or []) >= 700
-            ):
-                print(
-                    f"[RailSchedule] {OUT_PATH} already fresh for {today_dash} "
-                    f"(THSR={len(cur['thsr'])}, TRA={len(cur['tra'])}); skipping."
-                )
-                return 0
-        except Exception as e:
-            print(f"[RailSchedule] Existing snapshot unreadable ({e}); refreshing.")
+    tmr_tw = now_tw + datetime.timedelta(days=1)
+    tmr_dash = tmr_tw.strftime("%Y-%m-%d")
+    tmr_slash = tmr_tw.strftime("%Y/%m/%d")
+    tmr_compact = tmr_tw.strftime("%Y%m%d")
+
+    cur = _read_json_safe(OUT_PATH) or {}
+    cur_next = _read_json_safe(NEXT_OUT_PATH) or {}
+    prev_ty_mrt = cur.get("tyMrt")
+
+    if args.if_stale:
+        today_ok = (
+            cur.get("date") == today_dash
+            and cur.get("nextDate") == tmr_dash
+            and len(cur.get("thsr") or []) >= 120
+            and len(cur.get("tra") or []) >= 700
+            and len((cur.get("tyMrt") or {}).get("stations") or {}) >= 22
+        )
+        next_ok = (
+            cur_next.get("date") == tmr_dash
+            and len(cur_next.get("thsr") or []) >= 120
+            and len(cur_next.get("tra") or []) >= 700
+            and len((cur_next.get("tyMrt") or {}).get("stations") or {}) >= 22
+        )
+        if today_ok and next_ok:
+            print(
+                f"[RailSchedule] {OUT_PATH} & next rolling snapshot already fresh for {today_dash}/{tmr_dash} "
+                f"(THSR={len(cur['thsr'])}, TRA={len(cur['tra'])}, tyMrt=22); skipping."
+            )
+            return 0
+
+    tra_stations = build_tra_station_map()
+    tra_html_list = http_req(TRA_ODS_LIST_URL)
 
     thsr_stations, thsr_trains = fetch_thsr_daily(today_slash)
-    tra_stations = build_tra_station_map()
-    tra_trains = fetch_tra_daily(today_compact, tra_stations)
+    tra_trains = fetch_tra_daily(today_compact, tra_stations, tra_html_list)
+    ty_mrt = fetch_ty_mrt_timetables(prev_ty_mrt)
 
     if len(thsr_trains) < 120 or len(tra_trains) < 700:
         print(
@@ -259,10 +405,12 @@ def main():
         )
         return 1
 
+    gen_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     payload = {
         "date": today_dash,
-        "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "source": "THSRC & TRA Official Daily Timetable",
+        "nextDate": tmr_dash,
+        "generatedAt": gen_utc,
+        "source": "THSRC, TRA & TyMetro Official Daily Timetable",
         "thsrCount": len(thsr_trains),
         "traCount": len(tra_trains),
         "thsrStations": thsr_stations,
@@ -270,17 +418,41 @@ def main():
         "thsr": thsr_trains,
         "tra": tra_trains,
     }
+    if ty_mrt:
+        payload["tyMrt"] = ty_mrt
 
-    os.makedirs(DATA_DIR, exist_ok=True)
-    tmp_path = OUT_PATH + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-    os.replace(tmp_path, OUT_PATH)
+    _write_json_atomic(OUT_PATH, payload)
     print(
         f"Wrote {OUT_PATH} ({os.path.getsize(OUT_PATH):,} bytes): "
-        f"date={today_dash}, THSR={len(thsr_trains)}, TRA={len(tra_trains)}, "
-        f"thsrStns={len(thsr_stations)}, traStns={len(tra_stations)}"
+        f"date={today_dash}, nextDate={tmr_dash}, THSR={len(thsr_trains)}, TRA={len(tra_trains)}, "
+        f"tyMrtStns={len((ty_mrt or {}).get('stations') or {})}"
     )
+
+    try:
+        tmr_thsr_stns, tmr_thsr = fetch_thsr_daily(tmr_slash)
+        tmr_tra = fetch_tra_daily(tmr_compact, tra_stations, tra_html_list)
+        if len(tmr_thsr) >= 120 and len(tmr_tra) >= 700:
+            next_payload = {
+                "date": tmr_dash,
+                "generatedAt": gen_utc,
+                "source": "THSRC, TRA & TyMetro Official Daily Timetable (Rolling Next Day)",
+                "thsrCount": len(tmr_thsr),
+                "traCount": len(tmr_tra),
+                "thsrStations": tmr_thsr_stns,
+                "traStations": tra_stations,
+                "thsr": tmr_thsr,
+                "tra": tmr_tra,
+            }
+            if ty_mrt:
+                next_payload["tyMrt"] = ty_mrt
+            _write_json_atomic(NEXT_OUT_PATH, next_payload)
+            print(
+                f"Wrote {NEXT_OUT_PATH} ({os.path.getsize(NEXT_OUT_PATH):,} bytes): "
+                f"date={tmr_dash}, THSR={len(tmr_thsr)}, TRA={len(tmr_tra)}"
+            )
+    except Exception as next_exc:
+        print(f"[RailSchedule] Rolling next-day fetch warning ({next_exc}); today snapshot updated.", file=sys.stderr)
+
     return 0
 
 
@@ -290,3 +462,4 @@ if __name__ == "__main__":
     except Exception as exc:
         print(f"[RailSchedule] Failed ({exc}); keeping any existing snapshot.", file=sys.stderr)
         sys.exit(1)
+
