@@ -610,7 +610,7 @@ export default function TWMapCanvas({
     const nlscAttr = '© <a href="https://maps.nlsc.gov.tw/" target="_blank">國土測繪中心 NLSC</a>';
     const osmAttr = '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
 
-    // Always mount a fast global CDN underlay so zooming/panning never reveals bare gray gaps
+    // Always mount a fast free CDN underlay so zooming/panning never reveals bare gray gaps or API-key watermarks
     const underlayLayer =
       basemap === 'nlsc_sat'
         ? L.tileLayer(
@@ -624,15 +624,26 @@ export default function TWMapCanvas({
               zIndex: 1,
             }
           )
-        : L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
-            subdomains: 'abcd',
-            attribution: '© OpenStreetMap / CARTO',
-            maxNativeZoom: 19,
-            maxZoom: 19,
-            keepBuffer: 6,
-            updateWhenZooming: false,
-            zIndex: 1,
-          });
+        : basemap === 'osm'
+          ? L.tileLayer(
+              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+              {
+                attribution: '© Esri',
+                maxNativeZoom: 18,
+                maxZoom: 19,
+                keepBuffer: 6,
+                updateWhenZooming: false,
+                zIndex: 1,
+              }
+            )
+          : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              attribution: osmAttr,
+              maxNativeZoom: 19,
+              maxZoom: 19,
+              keepBuffer: 6,
+              updateWhenZooming: false,
+              zIndex: 1,
+            });
     underlayLayer.addTo(map);
     fallbackTileRef.current = underlayLayer;
 
@@ -645,7 +656,7 @@ export default function TWMapCanvas({
     } else if (basemap === 'nlsc_sat') {
       url = 'https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}';
     } else if (basemap === 'osm') {
-      url = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+      url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
       attr = osmAttr;
     }
 

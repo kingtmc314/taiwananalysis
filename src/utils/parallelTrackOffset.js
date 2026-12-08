@@ -37,6 +37,21 @@ function laneRank(code) {
   return PARALLEL_LANE_RANK[code] ?? 90;
 }
 
+const TRUE_CORUNNING_PAIRS = new Set([
+  'TY_AIR|TY_COM',
+  'TPE_O|TPE_O2',
+  'THSR|TRA_WEST',
+  'TRA_EAST|TRA_PINGXI',
+]);
+
+function isTrueCorunningPair(codeA, codeB, lat = null) {
+  if (!codeA || !codeB || codeA === codeB) return false;
+  const key = codeA < codeB ? `${codeA}|${codeB}` : `${codeB}|${codeA}`;
+  if (!TRUE_CORUNNING_PAIRS.has(key)) return false;
+  if (key === 'THSR|TRA_WEST' && Number.isFinite(lat) && lat < 24.97) return false;
+  return true;
+}
+
 function toMeters(pt) {
   return [pt[1] * KX, pt[0] * KY];
 }
@@ -112,10 +127,10 @@ export function computeParallelRailTracks(visibleEntries, zoomLevel = 10) {
   }
 
   const metersPerPx = (156543.03392 * COS_TW) / Math.pow(2, zoomLevel || 10);
-  const overlapDistM = Math.min(2400, Math.max(55, 7.5 * metersPerPx));
-  const laneSpacingPx = zoomLevel >= 13 ? 5.2 : zoomLevel >= 11 ? 4.4 : 3.4;
-  const laneSpacingM = laneSpacingPx * metersPerPx;
-  const cellSize = Math.max(overlapDistM, 75);
+  const overlapDistM = 35;
+  const laneSpacingPx = zoomLevel >= 14 ? 4.4 : zoomLevel >= 12 ? 4.0 : 3.2;
+  const laneSpacingM = Math.min(260, laneSpacingPx * metersPerPx);
+  const cellSize = 60;
 
   // 1. Pre-project all line vertices & compute tangents + clamped miter normals
   const prepared = [];
@@ -219,11 +234,11 @@ export function computeParallelRailTracks(visibleEntries, zoomLevel = 10) {
             if (!cell) continue;
             for (let k = 0; k < cell.length; k++) {
               const cand = cell[k];
-              if (cand.code === entry.code) continue;
+              if (cand.code === entry.code || !isTrueCorunningPair(entry.code, cand.code, seg.origPts[i]?.[0])) continue;
               const hit = distPtToSegM(px, py, cand.ax, cand.ay, cand.bx, cand.by);
               if (hit.dist > overlapDistM) continue;
               const align = Math.abs(tx * hit.tx + ty * hit.ty);
-              if (align < 0.68) continue;
+              if (align < 0.85) continue;
               const prev = bestByCode.get(cand.code);
               if (!prev || hit.dist < prev.dist) {
                 bestByCode.set(cand.code, hit);
@@ -249,6 +264,25 @@ export function computeParallelRailTracks(visibleEntries, zoomLevel = 10) {
           }
         }
         rawOffsets[i] = lanePos * laneSpacingM * dirSign;
+      }
+
+      // Suppress isolated 1-2 vertex crossing blips
+      let runStart = 0;
+      while (runStart < n) {
+        if (Math.abs(rawOffsets[runStart]) < 1e-4) {
+          runStart += 1;
+          continue;
+        }
+        let runEnd = runStart;
+        while (runEnd < n && Math.abs(rawOffsets[runEnd]) >= 1e-4) runEnd += 1;
+        if (runEnd - runStart < 3) {
+          for (let r = runStart; r < runEnd; r++) rawOffsets[r] = 0;
+        }
+        runStart = runEnd;
+      }
+
+      if (!rawOffsets.some((v) => Math.abs(v) >= 1e-4)) {
+        return seg.origPts;
       }
 
       const smoothed = smoothOffsets(rawOffsets, 2);

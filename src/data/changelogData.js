@@ -1,7 +1,21 @@
-export const APP_VERSION = 'v2.9.2';
+export const APP_VERSION = 'v2.9.3';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.9.3',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.9.3 — 全非共軌鐵路 0m 精準貼合 OSM・免金鑰極速底圖替換',
+    title_en: 'TW InfoMap Pro v2.9.3 — Strict 0m OSM Alignment for Non-Shared Railways & Clean OSM/Esri Tiles',
+    highlights_zh: [
+      '徹底消除「非共軌卻出現並行偏移」：將平行分軌演算法由隨縮放擴大搜尋（最高達 1.3 公里誤吸）收緊至僅針對全臺四大真實物理共軌區段（機捷紫/藍直達普通共用段、北捷中和新蘆大橋頭共用段、台北地下段高鐵/台鐵、瑞芳—三貂嶺東部幹線/平溪支線）於 35 公尺內進行側並排偏移，全數非共軌線路與彰化以南高鐵/海線於 z6–z19 均維持 0.0 公尺完全貼合 OSM 實軌。',
+      '更換快速緩衝底圖來源為免費無浮水印繁體中文 OpenStreetMap 與 Esri World Street Map，徹底消除偶發顯示 CARTO「API KEY REQUIRED」字樣的狀況，確保 NLSC 台灣圖磚載入或備援時畫面永遠清晰乾淨。',
+    ],
+    highlights_en: [
+      'Restricted parallel rail separation strictly to the 4 genuine shared physical corridors (TY_AIR/TY_COM, TPE_O/TPE_O2, Taipei THSR/TRA_WEST, Ruifang–Sandiaoling TRA_EAST/TRA_PINGXI) within 35m & high tangent alignment, keeping all 16 non-shared railways 0.0m locked to OSM at every zoom level.',
+      'Replaced CartoDB tile underlay with free, watermark-free OpenStreetMap and Esri World Street Map layers to guarantee clean basemap fallback when NLSC tiles experience latency or blocking.',
+    ],
+  },
   {
     version: 'v2.9.2',
     date: '2026-12-08',

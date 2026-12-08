@@ -26,6 +26,7 @@ import {
   estimateLiveTaiwanVehicles,
   matchRealTrackLeg,
 } from '../src/utils/twVehicleEstimator.js';
+import { computeParallelRailTracks } from '../src/utils/parallelTrackOffset.js';
 import { haversineKm } from '../src/utils/metrics.js';
 
 const tracksPath = path.resolve(process.cwd(), 'public/data/tw-rail-tracks.json');
@@ -682,6 +683,64 @@ await check('Physical stopping & dwelling across THSR, TRA, MRT, and LRT (zero m
   assert.ok(movedDwell && movedDwell.dwelling && movedDwell.speedKmh === 0, `${mrtLrtDwell.id} still dwelling 5s later`);
   const dispM = haversineKm([mrtLrtDwell.lat, mrtLrtDwell.lng], [movedDwell.lat, movedDwell.lng]) * 1000;
   assert.ok(dispM < 0.1, `Dwelling ${mrtLrtDwell.id} stationary on platform (moved ${dispM.toFixed(3)}m)`);
+});
+
+await check('Non-co-running rail tracks stay 0.0m locked to OSM across zooms 10-15 while true shared corridors separate', async () => {
+  const allEntries = Object.entries(railTracks.lines).map(([code, obj]) => ({
+    code,
+    paths: obj.lines,
+  }));
+  const nonShared = [
+    'TPE_BL', 'TPE_R', 'TPE_G', 'TPE_BR', 'TPE_Y',
+    'TXG_G', 'KHH_R', 'KHH_O', 'KHH_LRT', 'TPE_DLRT', 'TPE_KLRT',
+    'TRA_COAST', 'TRA_SOUTH', 'TRA_NEIWAN', 'TRA_JIJI', 'TRA_SHALUN',
+  ];
+
+  for (const z of [10, 12, 13, 14, 15]) {
+    const shifted = computeParallelRailTracks(allEntries, z);
+    for (const lc of nonShared) {
+      const origSegs = railTracks.lines[lc]?.lines || [];
+      const outSegs = shifted[lc] || [];
+      let maxShiftM = 0;
+      origSegs.forEach((seg, si) => {
+        seg.forEach((pt, pi) => {
+          const sp = outSegs[si]?.[pi];
+          assert.ok(sp, `${lc}[${si}][${pi}] present`);
+          const d = haversineKm(pt, sp) * 1000;
+          if (d > maxShiftM) maxShiftM = d;
+        });
+      });
+      assert.ok(maxShiftM < 0.001, `Non-co-running ${lc} at z=${z} stayed 0m on OSM (got ${maxShiftM.toFixed(2)}m)`);
+    }
+
+    // THSR south of Shulin (lat < 24.95) does not co-run and must remain 0.0m on OSM
+    const thsrOrig = railTracks.lines.THSR.lines;
+    const thsrOut = shifted.THSR || [];
+    let maxThsrSouthM = 0;
+    thsrOrig.forEach((seg, si) => {
+      seg.forEach((pt, pi) => {
+        if (pt[0] >= 24.95) return;
+        const d = haversineKm(pt, thsrOut[si][pi]) * 1000;
+        if (d > maxThsrSouthM) maxThsrSouthM = d;
+      });
+    });
+    assert.ok(maxThsrSouthM < 0.001, `THSR south of Shulin at z=${z} stayed 0m on OSM (got ${maxThsrSouthM.toFixed(2)}m)`);
+  }
+
+  // All 4 genuine co-running corridors separate cleanly at z=13
+  const z13 = computeParallelRailTracks(allEntries, 13);
+  for (const lc of ['TY_AIR', 'TY_COM', 'TPE_O', 'TPE_O2', 'THSR', 'TRA_WEST', 'TRA_EAST', 'TRA_PINGXI']) {
+    const origSegs = railTracks.lines[lc].lines;
+    const outSegs = z13[lc] || [];
+    let maxD = 0;
+    origSegs.forEach((seg, si) => {
+      seg.forEach((pt, pi) => {
+        const d = haversineKm(pt, outSegs[si][pi]) * 1000;
+        if (d > maxD) maxD = d;
+      });
+    });
+    assert.ok(maxD > 5, `Genuine shared corridor ${lc} separates at z=13 (maxD=${maxD.toFixed(1)}m)`);
+  }
 });
 
 console.log(`ALL ${passed} RAIL FACT VERIFICATION CHECKS PASSED!`);
