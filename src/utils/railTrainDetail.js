@@ -547,38 +547,58 @@ export function lookupTrainDetail(
     const lastArrM = rawStops[rawStops.length - 1]?.[1] ?? rawStops[rawStops.length - 1]?.[2] ?? firstDepM;
     const totalDurationMin = Math.max(1, lastArrM - firstDepM);
 
-    let activeIdx = -1;
+    const effNowThsr =
+      curMin < firstDepM - 2 && curMin + 1440 >= firstDepM - 2 && curMin + 1440 <= lastArrM + 1
+        ? curMin + 1440
+        : curMin;
     let isRunning = false;
-    let dwellNextIdx = -1;
-    let prevStationZh = `${startZh}站`;
-    let nextStationZh = `${endZh}站`;
-    let nextPlatform = '';
-    let etaMin = null;
+    let livePhase = 'upcoming';
+    let dwellingIdx = -1;
+    let prevIdx = -1;
+    let nextIdx = -1;
     let progressPct = 0;
 
-    if (curMin >= firstDepM - 2 && curMin <= lastArrM + 1) {
+    if (effNowThsr >= firstDepM - 2 && effNowThsr <= lastArrM + 1) {
       isRunning = true;
-      for (let i = 0; i < rawStops.length - 1; i++) {
-        const a = rawStops[i];
-        const b = rawStops[i + 1];
-        if (curMin >= a[1] && curMin <= a[2]) {
-          activeIdx = i;
-          dwellNextIdx = i + 1;
-          break;
-        }
-        if (curMin >= a[2] && curMin <= b[1]) {
-          activeIdx = i;
-          dwellNextIdx = i + 1;
-          break;
+      if (effNowThsr <= firstDepM) {
+        dwellingIdx = 0;
+        prevIdx = -1;
+        nextIdx = rawStops.length > 1 ? 1 : -1;
+        livePhase = 'dwelling';
+      } else {
+        for (let i = 0; i < rawStops.length - 1; i++) {
+          const a = rawStops[i];
+          const b = rawStops[i + 1];
+          if (effNowThsr >= a[1] - 0.15 && effNowThsr <= a[2] + 0.35) {
+            dwellingIdx = i;
+            prevIdx = i > 0 ? i - 1 : -1;
+            nextIdx = i + 1;
+            livePhase = 'dwelling';
+            break;
+          }
+          if (effNowThsr > a[2] + 0.35 && effNowThsr <= b[1]) {
+            prevIdx = i;
+            nextIdx = i + 1;
+            livePhase = b[1] - effNowThsr <= 1.2 ? 'arriving' : 'enroute';
+            break;
+          }
         }
       }
-      if (activeIdx === -1 && curMin >= rawStops[rawStops.length - 1][1] - 1) {
-        activeIdx = rawStops.length - 1;
-        dwellNextIdx = rawStops.length - 1;
+      const lastArr = rawStops[rawStops.length - 1][1];
+      if (dwellingIdx === -1 && prevIdx === -1 && effNowThsr >= lastArr - 0.5) {
+        dwellingIdx = rawStops.length - 1;
+        prevIdx = Math.max(0, rawStops.length - 2);
+        nextIdx = -1;
+        livePhase = 'dwelling';
       }
-      progressPct = Math.max(0, Math.min(100, Math.round(((curMin - firstDepM) / totalDurationMin) * 100)));
-    } else if (curMin > lastArrM + 1) {
+      progressPct = Math.max(0, Math.min(100, Math.round(((effNowThsr - firstDepM) / totalDurationMin) * 100)));
+    } else if (effNowThsr > lastArrM + 1) {
+      livePhase = 'finished';
       progressPct = 100;
+    } else {
+      livePhase = 'upcoming';
+      nextIdx = 0;
+      progressPct = 0;
     }
 
     const stops = rawStops.map(([sid, arrM, depM], i) => {
@@ -588,12 +608,19 @@ export function lookupTrainDetail(
       const dwellMin = Math.max(0, (depM ?? arrM) - arrM);
       const cumMin = Math.max(0, arrM - firstDepM);
       let status = 'upcoming';
-      if (isRunning) {
-        if (i < activeIdx) status = 'passed';
-        else if (i === activeIdx) status = 'current';
-        else if (i === dwellNextIdx) status = 'next';
-      } else if (curMin > lastArrM + 1) {
+      if (livePhase === 'dwelling') {
+        if (i === dwellingIdx) status = 'current';
+        else if (prevIdx >= 0 && i === prevIdx) status = 'prev';
+        else if (nextIdx >= 0 && i === nextIdx) status = 'next';
+        else if (i < dwellingIdx) status = 'passed';
+      } else if (livePhase === 'arriving' || livePhase === 'enroute') {
+        if (i < prevIdx) status = 'passed';
+        else if (i === prevIdx) status = 'prev';
+        else if (i === nextIdx) status = livePhase === 'arriving' ? 'arriving' : 'next';
+      } else if (livePhase === 'finished') {
         status = 'passed';
+      } else if (i === 0) {
+        status = 'next';
       }
       return {
         index: i,
@@ -618,14 +645,15 @@ export function lookupTrainDetail(
       };
     });
 
-    if (isRunning && activeIdx >= 0) {
-      const pStop = stops[activeIdx];
-      const nStop = stops[dwellNextIdx] || pStop;
-      prevStationZh = `${pStop.nameZh}站`;
-      nextStationZh = `${nStop.nameZh}站`;
-      nextPlatform = nStop.platform;
-      etaMin = Math.max(0, Math.round(nStop.arrM - curMin));
-    }
+    const atStop = livePhase === 'dwelling' && dwellingIdx >= 0 ? stops[dwellingIdx] : null;
+    const pStop = prevIdx >= 0 ? stops[prevIdx] : null;
+    const nStop = nextIdx >= 0 ? stops[nextIdx] : null;
+    const etaMin =
+      livePhase === 'upcoming'
+        ? Math.max(1, Math.round(firstDepM - effNowThsr))
+        : nStop
+          ? Math.max(0, Math.round(nStop.arrM - effNowThsr))
+          : null;
 
     const callingPatternZh =
       stops.length >= 11 ? '各站停靠' : stops.length <= 6 ? `直達跳蛙 (停靠 ${stops.length} 站)` : `標準停靠 (共 ${stops.length} 站)`;
@@ -654,15 +682,20 @@ export function lookupTrainDetail(
       totalDurationMin,
       callingPatternZh,
       isRunning,
+      livePhase,
       hasLiveBoard: Boolean(trainRef.hasLiveBoard),
       hasOfficial: true,
       delayMin: 0,
-      prevStationZh,
-      nextStationZh,
-      nextPlatform,
+      atStationZh: atStop ? `${atStop.nameZh}站` : '',
+      atPlatform: atStop?.platform || '',
+      prevStationZh: pStop ? `${pStop.nameZh}站` : '',
+      prevDepTime: pStop?.depTime || '',
+      nextStationZh: nStop ? `${nStop.nameZh}站` : '',
+      nextPlatform: nStop?.platform || '',
+      nextArrTime: nStop ? (livePhase === 'upcoming' ? nStop.depTime : nStop.arrTime) : '',
       etaMin,
       progressPct,
-      speedKmh: serviceClass === '直達車' ? 285 : 245,
+      speedKmh: livePhase === 'dwelling' ? 0 : serviceClass === '直達車' ? 285 : 245,
       specs,
       fare,
       stops,
@@ -683,35 +716,59 @@ export function lookupTrainDetail(
     const lastArrM = (rawStops[rawStops.length - 1]?.[1] ?? rawStops[rawStops.length - 1]?.[2] ?? firstDepM) + delayMin;
     const totalDurationMin = Math.max(1, (rawStops[rawStops.length - 1]?.[1] ?? 0) - (rawStops[0]?.[2] ?? 0));
 
-    let activeIdx = -1;
+    const effNowTra =
+      curMin < firstDepM - 2 && curMin + 1440 >= firstDepM - 2 && curMin + 1440 <= lastArrM + 1
+        ? curMin + 1440
+        : curMin;
     let isRunning = false;
-    let dwellNextIdx = -1;
+    let livePhase = 'upcoming';
+    let dwellingIdx = -1;
+    let prevIdx = -1;
+    let nextIdx = -1;
     let progressPct = 0;
 
-    if (curMin >= firstDepM - 2 && curMin <= lastArrM + 1) {
+    if (effNowTra >= firstDepM - 2 && effNowTra <= lastArrM + 1) {
       isRunning = true;
-      for (let i = 0; i < rawStops.length - 1; i++) {
-        const aArr = rawStops[i][1] + delayMin;
-        const aDep = rawStops[i][2] + delayMin;
-        const bArr = rawStops[i + 1][1] + delayMin;
-        if (curMin >= aArr && curMin <= aDep) {
-          activeIdx = i;
-          dwellNextIdx = i + 1;
-          break;
-        }
-        if (curMin >= aDep && curMin <= bArr) {
-          activeIdx = i;
-          dwellNextIdx = i + 1;
-          break;
+      if (effNowTra <= firstDepM) {
+        dwellingIdx = 0;
+        prevIdx = -1;
+        nextIdx = rawStops.length > 1 ? 1 : -1;
+        livePhase = 'dwelling';
+      } else {
+        for (let i = 0; i < rawStops.length - 1; i++) {
+          const aArr = rawStops[i][1] + delayMin;
+          const aDep = rawStops[i][2] + delayMin;
+          const bArr = rawStops[i + 1][1] + delayMin;
+          if (effNowTra >= aArr - 0.15 && effNowTra <= aDep + 0.35) {
+            dwellingIdx = i;
+            prevIdx = i > 0 ? i - 1 : -1;
+            nextIdx = i + 1;
+            livePhase = 'dwelling';
+            break;
+          }
+          if (effNowTra > aDep + 0.35 && effNowTra <= bArr) {
+            prevIdx = i;
+            nextIdx = i + 1;
+            livePhase = bArr - effNowTra <= 1.2 ? 'arriving' : 'enroute';
+            break;
+          }
         }
       }
-      if (activeIdx === -1 && curMin >= rawStops[rawStops.length - 1][1] + delayMin - 1) {
-        activeIdx = rawStops.length - 1;
-        dwellNextIdx = rawStops.length - 1;
+      const lastArr = rawStops[rawStops.length - 1][1] + delayMin;
+      if (dwellingIdx === -1 && prevIdx === -1 && effNowTra >= lastArr - 0.5) {
+        dwellingIdx = rawStops.length - 1;
+        prevIdx = Math.max(0, rawStops.length - 2);
+        nextIdx = -1;
+        livePhase = 'dwelling';
       }
-      progressPct = Math.max(0, Math.min(100, Math.round(((curMin - firstDepM) / Math.max(1, lastArrM - firstDepM)) * 100)));
-    } else if (curMin > lastArrM + 1) {
+      progressPct = Math.max(0, Math.min(100, Math.round(((effNowTra - firstDepM) / Math.max(1, lastArrM - firstDepM)) * 100)));
+    } else if (effNowTra > lastArrM + 1) {
+      livePhase = 'finished';
       progressPct = 100;
+    } else {
+      livePhase = 'upcoming';
+      nextIdx = 0;
+      progressPct = 0;
     }
 
     const stops = rawStops.map(([sid, arrM, depM], i) => {
@@ -722,12 +779,19 @@ export function lookupTrainDetail(
       const dwellMin = Math.max(0, (depM ?? arrM) - arrM);
       const cumMin = Math.max(0, arrM - (rawStops[0]?.[2] ?? rawStops[0]?.[1] ?? 0));
       let status = 'upcoming';
-      if (isRunning) {
-        if (i < activeIdx) status = 'passed';
-        else if (i === activeIdx) status = 'current';
-        else if (i === dwellNextIdx) status = 'next';
-      } else if (curMin > lastArrM + 1) {
+      if (livePhase === 'dwelling') {
+        if (i === dwellingIdx) status = 'current';
+        else if (prevIdx >= 0 && i === prevIdx) status = 'prev';
+        else if (nextIdx >= 0 && i === nextIdx) status = 'next';
+        else if (i < dwellingIdx) status = 'passed';
+      } else if (livePhase === 'arriving' || livePhase === 'enroute') {
+        if (i < prevIdx) status = 'passed';
+        else if (i === prevIdx) status = 'prev';
+        else if (i === nextIdx) status = livePhase === 'arriving' ? 'arriving' : 'next';
+      } else if (livePhase === 'finished') {
         status = 'passed';
+      } else if (i === 0) {
+        status = 'next';
       }
       return {
         index: i,
@@ -753,8 +817,9 @@ export function lookupTrainDetail(
       };
     });
 
-    const pStop = activeIdx >= 0 ? stops[activeIdx] : stops[0];
-    const nStop = activeIdx >= 0 ? (stops[dwellNextIdx] || pStop) : stops[Math.min(1, stops.length - 1)];
+    const atStop = livePhase === 'dwelling' && dwellingIdx >= 0 ? stops[dwellingIdx] : null;
+    const pStop = prevIdx >= 0 ? stops[prevIdx] : null;
+    const nStop = nextIdx >= 0 ? stops[nextIdx] : null;
     const specs = getTrainSpecs('tra', typeZh || '區間車', lineCode, tripLineTag);
     const fare = estimateRailFare('tra', typeZh || '區間車', startZh, endZh, stops.length, lineCode);
 
@@ -780,15 +845,25 @@ export function lookupTrainDetail(
       totalDurationMin,
       callingPatternZh: `共停靠 ${stops.length} 站${tripLineTag ? ` · 經${tripLineTag}` : ''}`,
       isRunning,
+      livePhase,
       hasLiveBoard: Boolean(liveInfo),
       hasOfficial: true,
       delayMin,
-      prevStationZh: pStop ? `${pStop.nameZh}站` : startZh,
-      nextStationZh: nStop ? `${nStop.nameZh}站` : endZh,
+      atStationZh: atStop ? `${atStop.nameZh}站` : '',
+      atPlatform: atStop?.platform || '',
+      prevStationZh: pStop ? `${pStop.nameZh}站` : '',
+      prevDepTime: pStop?.depTime || '',
+      nextStationZh: nStop ? `${nStop.nameZh}站` : '',
       nextPlatform: nStop?.platform || '',
-      etaMin: isRunning && nStop ? Math.max(0, Math.round(nStop.arrM - curMin)) : null,
+      nextArrTime: nStop ? (livePhase === 'upcoming' ? nStop.depTime : nStop.arrTime) : '',
+      etaMin:
+        livePhase === 'upcoming'
+          ? Math.max(1, Math.round(firstDepM - effNowTra))
+          : nStop
+            ? Math.max(0, Math.round(nStop.arrM - effNowTra))
+            : null,
       progressPct,
-      speedKmh: (typeZh || '').includes('自強') || (typeZh || '').includes('普悠瑪') || (typeZh || '').includes('太魯閣') ? 110 : 75,
+      speedKmh: livePhase === 'dwelling' ? 0 : (typeZh || '').includes('自強') || (typeZh || '').includes('普悠瑪') || (typeZh || '').includes('太魯閣') ? 110 : 75,
       specs,
       fare,
       stops,
@@ -847,21 +922,34 @@ export function lookupTrainDetail(
     if (expFiltered.length >= 2) filteredStations = expFiltered;
   }
 
-  if (filteredStations.length >= 2 && destNorm) {
-    const destIdx = filteredStations.findIndex(
-      (s) => normalizeTwStationName(s.name_zh).includes(destNorm) || destNorm.includes(normalizeTwStationName(s.name_zh))
-    );
-    if (destIdx !== -1 && destIdx < Math.floor(filteredStations.length / 2)) {
-      filteredStations.reverse();
+  const normClean = (v) => normalizeTwStationName(String(v || '').replace(/／/g, '/'));
+  const matchStopIdx = (list, rawName) => {
+    const target = normClean(rawName);
+    if (!target) return -1;
+    const exact = list.findIndex((s) => normClean(s.name_zh) === target);
+    if (exact !== -1) return exact;
+    if (target.length >= 2) {
+      return list.findIndex((s) => {
+        const sn = normClean(s.name_zh);
+        return sn.includes(target) || target.includes(sn);
+      });
     }
-  }
+    return -1;
+  };
 
-  // Parse depTime HH:MM if given to anchor timeline around focusStationZh
-  let anchorMin = Math.round(curMin) + (trainRef.min ?? trainRef.etaMin ?? 3);
-  if (typeof trainRef.depTime === 'string' && /^\d{2}:\d{2}$/.test(trainRef.depTime)) {
-    const [hh, mm] = trainRef.depTime.split(':').map(Number);
-    if (Number.isFinite(hh) && Number.isFinite(mm)) {
-      anchorMin = hh * 60 + mm;
+  // Orient filteredStations along direction of travel (prefer live prev->next order when clicked from map, else destNorm)
+  if (filteredStations.length >= 2) {
+    const pLiveIdx = trainRef.prevStationZh ? matchStopIdx(filteredStations, trainRef.prevStationZh) : -1;
+    const nLiveIdx = trainRef.nextStationZh ? matchStopIdx(filteredStations, trainRef.nextStationZh) : -1;
+    if (pLiveIdx !== -1 && nLiveIdx !== -1 && pLiveIdx !== nLiveIdx) {
+      if (pLiveIdx > nLiveIdx) filteredStations.reverse();
+    } else if (destNorm) {
+      const destIdx = filteredStations.findIndex(
+        (s) => normClean(s.name_zh).includes(destNorm) || destNorm.includes(normClean(s.name_zh))
+      );
+      if (destIdx !== -1 && destIdx < Math.floor(filteredStations.length / 2)) {
+        filteredStations.reverse();
+      }
     }
   }
 
@@ -871,12 +959,100 @@ export function lookupTrainDetail(
       cumOffsets[i - 1] + estimateMetroHopMin(filteredStations[i - 1], filteredStations[i], system, isTyExpress)
     );
   }
-  const anchorFinalIdx = focusNorm
-    ? Math.max(0, filteredStations.findIndex((s) => normalizeTwStationName(s.name_zh) === focusNorm))
-    : 0;
 
-  const anchorOffsetMin = Math.round(cumOffsets[anchorFinalIdx] || 0);
-  const startDepM = Math.round(anchorMin - anchorOffsetMin);
+  // Anchor timeline accurately: station-board depTime around focusNorm, or live map vehicle around atStationZh/nextStationZh
+  let anchorFinalIdx = 0;
+  let anchorMin = Math.round(curMin) + (trainRef.min ?? trainRef.etaMin ?? 3);
+  if (focusNorm) {
+    anchorFinalIdx = Math.max(0, matchStopIdx(filteredStations, trainRef.focusStationZh || trainRef.stationZh));
+    if (typeof trainRef.depTime === 'string' && /^\d{2}:\d{2}$/.test(trainRef.depTime)) {
+      const [hh, mm] = trainRef.depTime.split(':').map(Number);
+      if (Number.isFinite(hh) && Number.isFinite(mm)) {
+        anchorMin = hh * 60 + mm;
+        if (anchorMin < curMin - 720) anchorMin += 1440;
+      }
+    }
+  } else if (trainRef.atStationZh || trainRef.nextStationZh || trainRef.prevStationZh) {
+    const atIdx = trainRef.dwelling && trainRef.atStationZh ? matchStopIdx(filteredStations, trainRef.atStationZh) : -1;
+    const nIdx = trainRef.nextStationZh ? matchStopIdx(filteredStations, trainRef.nextStationZh) : -1;
+    const pIdx = trainRef.prevStationZh ? matchStopIdx(filteredStations, trainRef.prevStationZh) : -1;
+    if (atIdx !== -1) {
+      anchorFinalIdx = atIdx;
+      anchorMin = Number.isFinite(trainRef.anchorArrMin) ? trainRef.anchorArrMin : curMin;
+    } else if (nIdx !== -1) {
+      anchorFinalIdx = nIdx;
+      anchorMin = Number.isFinite(trainRef.anchorArrMin) ? trainRef.anchorArrMin : (curMin + (trainRef.etaMin ?? 1));
+    } else if (pIdx !== -1) {
+      anchorFinalIdx = pIdx;
+      anchorMin = curMin - 1;
+    }
+  }
+
+  const anchorOffsetExact = cumOffsets[anchorFinalIdx] || 0;
+  const startDepExact = anchorMin - anchorOffsetExact;
+  const startDepM = Math.round(startDepExact);
+  const totalDurationMin = Math.max(5, Math.round(cumOffsets[cumOffsets.length - 1] || 0));
+  const endArrExact = startDepExact + (cumOffsets[cumOffsets.length - 1] || 0);
+  const effNow =
+    curMin < startDepExact - 60 && curMin + 1440 >= startDepExact - 60 && curMin + 1440 <= endArrExact + 60
+      ? curMin + 1440
+      : curMin;
+
+  let isRunning = false;
+  let livePhase = 'upcoming';
+  let dwellingIdx = -1;
+  let prevIdx = -1;
+  let nextIdx = -1;
+  let progressPct = 0;
+
+  if (effNow >= startDepExact - 0.6 && effNow <= endArrExact + 0.8 && filteredStations.length >= 2) {
+    isRunning = true;
+    const elapsed = effNow - startDepExact;
+    progressPct = Math.max(0, Math.min(100, Math.round((elapsed / Math.max(1, cumOffsets[cumOffsets.length - 1] || 1)) * 100)));
+
+    if (elapsed <= 0.45) {
+      livePhase = 'dwelling';
+      dwellingIdx = 0;
+      prevIdx = -1;
+      nextIdx = 1;
+    } else if (elapsed >= (cumOffsets[cumOffsets.length - 1] || 0) - 0.45) {
+      livePhase = 'dwelling';
+      dwellingIdx = filteredStations.length - 1;
+      prevIdx = filteredStations.length - 2;
+      nextIdx = -1;
+    } else {
+      // Pass 1: detect station dwell before checking inter-station legs
+      for (let i = 0; i < cumOffsets.length; i++) {
+        if (Math.abs(elapsed - cumOffsets[i]) <= 0.4) {
+          livePhase = 'dwelling';
+          dwellingIdx = i;
+          prevIdx = i > 0 ? i - 1 : -1;
+          nextIdx = i < cumOffsets.length - 1 ? i + 1 : -1;
+          break;
+        }
+      }
+      // Pass 2: if not dwelling at any stop, find the active inter-station leg
+      if (dwellingIdx === -1) {
+        for (let i = 0; i < cumOffsets.length - 1; i++) {
+          if (elapsed > cumOffsets[i] && elapsed < cumOffsets[i + 1]) {
+            prevIdx = i;
+            nextIdx = i + 1;
+            const remM = startDepExact + cumOffsets[nextIdx] - effNow;
+            livePhase = remM <= 1.2 ? 'arriving' : 'enroute';
+            break;
+          }
+        }
+      }
+    }
+  } else if (effNow > endArrExact + 0.8) {
+    livePhase = 'finished';
+    progressPct = 100;
+  } else {
+    livePhase = 'upcoming';
+    nextIdx = 0;
+    progressPct = 0;
+  }
+
   const dLabel = trainRef.dirLabel || trainRef.directionZh?.split('·')[0]?.trim() || '順行';
   const destTitle = trainRef.destZh || filteredStations[filteredStations.length - 1]?.name_zh || '終點站';
   const origTitle = trainRef.originZh || filteredStations[0]?.name_zh || '起點站';
@@ -887,8 +1063,20 @@ export function lookupTrainDetail(
     const tM = startDepM + cumMin;
     const plat = resolveRailPlatform(s.name_zh || s.code, lineCode, dKeyFallback, trainRef.serviceClass || '', rawNo, dLabel, destTitle);
     let status = 'upcoming';
-    if (curMin > tM + 1) status = 'passed';
-    else if (i === anchorFinalIdx && (trainRef.min ?? 9) <= 2) status = 'current';
+    if (livePhase === 'dwelling') {
+      if (i === dwellingIdx) status = 'current';
+      else if (prevIdx >= 0 && i === prevIdx) status = 'prev';
+      else if (nextIdx >= 0 && i === nextIdx) status = 'next';
+      else if (i < dwellingIdx) status = 'passed';
+    } else if (livePhase === 'arriving' || livePhase === 'enroute') {
+      if (i < prevIdx) status = 'passed';
+      else if (i === prevIdx) status = 'prev';
+      else if (i === nextIdx) status = livePhase === 'arriving' ? 'arriving' : 'next';
+    } else if (livePhase === 'finished') {
+      status = 'passed';
+    } else if (i === 0) {
+      status = 'next';
+    }
     return {
       index: i,
       sid: s.ref || s.code,
@@ -898,21 +1086,30 @@ export function lookupTrainDetail(
       lng: s.lng,
       arrM: tM,
       depM: tM,
-      arrTime: formatTaipeiHHMM(tM),
-      depTime: formatTaipeiHHMM(tM),
       dwellMin: 0,
       cumMin,
+      arrTime: formatTaipeiHHMM(tM),
+      depTime: formatTaipeiHHMM(tM),
       platform: plat.platform,
       trackShort: plat.short,
       platformNote: plat.note,
       status,
       isOrigin: i === 0,
       isTerminus: i === filteredStations.length - 1,
-      isFocused: Boolean(focusNorm && normalizeTwStationName(s.name_zh) === focusNorm),
+      isFocused: Boolean(focusNorm && normClean(s.name_zh) === focusNorm),
     };
   });
 
-  const totalDurationMin = Math.max(5, Math.round(cumOffsets[cumOffsets.length - 1] || 0));
+  const atStop = livePhase === 'dwelling' && dwellingIdx >= 0 ? stops[dwellingIdx] : null;
+  const pStop = prevIdx >= 0 ? stops[prevIdx] : null;
+  const nStop = nextIdx >= 0 ? stops[nextIdx] : null;
+  const etaMin =
+    livePhase === 'upcoming'
+      ? Math.max(1, Math.round(startDepExact - effNow))
+      : nStop
+        ? Math.max(0, Math.round(startDepExact + (cumOffsets[nStop.index] || 0) - effNow))
+        : 0;
+
   const specs = getTrainSpecs(system, trainRef.serviceClass, lineCode, trainRef.tripLineTag);
   const fare = estimateRailFare(system, trainRef.serviceClass, origTitle, destTitle, stops.length, lineCode);
   const callingPatternZh =
@@ -943,16 +1140,21 @@ export function lookupTrainDetail(
     finalArrTime: stops[stops.length - 1]?.arrTime || '--:--',
     totalDurationMin,
     callingPatternZh,
-    isRunning: Boolean(trainRef.prevStationZh && trainRef.nextStationZh),
+    isRunning,
+    livePhase,
     hasLiveBoard: Boolean(trainRef.hasLiveBoard),
     hasOfficial: false,
     delayMin: trainRef.delayMin || 0,
-    prevStationZh: trainRef.prevStationZh || '',
-    nextStationZh: trainRef.nextStationZh || '',
-    nextPlatform: trainRef.nextPlatform || stops[Math.min(1, stops.length - 1)]?.platform || '',
-    etaMin: trainRef.etaMin ?? trainRef.min ?? null,
-    progressPct: trainRef.prevStationZh ? 50 : 0,
-    speedKmh: trainRef.speedKmh || (lineCode === 'TY_AIR' ? 72 : lineCode === 'TY_COM' ? 47 : 46),
+    atStationZh: atStop?.nameZh || '',
+    atPlatform: atStop?.platform || '',
+    prevStationZh: pStop?.nameZh || '',
+    prevDepTime: pStop?.depTime || '',
+    nextStationZh: nStop?.nameZh || '',
+    nextPlatform: nStop?.platform || '',
+    nextArrTime: nStop?.arrTime || '',
+    etaMin,
+    progressPct,
+    speedKmh: livePhase === 'dwelling' ? 0 : trainRef.speedKmh || (lineCode === 'TY_AIR' ? 72 : lineCode === 'TY_COM' ? 47 : 46),
     specs,
     fare,
     stops,

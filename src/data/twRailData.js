@@ -746,6 +746,67 @@ function metroOpForLine(lineCode) {
   return null;
 }
 
+function computeScheduleLiveSnippet(stops, stopIdx, nowMin, stnMap, delayMin = 0) {
+  if (!Array.isArray(stops) || !stops.length) {
+    return { livePhase: 'upcoming', liveAtZh: '', livePrevZh: '', liveNextZh: '', stopsAway: stopIdx };
+  }
+  const cleanNm = (sid) => String(stnMap?.[sid] || sid).replace(/車站$/, '');
+  const firstDep = (stops[0]?.[2] ?? stops[0]?.[1] ?? 0) + delayMin;
+  const lastArr = (stops[stops.length - 1]?.[1] ?? stops[stops.length - 1]?.[2] ?? 0) + delayMin;
+  const effNow = nowMin < firstDep - 2 && nowMin + 1440 >= firstDep - 2 && nowMin + 1440 <= lastArr + 1
+    ? nowMin + 1440
+    : nowMin;
+
+  if (effNow < firstDep - 2) {
+    return {
+      livePhase: 'upcoming',
+      liveAtZh: '',
+      livePrevZh: '',
+      liveNextZh: cleanNm(stops[0][0]),
+      stopsAway: stopIdx,
+    };
+  }
+  if (effNow <= firstDep) {
+    return {
+      livePhase: 'dwelling',
+      liveAtZh: cleanNm(stops[0][0]),
+      livePrevZh: '',
+      liveNextZh: stops.length > 1 ? cleanNm(stops[1][0]) : '',
+      stopsAway: stopIdx,
+    };
+  }
+  for (let i = 0; i < stops.length - 1; i++) {
+    const aArr = stops[i][1] + delayMin;
+    const aDep = (stops[i][2] ?? stops[i][1]) + delayMin;
+    const bArr = stops[i + 1][1] + delayMin;
+    if (effNow >= aArr - 0.15 && effNow <= aDep + 0.35) {
+      return {
+        livePhase: 'dwelling',
+        liveAtZh: cleanNm(stops[i][0]),
+        livePrevZh: i > 0 ? cleanNm(stops[i - 1][0]) : '',
+        liveNextZh: cleanNm(stops[i + 1][0]),
+        stopsAway: Math.max(0, stopIdx - i),
+      };
+    }
+    if (effNow > aDep + 0.35 && effNow <= bArr) {
+      return {
+        livePhase: bArr - effNow <= 1.2 ? 'arriving' : 'enroute',
+        liveAtZh: '',
+        livePrevZh: cleanNm(stops[i][0]),
+        liveNextZh: cleanNm(stops[i + 1][0]),
+        stopsAway: Math.max(0, stopIdx - i),
+      };
+    }
+  }
+  return {
+    livePhase: 'dwelling',
+    liveAtZh: cleanNm(stops[stops.length - 1][0]),
+    livePrevZh: stops.length >= 2 ? cleanNm(stops[stops.length - 2][0]) : '',
+    liveNextZh: '',
+    stopsAway: 0,
+  };
+}
+
 function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
   const thsrTrains = railSchedule?.thsr;
   if (!Array.isArray(thsrTrains) || !thsrTrains.length) return null;
@@ -775,6 +836,7 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
     const dLabel = dKey === 0 ? '南下' : '北上';
     const dZh = endZh || (dKey === 0 ? '左營' : '南港');
     const plat = resolveRailPlatform(stn.name_zh || stn.code, 'THSR', dKey, serviceClass || '標準車', trainNo, dLabel, dZh);
+    const snippet = computeScheduleLiveSnippet(stops, stopIdx, nowMin, stnMap, 0);
     byDir[dKey].push({
       min,
       dirIdx: dKey,
@@ -803,6 +865,7 @@ function buildOfficialThsrDepartures(stn, nowMin, railSchedule) {
       platformNote: plat.note,
       lineColor,
       lineTextColor,
+      ...snippet,
     });
   });
 
@@ -868,6 +931,7 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
     const tripLineTag = tripLine === 1 ? '山線' : tripLine === 2 ? '海線' : tripLine === 3 ? '成追線' : '';
     const dirLabel = dKey === 0 ? '順行' : '逆行';
     const plat = resolveRailPlatform(stn.name_zh || stn.code, primaryTraLine, dKey, typeZh || '區間車', trainNo, dirLabel, endZh || '');
+    const snippet = computeScheduleLiveSnippet(stops, stopIdx, nowMin, traMap, delayMin);
     byDir[dKey].push({
       min,
       dirIdx: dKey,
@@ -897,6 +961,7 @@ function buildOfficialTraDepartures(stn, nowMin, railSchedule, traLiveBoard) {
       platformNote: plat.note,
       lineColor,
       lineTextColor,
+      ...snippet,
     });
   });
 
@@ -972,6 +1037,102 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
         (railTracks?.stations || []).filter((s) => (s.lines || []).includes(lineCode)).length
       ) || 14;
 
+    const buildOrientedNamesForDir = (dIdx) => {
+      const meta = LINE_DIRECTION_META[lineCode];
+      let baseList = [];
+      const osmPool = (railTracks?.stations || []).filter((s) => (s.lines || []).includes(lineCode));
+      const rawSeg = railTracks?.lines?.[lineCode]?.lines?.[0];
+      if (osmPool.length >= (line.stations?.length || 0) && Array.isArray(rawSeg) && rawSeg.length >= 2) {
+        let segOrdered = rawSeg;
+        if (meta && haversineKmApprox(meta.startCoord, meta.endCoord) > 0.4) {
+          const dDirect = haversineKmApprox(rawSeg[0], meta.startCoord) + haversineKmApprox(rawSeg[rawSeg.length - 1], meta.endCoord);
+          const dRev = haversineKmApprox(rawSeg[rawSeg.length - 1], meta.startCoord) + haversineKmApprox(rawSeg[0], meta.endCoord);
+          if (dRev < dDirect) segOrdered = [...rawSeg].reverse();
+        }
+        baseList = osmPool
+          .map((s) => {
+            let bestI = 0;
+            let bestD = Infinity;
+            for (let i = 0; i < segOrdered.length; i++) {
+              const d = (s.lat - segOrdered[i][0]) ** 2 + (s.lng - segOrdered[i][1]) ** 2;
+              if (d < bestD) { bestD = d; bestI = i; }
+            }
+            return { name: String(s.name_zh || s.code).replace(/車站$/, ''), bestI };
+          })
+          .sort((a, b) => a.bestI - b.bestI)
+          .map((x) => x.name);
+      } else {
+        baseList = (line.stations || [])
+          .map((sc) => RAIL_STATIONS[sc]?.name_zh || sc)
+          .filter(Boolean);
+      }
+      if (dIdx === 1 && baseList.length >= 2) baseList = [...baseList].reverse();
+      return baseList;
+    };
+
+    const haversineKmApprox = (c1, c2) => {
+      if (!c1 || !c2) return 0;
+      return Math.hypot((c1[0] - c2[0]) * 111, (c1[1] - c2[1]) * 101.7);
+    };
+
+    const estimateMetroLiveSnippet = (dIdx, etaMinVal) => {
+      if (etaMinVal === null || etaMinVal === undefined) {
+        return { livePhase: 'upcoming', liveAtZh: '', livePrevZh: '', liveNextZh: '', stopsAway: null };
+      }
+      const dirList = buildOrientedNamesForDir(dIdx);
+      if (dirList.length < 2) {
+        return { livePhase: etaMinVal <= 1 ? 'arriving' : 'enroute', liveAtZh: '', livePrevZh: '', liveNextZh: '', stopsAway: null };
+      }
+      const stnNorm = normalizeTwStationName(stn.name_zh);
+      let posIdx = dirList.findIndex((nm) => normalizeTwStationName(nm) === stnNorm);
+      if (posIdx === -1 && stnNorm.length >= 2) {
+        posIdx = dirList.findIndex((nm) => {
+          const n2 = normalizeTwStationName(nm);
+          return n2.includes(stnNorm) || stnNorm.includes(n2);
+        });
+      }
+      if (posIdx === -1) posIdx = Math.floor(dirList.length / 2);
+
+      if (etaMinVal <= 1) {
+        return {
+          livePhase: 'arriving',
+          liveAtZh: '',
+          livePrevZh: posIdx > 0 ? dirList[posIdx - 1] : '',
+          liveNextZh: dirList[posIdx] || stn.name_zh,
+          stopsAway: posIdx > 0 ? 1 : 0,
+        };
+      }
+      if (posIdx === 0) {
+        return {
+          livePhase: 'upcoming',
+          liveAtZh: '',
+          livePrevZh: '',
+          liveNextZh: dirList[0] || stn.name_zh,
+          stopsAway: 0,
+        };
+      }
+      const avgHop = lineCode === 'TY_AIR' ? 6 : line.system === 'ty_mrt' ? 3.5 : 2;
+      const stepsBack = Math.max(1, Math.round(etaMinVal / avgHop));
+      if (stepsBack > posIdx) {
+        return {
+          livePhase: 'upcoming',
+          liveAtZh: '',
+          livePrevZh: '',
+          liveNextZh: dirList[0] || '',
+          stopsAway: posIdx,
+        };
+      }
+      const nextI = Math.max(1, posIdx - stepsBack + 1);
+      const prevI = Math.max(0, nextI - 1);
+      return {
+        livePhase: 'enroute',
+        liveAtZh: '',
+        livePrevZh: dirList[prevI] || '',
+        liveNextZh: dirList[nextI] || '',
+        stopsAway: Math.max(1, posIdx - prevI),
+      };
+    };
+
     // Check official Metro LiveBoard for TRTC / TYMC / NTMC / KRTC / KLRT
     const op = metroOpForLine(lineCode);
     const metroBoard = op ? metroLiveBoards?.[op] : null;
@@ -1017,6 +1178,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
                   ? '輕軌列車'
                   : '一般列車';
           const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dIdx, svcClass, runNum, dLabel, dZh);
+          const snippet = estimateMetroLiveSnippet(dIdx, est);
           const entry = {
             min: est,
             dirIdx: dIdx,
@@ -1041,6 +1203,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
             platformNote: plat.note,
             lineColor: line.color,
             lineTextColor,
+            ...snippet,
           };
           const gKey = `${dIdx}::${dLabel}::${dZh}`;
           if (!groupedByDest.has(gKey)) groupedByDest.set(gKey, { dest: dZh, dirLabel: dLabel, dirIdx: dIdx, trains: [] });
@@ -1159,6 +1322,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           trainNo = `${lineTag}-${num}次`;
         }
         const plat = resolveRailPlatform(stn.name_zh || stn.code, lineCode, dirIdx, serviceClass, trainNo, dirLabel, destZh);
+        const snippet = estimateMetroLiveSnippet(dirIdx, m);
         return {
           min: m,
           dirIdx,
@@ -1183,6 +1347,7 @@ export function estimateLiveRailDepartures(stationOrCode, now = new Date(), rail
           platformNote: plat.note,
           lineColor: line.color,
           lineTextColor,
+          ...snippet,
         };
       });
     };

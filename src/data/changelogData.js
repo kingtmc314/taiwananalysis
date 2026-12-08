@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.9.0';
+export const APP_VERSION = 'v2.9.1';
 export const APP_RELEASE_DATE = '2026-12-08';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.9.1',
+    date: '2026-12-08',
+    title_zh: 'TW InfoMap Pro v2.9.1 — 全路網實時位置精準貼軌修正・進站/上一站/下一站即時追蹤升級',
+    title_en: 'TW InfoMap Pro v2.9.1 — Junction-Stitched Track Locking & Live At/Prev/Next Station Tracker',
+    highlights_zh: [
+      '徹底修正台鐵跨線列車「走位飛出路軌」問題：為台鐵西部山海線（經竹南/彰化跨軌）、北迴東部幹線（經八堵/蘇澳新）、南迴環島、成追線與沙崙／六家／平溪／集集四大支線建立接縫拼接完整軌道路網，消除如 `154 自強(3000)`、`441` 等跨樞紐班次以直線插補漂離軌道的狀況（全數 1,464 條每日區間與各時段列車 100% 貼軌行駛）。',
+      '修復點擊地圖即時捷運／輕軌班次後時間線與進度條不對位問題：列車時刻精準對齊當前停靠／下一進站時刻（出發時間依實際已行駛時間推算），不再鎖定首站為未來發車或寫死 50% 進度。',
+      '全面升級「進站停靠 / 上一站 / 下一站」即時呈現：列車詳情新增三欄式實時位置看板（上一站｜進站狀態｜下一站）、停靠時間軸明確標示「已過站 / 上一站 / 進站停靠 / 即將進站 / 下一站」與「跳至目前站 ↓」快速定位；車站看板與地圖列車彈窗同步顯示目前進站與前後站別。',
+    ],
+    highlights_en: [
+      'Fixed off-track live TRA trains across junction boundaries (such as train 154 crossing Zhunan between Mountain & Mainline, or Taipei–Yilan–Hualien trains via Badu/Su’aoxin) by stitching continuous multi-junction rail corridors and adding anti-detour path scoring — 100% of daily TRA stop pairs lock cleanly onto OSM rail tracks.',
+      'Fixed map-clicked live MRT/LRT train timelines and progress percentages to anchor cleanly to the live train’s real in-progress station and arrival time rather than shifting future origin times or hardcoding 50%.',
+      'Added a clear 3-column live position tracker (Prev | At/Status | Next) with "Jump to Active Stop ↓", 5-state stop timeline pills (Passed, Prev Station, Dwelling, Arriving, Next Station), and live Prev/Next indicators across station departure boards and map popups.',
+    ],
+  },
   {
     version: 'v2.9.0',
     date: '2026-12-08',

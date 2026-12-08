@@ -1323,7 +1323,7 @@ export default function TWMapCanvas({
           : v.kind === 'TRA'
             ? (v.lineZh?.startsWith('台鐵') ? v.lineZh : `台鐵 ${v.lineZh}`)
             : v.lineZh;
-      const etaLabel = v.dwelling ? '停靠中' : v.etaMin <= 1 ? '即將進站' : `約 ${v.etaMin} 分`;
+      const etaLabel = v.dwelling ? '進站停靠中' : v.arriving || v.etaMin <= 1 ? '即將進站' : `約 ${v.etaMin} 分進站`;
       const nextPlatHtml = v.nextPlatform
         ? ` <span style="display:inline-block;padding:0 5px;border-radius:4px;background:#fff;border:1.5px solid ${v.color};color:#0f172a;font-weight:900;font-size:10px;vertical-align:1px;">${escapeHtml(v.nextPlatform)}</span>`
         : '';
@@ -1338,6 +1338,9 @@ export default function TWMapCanvas({
         v.originDepTime && v.finalArrTime
           ? `<div style="font-size:10.5px;color:#64748b;margin-top:2px;">全線時刻：${escapeHtml(v.originDepTime)} 發 → ${escapeHtml(v.finalArrTime)} 抵 · ${v.speedKmh} km/h</div>`
           : `<div style="font-size:10.5px;color:#64748b;margin-top:2px;">推估時速 ~${v.speedKmh} km/h · 航向 ${Math.round(v.bearing)}°</div>`;
+      const atRow = v.dwelling && v.atStationZh
+        ? `<div>進站停靠：<b>${escapeHtml(v.atStationZh)}</b></div>`
+        : '';
 
       const wrapClass = v.kind === 'FERRY' ? ' class="tw-popup-no-detail"' : '';
       const popupHtml = `<div${wrapClass} style="min-width:236px;">
@@ -1348,8 +1351,9 @@ export default function TWMapCanvas({
         <div style="font-size:14px;font-weight:900;color:#0f172a;margin-top:3px;">${escapeHtml(v.trainNo)} · ${escapeHtml(v.serviceClass)}${v.tripLineTag ? ` <span style="font-size:10.5px;font-weight:700;color:#475569;">(${escapeHtml(v.tripLineTag)})</span>` : ''}</div>
         <div style="font-size:12px;font-weight:700;color:#1e293b;margin-top:2px;">${escapeHtml(v.directionZh)} · ${escapeHtml(v.originZh)} ➔ ${escapeHtml(v.destZh)}</div>
         <div style="font-size:11.5px;color:#334155;margin-top:4px;padding-top:4px;border-top:1px dashed #e2e8f0;">
-          <div>區間：<b>${escapeHtml(v.prevStationZh)}</b> ➔ <b>${escapeHtml(v.nextStationZh)}</b></div>
-          <div style="margin-top:2px;">下一站 <b>${escapeHtml(v.nextStationZh)}</b>${nextPlatHtml} · 表定 ${escapeHtml(v.nextArrTime || '--')} · <b style="color:#0b5cab;">${escapeHtml(etaLabel)}</b></div>
+          ${atRow}
+          <div>上一站：<b>${escapeHtml(v.prevStationZh)}</b></div>
+          <div style="margin-top:2px;">下一站：<b>${escapeHtml(v.nextStationZh)}</b>${nextPlatHtml} · 表定 ${escapeHtml(v.nextArrTime || '--')} · <b style="color:${v.arriving || v.dwelling ? '#15803d' : '#0b5cab'};">${escapeHtml(etaLabel)}</b></div>
         </div>
         ${stopsMetaRow}
         ${previewRow}

@@ -589,6 +589,40 @@ export default function RailLiveDrawer({
                                         {tr.totalDurationMin ? ` · 全程 ${formatDurationZh(tr.totalDurationMin, isZh)}` : ''}
                                       </div>
                                     )}
+                                    {tr.min !== null && tr.min !== undefined && (tr.livePhase || tr.livePrevZh || tr.liveNextZh) && (
+                                      <div style={{ fontSize: 10, marginTop: 2, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                                        {tr.min <= 1 || (tr.livePhase === 'arriving' && (tr.stopsAway ?? 1) <= 1) ? (
+                                          <>
+                                            <span style={{ padding: '0 5px', borderRadius: 4, background: '#dcfce7', color: '#15803d', fontWeight: 800 }}>
+                                              {isZh ? '進站中' : 'Arriving'}
+                                            </span>
+                                            {tr.livePrevZh && (
+                                              <span style={{ color: '#475569', fontWeight: 600 }}>
+                                                {isZh ? `上一站 ${tr.livePrevZh}` : `Prev ${tr.livePrevZh}`}
+                                              </span>
+                                            )}
+                                          </>
+                                        ) : tr.livePhase === 'dwelling' && tr.liveAtZh ? (
+                                          <span style={{ color: '#0369a1', fontWeight: 700 }}>
+                                            {isZh
+                                              ? `進站停靠：${tr.liveAtZh}${tr.liveNextZh ? ` → 下一站 ${tr.liveNextZh}` : ''}`
+                                              : `At ${tr.liveAtZh}${tr.liveNextZh ? ` → ${tr.liveNextZh}` : ''}`}
+                                          </span>
+                                        ) : tr.livePrevZh && tr.liveNextZh ? (
+                                          <span style={{ color: '#475569', fontWeight: 600 }}>
+                                            {isZh
+                                              ? `上一站 ${tr.livePrevZh} → 下一站 ${tr.liveNextZh}${tr.stopsAway >= 1 ? ` · 尚距 ${tr.stopsAway} 站` : ''}`
+                                              : `${tr.livePrevZh} → ${tr.liveNextZh}${tr.stopsAway >= 1 ? ` · ${tr.stopsAway} stops` : ''}`}
+                                          </span>
+                                        ) : tr.livePhase === 'upcoming' ? (
+                                          <span style={{ color: '#64748b', fontWeight: 600 }}>
+                                            {isZh
+                                              ? `起點待發${tr.originZh ? ` (${tr.originZh.replace(/車站$/, '')})` : ''}`
+                                              : `Standby${tr.originZh ? ` (${tr.originZh})` : ''}`}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    )}
                                   </div>
 
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>

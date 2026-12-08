@@ -21,6 +21,8 @@ import {
   lookupTrainDetail,
 } from '../src/utils/railTrainDetail.js';
 import { planTaiwanJourneys } from '../src/utils/twJourneyPlanner.js';
+import { estimateLiveTaiwanVehicles } from '../src/utils/twVehicleEstimator.js';
+import { haversineKm } from '../src/utils/metrics.js';
 
 const tracksPath = path.resolve(process.cwd(), 'public/data/tw-rail-tracks.json');
 const railTracks = JSON.parse(fs.readFileSync(tracksPath, 'utf8'));
@@ -277,6 +279,190 @@ await check('Journey planner uses verified Taoyuan timings and NT$20-150 fare', 
   assert.ok(railPlan, 'Contains ty_mrt leg');
   assert.ok(railPlan.icFareNt >= 20 && railPlan.icFareNt <= 150 && railPlan.fareNt <= 150);
   assert.ok(railPlan.legs.every((l) => !String(l.boardingHint || '').includes('A1 3/4月台') || l.lineCode === 'TY_COM'));
+});
+
+// 7. v2.9.1 Track-Locking across 6 timestamps & all 1,464 daily TRA stop pairs
+const schedulePath = path.resolve(process.cwd(), 'public/data/tw-rail-schedule.json');
+const railSchedule = JSON.parse(fs.readFileSync(schedulePath, 'utf8'));
+
+const allRailSegs = [];
+Object.entries(railTracks.lines).forEach(([lc, obj]) => {
+  (obj.lines || []).forEach((seg) => allRailSegs.push({ lc, sys: obj.system, seg }));
+});
+
+function minTrackDistM(lat, lng, sys) {
+  let best = Infinity;
+  let bestLc = '';
+  for (const { lc, sys: s, seg } of allRailSegs) {
+    if (sys && s !== sys) continue;
+    for (let i = 0; i < seg.length; i++) {
+      if (Math.abs(seg[i][0] - lat) > 0.15 || Math.abs(seg[i][1] - lng) > 0.15) continue;
+      const d = haversineKm([lat, lng], seg[i]) * 1000;
+      if (d < best) {
+        best = d;
+        bestLc = lc;
+      }
+    }
+  }
+  return { dM: Math.round(best), lc: bestLc };
+}
+
+await check('Zero off-track vehicles across 6 timestamps (incl. 154, 439, 441, 445, 448, 248, 281, 168)', async () => {
+  const timestamps = [
+    '2026-12-07T23:30:00Z', // 07:30 Taipei
+    '2026-12-08T02:30:00Z', // 10:30 Taipei
+    '2026-12-08T05:00:00Z', // 13:00 Taipei
+    '2026-12-08T09:45:00Z', // 17:45 Taipei
+    '2026-12-08T13:03:36Z', // 21:03:36 Taipei (user screenshot!)
+    '2026-12-08T14:15:00Z', // 22:15 Taipei
+  ];
+  const allSys = ['thsr', 'tra', 'tpe_mrt', 'ty_mrt', 'txg_mrt', 'khh_mrt', 'lrt'];
+  for (const iso of timestamps) {
+    const vehs = estimateLiveTaiwanVehicles({
+      railTracks,
+      railSchedule,
+      traLiveBoard: null,
+      ferryRoutesData: null,
+      overlays: { thsr: true, tra: true, mrt: true, lrt: true, live_vehicles: true },
+      selectedRailSystems: allSys,
+      nowMs: Date.parse(iso),
+    });
+    assert.ok(vehs.length >= 100, `${iso} has active vehicles`);
+    for (const v of vehs) {
+      const { dM } = minTrackDistM(v.lat, v.lng, v.system);
+      assert.ok(dM <= 150, `Off-track at ${iso}: ${v.trainNo} (${v.prevStationZh}->${v.nextStationZh}) dM=${dM}`);
+    }
+    if (iso === '2026-12-08T13:03:36Z') {
+      const t154 = vehs.find((v) => v.shortNo === '154');
+      assert.ok(t154, 'Train 154 active at 21:03:36');
+      const d154 = minTrackDistM(t154.lat, t154.lng, 'tra');
+      assert.ok(d154.dM <= 120 && d154.lc === 'TRA_WEST', `154 on TRA_WEST Mountain track (dM=${d154.dM})`);
+      assert.ok(t154.lng < 120.715, `154 not floating east in Beitun mountains (lng=${t154.lng})`);
+      for (const no of ['439', '441', '445', '448', '248', '281', '168']) {
+        const tv = vehs.find((v) => v.shortNo === no);
+        if (tv) {
+          const dt = minTrackDistM(tv.lat, tv.lng, 'tra');
+          assert.ok(dt.dM <= 150, `Train ${no} locked on track (dM=${dt.dM})`);
+        }
+      }
+    }
+  }
+});
+
+await check('All unique daily TRA stop pairs lock onto real tracks at midpoint (zero crow-flight fallbacks)', async () => {
+  const seenPairs = new Set();
+  const syntheticTrains = [];
+  let seq = 1;
+  railSchedule.tra.forEach(([, dir, typeZh, tripLine, startZh, endZh, stops]) => {
+    for (let i = 0; i < stops.length - 1; i++) {
+      const a = stops[i];
+      const b = stops[i + 1];
+      const key = `${tripLine}:${a[0]}:${b[0]}`;
+      if (seenPairs.has(key)) continue;
+      seenPairs.add(key);
+      syntheticTrains.push([`S${seq++}`, dir, typeZh, tripLine, startZh, endZh, [[a[0], 600, 600], [b[0], 610, 610]]]);
+    }
+  });
+  const vehs = estimateLiveTaiwanVehicles({
+    railTracks,
+    railSchedule: { ...railSchedule, tra: syntheticTrains },
+    traLiveBoard: null,
+    ferryRoutesData: null,
+    overlays: { tra: true, live_vehicles: true },
+    selectedRailSystems: ['tra'],
+    nowMs: Date.parse('2026-12-08T02:05:00Z'), // 10:05 Taipei -> frac = 0.5
+  });
+  assert.ok(vehs.length >= 1400, `Evaluated ${vehs.length} unique TRA stop pairs`);
+  const offTrack = vehs.filter((v) => minTrackDistM(v.lat, v.lng, 'tra').dM > 150);
+  assert.equal(
+    offTrack.length,
+    0,
+    `Off-track TRA stop pairs: ${offTrack.slice(0, 5).map((v) => `${v.prevStationZh}->${v.nextStationZh}(${minTrackDistM(v.lat, v.lng, 'tra').dM}m)`).join(', ')}`
+  );
+});
+
+await check('Live Metro TXG_G map-clicked vehicle syncs timeline (arriving + dwelling), progressPct, 上一站 & 下一站', async () => {
+  const tNow = new Date('2026-12-08T13:04:11Z'); // 21:04:11 Asia/Taipei
+  const detailArr = lookupTrainDetail(
+    {
+      id: 'veh-TXG_G-0-1',
+      trainNo: 'TXG_G-138次',
+      lineCode: 'TXG_G',
+      system: 'txg_mrt',
+      serviceClass: '一般列車',
+      directionZh: '南下',
+      originZh: '北屯總站',
+      destZh: '高鐵台中站',
+      prevStationZh: '文心崇德',
+      nextStationZh: '文心中清',
+      etaMin: 1,
+      anchorArrMin: 21 * 60 + 5.1,
+      dwelling: false,
+      arriving: true,
+    },
+    tNow,
+    railSchedule,
+    null,
+    railTracks
+  );
+  assert.ok(detailArr.isRunning, 'TXG_G arriving train isRunning');
+  assert.notEqual(detailArr.originDepTime, '21:05', 'Origin departed in the past, not anchored at 21:05');
+  assert.ok(detailArr.progressPct > 20 && detailArr.progressPct < 80, `Dynamic progressPct (${detailArr.progressPct}%)`);
+  assert.ok(detailArr.prevStationZh.includes('文心崇德'), `prevStationZh=${detailArr.prevStationZh}`);
+  assert.ok(detailArr.nextStationZh.includes('文心中清'), `nextStationZh=${detailArr.nextStationZh}`);
+  assert.equal(detailArr.stops.find((s) => s.nameZh.includes('文心崇德'))?.status, 'prev');
+  assert.equal(detailArr.stops.find((s) => s.nameZh.includes('文心中清'))?.status, 'arriving');
+  assert.equal(detailArr.stops[0].status, 'passed');
+
+  const detailDwell = lookupTrainDetail(
+    {
+      id: 'veh-TXG_G-0-2',
+      trainNo: 'TXG_G-140次',
+      lineCode: 'TXG_G',
+      system: 'txg_mrt',
+      serviceClass: '一般列車',
+      directionZh: '南下',
+      originZh: '北屯總站',
+      destZh: '高鐵台中站',
+      atStationZh: '文心中清',
+      prevStationZh: '文心崇德',
+      nextStationZh: '文華高中',
+      etaMin: 2,
+      anchorArrMin: 21 * 60 + 4.18,
+      dwelling: true,
+    },
+    tNow,
+    railSchedule,
+    null,
+    railTracks
+  );
+  assert.equal(detailDwell.livePhase, 'dwelling', 'Dwelling phase matched for exact station stop');
+  assert.equal(detailDwell.stops.find((s) => s.nameZh.includes('文心中清'))?.status, 'current');
+  assert.equal(detailDwell.stops.find((s) => s.nameZh.includes('文心崇德'))?.status, 'prev');
+  assert.equal(detailDwell.stops.find((s) => s.nameZh.includes('文華高中'))?.status, 'next');
+});
+
+await check('Station departure boards emit livePrevZh/liveNextZh/livePhase across MRT, TRA, and THSR', async () => {
+  const txgDeps = estimateLiveRailDepartures(RAIL_STATIONS.TXG_107, daytime, railTracks, { railSchedule });
+  const txgTrain = txgDeps[0]?.directions?.[0]?.trains?.[0];
+  assert.ok(txgTrain && txgTrain.livePhase, 'Taichung MRT departure has livePhase');
+  assert.ok(txgTrain.livePrevZh || txgTrain.liveNextZh, 'Taichung MRT departure has live station position');
+
+  const traDeps = estimateLiveRailDepartures(RAIL_STATIONS.TRA_TPE, daytime, railTracks, { railSchedule });
+  const traTrain = traDeps[0]?.directions?.[0]?.trains?.[0];
+  assert.ok(traTrain && traTrain.livePhase, 'TRA departure has livePhase');
+  const traDetail = lookupTrainDetail(
+    { ...traTrain, focusStationZh: RAIL_STATIONS.TRA_TPE.name_zh },
+    daytime,
+    railSchedule,
+    null,
+    railTracks
+  );
+  assert.ok(traDetail.livePhase && ['dwelling', 'arriving', 'enroute', 'upcoming'].includes(traDetail.livePhase));
+
+  const thsrDeps = estimateLiveRailDepartures(RAIL_STATIONS.THSR_TXG, daytime, railTracks, { railSchedule });
+  const thsrTrain = thsrDeps[0]?.directions?.[0]?.trains?.[0];
+  assert.ok(thsrTrain && thsrTrain.livePhase, 'THSR departure has livePhase');
 });
 
 console.log(`ALL ${passed} RAIL FACT VERIFICATION CHECKS PASSED!`);

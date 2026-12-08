@@ -92,6 +92,46 @@ function projectPointOnIndexedSeg(seg, lat, lng) {
   return { distM: bestDistM, offsetM: Math.sqrt(bestD2) * 111000 };
 }
 
+function closestVertexIdx(path, pt) {
+  if (!Array.isArray(path) || !path.length || !pt) return 0;
+  const cosLat = Math.cos((pt[0] * Math.PI) / 180);
+  let bestI = 0;
+  let bestD2 = Infinity;
+  for (let i = 0; i < path.length; i++) {
+    const dx = path[i][0] - pt[0];
+    const dy = (path[i][1] - pt[1]) * cosLat;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestI = i;
+    }
+  }
+  return bestI;
+}
+
+function slicePath(path, ptA, ptB) {
+  if (!Array.isArray(path) || path.length < 2 || !ptA || !ptB) return [];
+  const iA = closestVertexIdx(path, ptA);
+  const iB = closestVertexIdx(path, ptB);
+  if (iA <= iB) return path.slice(iA, iB + 1);
+  return path.slice(iB, iA + 1).reverse();
+}
+
+function stitchPaths(...parts) {
+  const out = [];
+  parts.forEach((p) => {
+    if (!Array.isArray(p) || !p.length) return;
+    p.forEach((pt, idx) => {
+      if (idx === 0 && out.length) {
+        const last = out[out.length - 1];
+        if (haversineKm(last, pt) < 0.05) return;
+      }
+      out.push(pt);
+    });
+  });
+  return out;
+}
+
 function getTrackIndex(railTracks) {
   if (!railTracks || typeof railTracks !== 'object') return null;
   if (trackCache.has(railTracks)) return trackCache.get(railTracks);
@@ -165,7 +205,125 @@ function getTrackIndex(railTracks) {
     };
   });
 
-  const idx = { lines, osmByNorm, osmByRef };
+  // Build stitched multi-junction TRA composite polylines so cross-junction legs never crow-fly off-track
+  const findJunc = (normNm, fallback) => {
+    const s = osmByNorm.get(`tra:${normNm}`);
+    return s ? [s.lat, s.lng] : fallback;
+  };
+  const jKhh = findJunc('高雄', [22.6393, 120.3025]);
+  const jChg = findJunc('彰化', [24.0816, 120.5385]);
+  const jZhn = findJunc('竹南', [24.6866, 120.8806]);
+  const jBdu = findJunc('八堵', [25.1084, 121.7289]);
+  const jKel = findJunc('基隆', [25.1340, 121.7399]);
+  const jSan = findJunc('蘇澳新', [24.6090, 121.8270]);
+  const jSua = findJunc('蘇澳', [24.5954, 121.8511]);
+  const jTtt = findJunc('臺東', [22.7935, 121.1232]);
+  const jZhz = findJunc('中洲', [22.9045, 120.2528]);
+  const jCy = findJunc('嘉義', [23.4791, 120.4412]);
+  const jErs = findJunc('二水', [23.8132, 120.6182]);
+  const jHsz = findJunc('新竹', [24.8016, 120.9716]);
+  const jZhz2 = findJunc('竹中', [24.7815, 121.0312]);
+  const jSdl = findJunc('三貂嶺', [25.0655, 121.8226]);
+  const jRfg = findJunc('瑞芳', [25.1089, 121.8062]);
+
+  const rawWest0 = railTracks.lines?.TRA_WEST?.lines?.[0] || [];
+  const rawWest1 = railTracks.lines?.TRA_WEST?.lines?.[1] || [];
+  const rawCoast0 = railTracks.lines?.TRA_COAST?.lines?.[0] || [];
+  const rawEast0 = railTracks.lines?.TRA_EAST?.lines?.[0] || [];
+  const rawEast1 = railTracks.lines?.TRA_EAST?.lines?.[1] || [];
+  const rawSouth0 = railTracks.lines?.TRA_SOUTH?.lines?.[0] || [];
+  const rawShalun0 = railTracks.lines?.TRA_SHALUN?.lines?.[0] || [];
+  const rawNeiwan0 = railTracks.lines?.TRA_NEIWAN?.lines?.[0] || [];
+  const rawNeiwan1 = railTracks.lines?.TRA_NEIWAN?.lines?.[1] || [];
+  const rawPingxi0 = railTracks.lines?.TRA_PINGXI?.lines?.[0] || [];
+  const rawPingxi1 = railTracks.lines?.TRA_PINGXI?.lines?.[1] || [];
+  const rawJiji0 = railTracks.lines?.TRA_JIJI?.lines?.[0] || [];
+
+  const traCompositeRoutes = [];
+  const addComposite = (id, lineCode, pts) => {
+    if (Array.isArray(pts) && pts.length >= 2) {
+      traCompositeRoutes.push({ id, lineCode, seg: indexPolyline(pts) });
+    }
+  };
+
+  const mtnFullPts = stitchPaths(
+    slicePath(rawWest0, jKhh, jChg),
+    slicePath(rawWest1, jChg, jZhn),
+    slicePath(rawWest0, jZhn, jKel)
+  );
+  addComposite('mtn_full', 'TRA_WEST', mtnFullPts);
+  addComposite('coast_full', 'TRA_COAST', rawWest0);
+  addComposite(
+    'east_mtn_full',
+    'TRA_EAST',
+    stitchPaths(
+      slicePath(mtnFullPts, jKhh, jBdu),
+      slicePath(rawEast1, jBdu, jSan),
+      slicePath(rawEast0, jSan, jTtt)
+    )
+  );
+  addComposite(
+    'east_coast_full',
+    'TRA_EAST',
+    stitchPaths(
+      slicePath(rawWest0, jKhh, jBdu),
+      slicePath(rawEast1, jBdu, jSan),
+      slicePath(rawEast0, jSan, jTtt)
+    )
+  );
+  addComposite(
+    'east_suao_full',
+    'TRA_EAST',
+    stitchPaths(slicePath(mtnFullPts, jKhh, jBdu), slicePath(rawEast1, jBdu, jSua))
+  );
+  addComposite(
+    'south_loop_full',
+    'TRA_SOUTH',
+    stitchPaths(
+      slicePath(rawWest0, jChg, jKhh),
+      slicePath(rawSouth0, jKhh, jTtt),
+      slicePath(rawEast0, jTtt, jSan)
+    )
+  );
+  const jDdnWest = [24.11358, 120.57983];
+  const jDdnCoast = [24.11403, 120.57897];
+  addComposite(
+    'chengzhui_n',
+    'TRA_WEST',
+    stitchPaths(slicePath(rawWest1, jZhn, jDdnWest), slicePath(rawCoast0, jDdnCoast, jZhn))
+  );
+  addComposite(
+    'chengzhui_s',
+    'TRA_WEST',
+    stitchPaths(slicePath(rawWest1, jZhn, jDdnWest), slicePath(rawCoast0, jDdnCoast, jChg))
+  );
+  addComposite(
+    'shalun_full',
+    'TRA_SHALUN',
+    stitchPaths(slicePath(rawWest0, jCy, jZhz), slicePath(rawShalun0, jZhz, [22.92381, 120.28632]))
+  );
+  addComposite(
+    'liujia_full',
+    'TRA_NEIWAN',
+    stitchPaths(slicePath(rawNeiwan0, jHsz, jZhz2), slicePath(rawNeiwan1, jZhz2, [24.80765, 121.03936]))
+  );
+  addComposite(
+    'pingxi_full_jing',
+    'TRA_PINGXI',
+    stitchPaths(slicePath(rawEast1, jBdu, jSdl), slicePath(rawPingxi0, jSdl, [25.02355, 121.72267]))
+  );
+  addComposite(
+    'pingxi_full_shen',
+    'TRA_PINGXI',
+    stitchPaths(slicePath(rawEast1, jBdu, jRfg), slicePath(rawPingxi1, jRfg, [25.13477, 121.80417]))
+  );
+  addComposite(
+    'jiji_full',
+    'TRA_JIJI',
+    stitchPaths(slicePath(rawWest0, jChg, jErs), slicePath(rawJiji0, jErs, [23.83393, 120.86745]))
+  );
+
+  const idx = { lines, osmByNorm, osmByRef, traCompositeRoutes, traLegCache: new Map() };
   trackCache.set(railTracks, idx);
   return idx;
 }
@@ -188,17 +346,52 @@ function findActiveLeg(stops, curMin) {
       const a = stops[i];
       const b = stops[i + 1];
       if (t >= a[1] && t <= a[2]) {
-        return { prev: a, next: b, t, frac: 0, dwelling: true, atStation: a[0] };
+        const prev = i > 0 ? stops[i - 1] : stops[0];
+        const next = stops[i + 1];
+        return {
+          at: a,
+          prev,
+          next,
+          atIdx: i,
+          prevIdx: Math.max(0, i - 1),
+          nextIdx: i + 1,
+          t,
+          frac: 0,
+          dwelling: true,
+          atStation: a[0],
+        };
       }
       if (t >= a[2] && t <= b[1]) {
         const dur = Math.max(0.25, b[1] - a[2]);
         const frac = Math.max(0, Math.min(1, (t - a[2]) / dur));
-        return { prev: a, next: b, t, frac, dwelling: false, atStation: null };
+        return {
+          at: null,
+          prev: a,
+          next: b,
+          atIdx: -1,
+          prevIdx: i,
+          nextIdx: i + 1,
+          t,
+          frac,
+          dwelling: false,
+          atStation: null,
+        };
       }
     }
     const last = stops[stops.length - 1];
     if (t >= last[1] && t <= last[1] + 1) {
-      return { prev: stops[stops.length - 2], next: last, t, frac: 1, dwelling: true, atStation: last[0] };
+      return {
+        at: last,
+        prev: stops[stops.length - 2],
+        next: last,
+        atIdx: stops.length - 1,
+        prevIdx: stops.length - 2,
+        nextIdx: stops.length - 1,
+        t,
+        frac: 0,
+        dwelling: true,
+        atStation: last[0],
+      };
     }
   }
   return null;
@@ -262,26 +455,39 @@ export function estimateLiveTaiwanVehicles({
 
       const prevName = stnNames[leg.prev[0]] || startZh;
       const nextName = stnNames[leg.next[0]] || endZh;
+      const atName = leg.at ? stnNames[leg.at[0]] || prevName : '';
       const dPrev = thsrLineIdx.thsrDistByNorm[normalizeTwStationName(prevName)]?.distM;
       const dNext = thsrLineIdx.thsrDistByNorm[normalizeTwStationName(nextName)]?.distM;
-      if (dPrev === undefined || dNext === undefined) return;
+      const dAt = leg.at ? thsrLineIdx.thsrDistByNorm[normalizeTwStationName(atName)]?.distM : undefined;
 
-      const distM = dPrev + (dNext - dPrev) * leg.frac;
-      const pos = sampleIndexedPath(thsrLineIdx.mainSeg, distM);
+      let pos;
+      let bearBase = true;
+      if (leg.dwelling && dAt !== undefined) {
+        pos = sampleIndexedPath(thsrLineIdx.mainSeg, dAt);
+        bearBase = dNext !== undefined ? dNext >= dAt : dPrev !== undefined ? dAt >= dPrev : dir === 0;
+      } else {
+        if (dPrev === undefined || dNext === undefined) return;
+        const distM = dPrev + (dNext - dPrev) * leg.frac;
+        pos = sampleIndexedPath(thsrLineIdx.mainSeg, distM);
+        bearBase = dNext >= dPrev;
+      }
       if (!pos) return;
       seenNos.add(trainNo);
       addedThsr += 1;
 
       const dKey = dir === 1 ? 1 : 0;
       const dLabel = dKey === 0 ? '南下' : '北上';
-      const bear = dNext >= dPrev ? pos.bearing : (pos.bearing + 180) % 360;
+      const bear = bearBase ? pos.bearing : (pos.bearing + 180) % 360;
       const etaMin = Math.max(0, Math.round(leg.next[1] - leg.t));
-      const nextIdx = stops.findIndex(([sid]) => sid === leg.next[0]);
+      const nextIdx = leg.nextIdx ?? stops.findIndex(([sid]) => sid === leg.next[0]);
       const nextStopsPreview = (nextIdx >= 0 ? stops.slice(nextIdx, nextIdx + 3) : []).map((s) => ({
         nameZh: stnNames[s[0]] || s[0],
         depTime: formatTaipeiHHMM(s[2] ?? s[1]),
       }));
       const nextPlat = resolveRailPlatform(nextName, 'THSR', dKey, serviceClass || '標準車', trainNo, dLabel, endZh);
+      const firstDepM = stops[0]?.[2] ?? stops[0]?.[1] ?? 0;
+      const totalDurationMin = Math.max(1, (stops[stops.length - 1]?.[1] ?? 0) - firstDepM);
+      const progressPct = Math.max(0, Math.min(100, Math.round(((leg.t - firstDepM) / totalDurationMin) * 100)));
 
       vehicles.push({
         id: `thsr-${trainNo}`,
@@ -297,20 +503,23 @@ export function estimateLiveTaiwanVehicles({
         dirShort: dKey === 0 ? '南' : '北',
         originZh: startZh,
         destZh: endZh,
+        atStationZh: atName ? `${atName}站` : '',
         prevStationZh: `${prevName}站`,
         nextStationZh: `${nextName}站`,
         nextPlatform: nextPlat.platform,
         nextArrTime: formatTaipeiHHMM(leg.next[1]),
-        originDepTime: formatTaipeiHHMM(stops[0][2]),
+        originDepTime: formatTaipeiHHMM(firstDepM),
         finalArrTime: formatTaipeiHHMM(stops[stops.length - 1][1]),
         stopsCount: stops.length,
-        totalDurationMin: Math.max(1, (stops[stops.length - 1]?.[1] ?? 0) - (stops[0]?.[2] ?? 0)),
+        totalDurationMin,
         nextStopsPreview,
         etaMin,
         delayMin: 0,
         hasLiveBoard: false,
         isOfficial: true,
         dwelling: leg.dwelling,
+        arriving: !leg.dwelling && etaMin <= 1,
+        progressPct,
         speedKmh: leg.dwelling ? 0 : serviceClass === '直達車' ? 285 : 245,
         label: trainNo,
         color: '#ea580c',
@@ -323,7 +532,7 @@ export function estimateLiveTaiwanVehicles({
     if (addedThsr > 0) coveredSystems.add('thsr');
   }
 
-  // 2. Official TDX TRA Real Scheduled + LiveBoard Delayed Trains projected onto OSM TRA corridors
+  // 2. Official TDX TRA Real Scheduled + LiveBoard Delayed Trains projected onto stitched OSM TRA corridors
   if (
     trackIdx &&
     wantSys.has('tra') &&
@@ -344,16 +553,58 @@ export function estimateLiveTaiwanVehicles({
       return trackIdx.osmByNorm.get(`tra:${normalizeTwStationName(nm)}`) || null;
     };
 
-    const traSegPoolsBase = [
-      'TRA_WEST',
-      'TRA_COAST',
-      'TRA_EAST',
-      'TRA_SOUTH',
-      'TRA_PINGXI',
-      'TRA_NEIWAN',
-      'TRA_JIJI',
-      'TRA_SHALUN',
-    ];
+    const matchBestTraSegment = (tripLine, sidA, sidB, stnA, stnB) => {
+      const cKey = `${tripLine || 0}:${sidA}:${sidB}`;
+      if (trackIdx.traLegCache.has(cKey)) return trackIdx.traLegCache.get(cKey);
+
+      const straightM = haversineKm([stnA.lat, stnA.lng], [stnB.lat, stnB.lng]) * 1000;
+      const maxTrackM = Math.max(25000, straightM * 2.8);
+      let best = null;
+      let bestScore = Infinity;
+
+      const candidates = [];
+      (trackIdx.traCompositeRoutes || []).forEach((cr) => {
+        candidates.push({ id: cr.id, lineCode: cr.lineCode, seg: cr.seg, isComposite: true });
+      });
+      ['TRA_COAST', 'TRA_EAST', 'TRA_SOUTH', 'TRA_PINGXI', 'TRA_NEIWAN', 'TRA_JIJI', 'TRA_SHALUN'].forEach((lc) => {
+        const lObj = trackIdx.lines[lc];
+        if (!lObj) return;
+        lObj.segs.forEach((seg, si) => {
+          candidates.push({ id: `${lc}_${si}`, lineCode: lc, seg, isComposite: false });
+        });
+      });
+
+      for (const cand of candidates) {
+        const rA = projectPointOnIndexedSeg(cand.seg, stnA.lat, stnA.lng);
+        const rB = projectPointOnIndexedSeg(cand.seg, stnB.lat, stnB.lng);
+        const trackDistM = Math.abs(rB.distM - rA.distM);
+        if (rA.offsetM >= 1500 || rB.offsetM >= 1500 || trackDistM <= 80 || trackDistM > maxTrackM) continue;
+
+        let penalty = cand.isComposite ? 0 : -1500;
+        if (tripLine === 1) {
+          if (cand.lineCode === 'TRA_COAST' || cand.id === 'coast_full' || cand.id === 'east_coast_full') {
+            penalty += 500000;
+          }
+        } else if (tripLine === 2) {
+          if (cand.id === 'mtn_full' || cand.id === 'east_mtn_full') {
+            penalty += 500000;
+          }
+        } else if (tripLine === 3) {
+          if (cand.id.startsWith('chengzhui')) {
+            penalty -= 20000;
+          }
+        }
+
+        const score = penalty + trackDistM + (rA.offsetM + rB.offsetM) * 3;
+        if (score < bestScore) {
+          bestScore = score;
+          best = { seg: cand.seg, lineCode: cand.lineCode, prevD: rA.distM, nextD: rB.distM };
+        }
+      }
+
+      trackIdx.traLegCache.set(cKey, best);
+      return best;
+    };
 
     railSchedule.tra.forEach((rec) => {
       const [trainNo, dir, typeZh, tripLine, startZh, endZh, stops] = rec;
@@ -365,53 +616,29 @@ export function estimateLiveTaiwanVehicles({
       const leg = findActiveLeg(stops, effCurMin);
       if (!leg) return;
 
-      const pOsm = findOsmTraStation(leg.prev[0]);
-      const nOsm = findOsmTraStation(leg.next[0]);
+      const isTermDwell = leg.dwelling && leg.atIdx === stops.length - 1;
+      const posStartStop = isTermDwell ? leg.prev : (leg.at || leg.prev);
+      const posEndStop = isTermDwell ? leg.at : leg.next;
+      const pOsm = findOsmTraStation(posStartStop[0]);
+      const nOsm = findOsmTraStation(posEndStop[0]);
       if (!pOsm || !nOsm) return;
 
-      // Pick best matching OSM TRA polyline containing both leg stations
-      const orderedCodes =
-        tripLine === 2
-          ? ['TRA_COAST', ...traSegPoolsBase.filter((c) => c !== 'TRA_COAST')]
-          : traSegPoolsBase;
-
-      let bestSeg = null;
-      let bestLineCode = 'TRA_WEST';
-      let bestPrevD = 0;
-      let bestNextD = 0;
-      let bestOffSum = Infinity;
-
-      for (const lc of orderedCodes) {
-        const lObj = trackIdx.lines[lc];
-        if (!lObj) continue;
-        for (const seg of lObj.segs) {
-          const rA = projectPointOnIndexedSeg(seg, pOsm.lat, pOsm.lng);
-          const rB = projectPointOnIndexedSeg(seg, nOsm.lat, nOsm.lng);
-          const offSum = rA.offsetM + rB.offsetM;
-          if (rA.offsetM < 1200 && rB.offsetM < 1200 && Math.abs(rB.distM - rA.distM) > 100 && offSum < bestOffSum) {
-            bestOffSum = offSum;
-            bestSeg = seg;
-            bestLineCode = lc;
-            bestPrevD = rA.distM;
-            bestNextD = rB.distM;
-          }
-        }
-        if (bestSeg && tripLine === 2 && lc === 'TRA_COAST') break;
-      }
-
+      const matched = matchBestTraSegment(tripLine, posStartStop[0], posEndStop[0], pOsm, nOsm);
+      const segFrac = leg.dwelling ? (isTermDwell ? 1 : 0) : leg.frac;
+      let bestLineCode = matched?.lineCode || 'TRA_WEST';
       let lat;
       let lng;
       let bear;
-      if (bestSeg) {
-        const distM = bestPrevD + (bestNextD - bestPrevD) * leg.frac;
-        const pos = sampleIndexedPath(bestSeg, distM);
+      if (matched) {
+        const distM = matched.prevD + (matched.nextD - matched.prevD) * segFrac;
+        const pos = sampleIndexedPath(matched.seg, distM);
         if (!pos) return;
         lat = pos.lat;
         lng = pos.lng;
-        bear = bestNextD >= bestPrevD ? pos.bearing : (pos.bearing + 180) % 360;
+        bear = matched.nextD >= matched.prevD ? pos.bearing : (pos.bearing + 180) % 360;
       } else {
-        lat = pOsm.lat + (nOsm.lat - pOsm.lat) * leg.frac;
-        lng = pOsm.lng + (nOsm.lng - pOsm.lng) * leg.frac;
+        lat = pOsm.lat + (nOsm.lat - pOsm.lat) * segFrac;
+        lng = pOsm.lng + (nOsm.lng - pOsm.lng) * segFrac;
         bear = bearingBetween([pOsm.lat, pOsm.lng], [nOsm.lat, nOsm.lng]);
       }
 
@@ -428,9 +655,10 @@ export function estimateLiveTaiwanVehicles({
         typeZh.includes('太魯閣') ||
         typeZh.includes('莒光');
 
-      const prevNm = traNames[leg.prev[0]] || pOsm.name_zh;
-      const nextNm = traNames[leg.next[0]] || nOsm.name_zh;
-      const nextIdx = stops.findIndex(([sid]) => sid === leg.next[0]);
+      const prevNm = (traNames[leg.prev[0]] || findOsmTraStation(leg.prev[0])?.name_zh || '').replace(/車站$/, '');
+      const nextNm = (traNames[leg.next[0]] || findOsmTraStation(leg.next[0])?.name_zh || '').replace(/車站$/, '');
+      const atNm = leg.at ? (traNames[leg.at[0]] || findOsmTraStation(leg.at[0])?.name_zh || '').replace(/車站$/, '') : '';
+      const nextIdx = leg.nextIdx ?? stops.findIndex(([sid]) => sid === leg.next[0]);
       const nextStopsPreview = (nextIdx >= 0 ? stops.slice(nextIdx, nextIdx + 3) : []).map((s) => ({
         nameZh: (traNames[s[0]] || s[0]).replace(/車站$/, ''),
         depTime: formatTaipeiHHMM((s[2] ?? s[1]) + delayMin),
@@ -444,6 +672,9 @@ export function estimateLiveTaiwanVehicles({
         railDirZh,
         endZh
       );
+      const firstDepM = stops[0]?.[2] ?? stops[0]?.[1] ?? 0;
+      const totalDurationMin = Math.max(1, (stops[stops.length - 1]?.[1] ?? 0) - firstDepM);
+      const progressPct = Math.max(0, Math.min(100, Math.round(((leg.t - firstDepM) / totalDurationMin) * 100)));
 
       vehicles.push({
         id: `tra-${trainNo}`,
@@ -460,20 +691,23 @@ export function estimateLiveTaiwanVehicles({
         dirShort: comp.short,
         originZh: startZh,
         destZh: endZh,
-        prevStationZh: `${prevNm.replace(/車站$/, '')}站`,
-        nextStationZh: `${nextNm.replace(/車站$/, '')}站`,
+        atStationZh: atNm ? `${atNm}站` : '',
+        prevStationZh: `${prevNm || startZh}站`,
+        nextStationZh: `${nextNm || endZh}站`,
         nextPlatform: nextPlat.platform,
         nextArrTime: formatTaipeiHHMM(leg.next[1] + delayMin),
-        originDepTime: formatTaipeiHHMM(stops[0][2]),
+        originDepTime: formatTaipeiHHMM(firstDepM),
         finalArrTime: formatTaipeiHHMM(stops[stops.length - 1][1] + delayMin),
         stopsCount: stops.length,
-        totalDurationMin: Math.max(1, (stops[stops.length - 1]?.[1] ?? 0) - (stops[0]?.[2] ?? 0)),
+        totalDurationMin,
         nextStopsPreview,
         etaMin,
         delayMin,
         hasLiveBoard: Boolean(liveInfo),
         isOfficial: true,
         dwelling: leg.dwelling,
+        arriving: !leg.dwelling && etaMin <= 1,
+        progressPct,
         speedKmh: leg.dwelling ? 0 : isExpress ? 110 : 75,
         label: trainNo,
         color: traColorByClass(typeZh),
@@ -529,19 +763,32 @@ export function estimateLiveTaiwanVehicles({
           const pos = sampleIndexedPath(mainSeg, dist);
           if (!pos) continue;
 
-          // Compute exact prev/next OSM station along mainSeg
+          // Compute exact prev/at/next OSM station along mainSeg
           let prevStn = stops[0]?.name_zh || meta?.startDestZh || '';
           let nextStn = stops[stops.length - 1]?.name_zh || meta?.endDestZh || '';
+          let atStationZh = '';
+          let dwelling = false;
+          let arriving = false;
           let etaMin = Math.max(1, Math.round((maxLen * 0.15) / speedMps / 60));
+          let anchorArrMin = curMin + etaMin;
+          const progressPct = Math.max(0, Math.min(100, Math.round(phase * 100)));
 
           if (stops.length >= 2) {
+            const step = dir === 0 ? 1 : -1;
+            let prevIdx = 0;
+            let nextIdx = stops.length - 1;
             if (dir === 0) {
               const ni = stops.findIndex((s) => s.distM >= dist);
-              const nextObj = ni === -1 ? stops[stops.length - 1] : stops[ni];
-              const prevObj = ni <= 0 ? stops[0] : stops[ni - 1];
-              prevStn = prevObj.name_zh;
-              nextStn = nextObj.name_zh;
-              etaMin = Math.max(0, Math.round(Math.abs(nextObj.distM - dist) / speedMps / 60));
+              if (ni === -1) {
+                prevIdx = stops.length - 2;
+                nextIdx = stops.length - 1;
+              } else if (ni === 0) {
+                prevIdx = 0;
+                nextIdx = Math.min(1, stops.length - 1);
+              } else {
+                prevIdx = ni - 1;
+                nextIdx = ni;
+              }
             } else {
               let ni = -1;
               for (let sIdx = stops.length - 1; sIdx >= 0; sIdx--) {
@@ -550,15 +797,44 @@ export function estimateLiveTaiwanVehicles({
                   break;
                 }
               }
-              const nextObj = ni === -1 ? stops[0] : stops[ni];
-              const prevObj = ni === -1 || ni >= stops.length - 1 ? stops[stops.length - 1] : stops[ni + 1];
-              prevStn = prevObj.name_zh;
-              nextStn = nextObj.name_zh;
-              etaMin = Math.max(0, Math.round(Math.abs(dist - nextObj.distM) / speedMps / 60));
+              if (ni === -1) {
+                prevIdx = Math.min(1, stops.length - 1);
+                nextIdx = 0;
+              } else if (ni === stops.length - 1) {
+                prevIdx = stops.length - 1;
+                nextIdx = Math.max(0, stops.length - 2);
+              } else {
+                prevIdx = ni + 1;
+                nextIdx = ni;
+              }
+            }
+
+            const distToPrevM = Math.abs(dist - stops[prevIdx].distM);
+            const distToNextM = Math.abs(stops[nextIdx].distM - dist);
+            const nearNext = distToNextM < 130;
+            const nearPrev = distToPrevM < 90;
+            if (nearNext || nearPrev) {
+              dwelling = true;
+              const atIdx = nearNext ? nextIdx : prevIdx;
+              atStationZh = stops[atIdx].name_zh;
+              const adjPrevIdx = Math.max(0, Math.min(stops.length - 1, atIdx - step));
+              const adjNextIdx = Math.max(0, Math.min(stops.length - 1, atIdx + step));
+              prevStn = stops[adjPrevIdx].name_zh;
+              nextStn = stops[adjNextIdx].name_zh;
+              const hopM = Math.abs(stops[adjNextIdx].distM - stops[atIdx].distM);
+              etaMin = Math.max(0, Math.round(hopM / speedMps / 60));
+              anchorArrMin = curMin;
+            } else {
+              prevStn = stops[prevIdx].name_zh;
+              nextStn = stops[nextIdx].name_zh;
+              const minToNext = distToNextM / speedMps / 60;
+              etaMin = Math.max(0, Math.round(minToNext));
+              arriving = distToNextM < 420 || etaMin <= 1;
+              anchorArrMin = curMin + minToNext;
             }
           }
 
-          const numBase = 100 + ((twHour * 10 + k * 4 + dir) % 88);
+          const numBase = (ln.code === 'TY_AIR' ? 200 : 100) + ((twHour * 10 + k * 4 + dir) % 88);
           const trainNo =
             ln.system === 'thsr'
               ? `0${600 + k * 6 + dir}次`
@@ -623,16 +899,21 @@ export function estimateLiveTaiwanVehicles({
             dirShort,
             originZh,
             destZh,
+            atStationZh,
             prevStationZh: prevStn,
             nextStationZh: nextStn,
             nextPlatform: nextPlat.platform,
-            nextArrTime: formatTaipeiHHMM(curMin + etaMin),
+            nextArrTime: formatTaipeiHHMM(anchorArrMin),
             stopsCount: stops.length || ln.stations?.length || 14,
             etaMin,
             delayMin: 0,
             hasLiveBoard: false,
             isOfficial: false,
-            speedKmh: Math.round(speedMps * 3.6),
+            dwelling,
+            arriving,
+            progressPct,
+            anchorArrMin,
+            speedKmh: dwelling ? 0 : Math.round(speedMps * 3.6),
             label: lineShort,
             color: ln.color,
             lat: vLat,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Clock,
@@ -27,6 +27,7 @@ export default function TrainDetailDrawer({
   const isZh = lang === 'zh';
   const [sheetPeek, setSheetPeek] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const stopRefs = useRef({});
 
   useEffect(() => {
     const id = setInterval(() => setNowTick(Date.now()), 15000);
@@ -39,6 +40,17 @@ export default function TrainDetailDrawer({
   );
 
   if (!detail) return null;
+
+  const activeStop =
+    detail.stops.find((s) => s.status === 'current' || s.status === 'arriving' || s.status === 'next' || s.status === 'prev') ||
+    detail.stops.find((s) => s.isFocused);
+  const scrollToActiveStop = () => {
+    if (!activeStop) return;
+    const el = stopRefs.current[activeStop.index];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   const statusTag = detail.hasLiveBoard
     ? detail.delayMin > 0
@@ -213,8 +225,8 @@ export default function TrainDetailDrawer({
       </div>
 
       <div className="inspector-body" style={{ gap: 11 }}>
-        {/* LIVE RUNNING PROGRESS BANNER */}
-        {detail.isRunning && (
+        {/* LIVE RUNNING 3-COLUMN STATUS BANNER (上一站 / 進站狀態 / 下一站) */}
+        {(detail.isRunning || detail.livePhase === 'upcoming') && (
           <div
             className="stat-card"
             style={{
@@ -222,38 +234,94 @@ export default function TrainDetailDrawer({
               borderColor: '#bae6fd',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 800, color: '#0369a1' }}>
                 <Radio size={13} />
-                <span>{isZh ? `目前區間：${detail.prevStationZh} ➔ ${detail.nextStationZh}` : `${detail.prevStationZh} ➔ ${detail.nextStationZh}`}</span>
+                <span>
+                  {detail.livePhase === 'dwelling' && detail.atStationZh
+                    ? (isZh ? `進站停靠：${detail.atStationZh}` : `At ${detail.atStationZh}`)
+                    : detail.livePhase === 'upcoming'
+                      ? (isZh ? `起點待發：${detail.originZh}` : `Scheduled at ${detail.originZh}`)
+                      : (isZh ? `行駛區間：${detail.prevStationZh} ➔ ${detail.nextStationZh}` : `${detail.prevStationZh} ➔ ${detail.nextStationZh}`)}
+                </span>
               </span>
-              <span className="num" style={{ fontSize: 11, fontWeight: 800, color: '#0f172a' }}>
-                ~{detail.speedKmh} km/h
-              </span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span className="num" style={{ fontSize: 11, fontWeight: 800, color: '#0f172a' }}>
+                  {detail.livePhase === 'dwelling' ? (isZh ? '停靠中' : 'Dwelling') : detail.livePhase === 'upcoming' ? (isZh ? '待發' : 'Standby') : `~${detail.speedKmh} km/h`}
+                </span>
+                {activeStop && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={scrollToActiveStop}
+                    style={{
+                      padding: '1px 6px',
+                      fontSize: 10,
+                      fontWeight: 800,
+                      color: '#0369a1',
+                      borderColor: '#7dd3fc',
+                      background: '#ffffff',
+                    }}
+                  >
+                    {isZh ? '跳至目前站 ↓' : 'Locate ↓'}
+                  </button>
+                )}
+              </div>
             </div>
 
-            {detail.nextStationZh && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 5, fontSize: 11.5 }}>
-                <span style={{ color: '#334155', fontWeight: 700 }}>
-                  {isZh ? `下一站 ${detail.nextStationZh}` : `Next: ${detail.nextStationZh}`}
+            <div className="train-live-trio">
+              <div className="train-live-cell">
+                <div className="train-live-k">{isZh ? '上一站' : 'Prev'}</div>
+                <div className="train-live-v">{detail.prevStationZh || (detail.livePhase === 'upcoming' ? '尚未發車' : detail.originZh)}</div>
+                {detail.prevDepTime && <div className="train-live-sub num">{detail.prevDepTime} 發</div>}
+              </div>
+
+              <div className="train-live-cell is-mid">
+                <div className="train-live-k">{isZh ? '進站狀態' : 'Status'}</div>
+                <div
+                  className="train-live-v"
+                  style={{
+                    color: detail.livePhase === 'dwelling'
+                      ? '#1d4ed8'
+                      : detail.livePhase === 'arriving'
+                        ? '#15803d'
+                        : detail.livePhase === 'enroute'
+                          ? '#0369a1'
+                          : '#475569',
+                  }}
+                >
+                  {detail.livePhase === 'dwelling'
+                    ? (isZh ? '進站停靠' : 'At Platform')
+                    : detail.livePhase === 'arriving'
+                      ? (isZh ? '即將進站' : 'Arriving')
+                      : detail.livePhase === 'enroute'
+                        ? (isZh ? '行駛中' : 'En Route')
+                        : (isZh ? '起點待發' : 'Standby')}
+                </div>
+                <div className="train-live-sub num">
+                  {detail.livePhase === 'dwelling'
+                    ? (detail.atPlatform || detail.atStationZh)
+                    : detail.etaMin !== null
+                      ? detail.etaMin <= 1
+                        ? (isZh ? '≤ 1 分' : '≤ 1m')
+                        : (isZh ? (detail.livePhase === 'upcoming' ? `${detail.etaMin} 分後發` : `約 ${detail.etaMin} 分`) : `~${detail.etaMin}m`)
+                      : ''}
+                </div>
+              </div>
+
+              <div className="train-live-cell">
+                <div className="train-live-k">{isZh ? '下一站' : 'Next'}</div>
+                <div className="train-live-v">
+                  {detail.nextStationZh || (isZh ? '終點已抵' : 'Terminus')}
                   {detail.nextPlatform && (
-                    <span
-                      className="rail-plat-badge"
-                      style={{ borderColor: detail.color, marginLeft: 5 }}
-                    >
+                    <span className="rail-plat-badge" style={{ borderColor: detail.color, marginLeft: 3 }}>
                       {detail.nextPlatform}
                     </span>
                   )}
-                </span>
-                <span style={{ fontWeight: 900, color: '#15803d' }}>
-                  {detail.etaMin !== null
-                    ? detail.etaMin <= 1
-                      ? isZh ? '即將進站' : 'Arriving'
-                      : isZh ? `約 ${detail.etaMin} 分進站` : `~${detail.etaMin}m`
-                    : ''}
-                </span>
+                </div>
+                {detail.nextArrTime && <div className="train-live-sub num">{detail.nextArrTime} {detail.livePhase === 'upcoming' ? '發' : '到'}</div>}
               </div>
-            )}
+            </div>
 
             <div className="train-progress-bar" style={{ marginTop: 7 }}>
               <div
@@ -318,12 +386,16 @@ export default function TrainDetailDrawer({
 
           <div className="train-stop-timeline" style={{ '--rail-color': detail.color }}>
             {detail.stops.map((st) => {
+              const isPrev = st.status === 'prev';
               const isCurrent = st.status === 'current';
+              const isArriving = st.status === 'arriving';
               const isNext = st.status === 'next';
               const isPassed = st.status === 'passed';
               const rowCls = [
                 'train-stop-row',
                 isPassed ? 'is-passed' : '',
+                isPrev ? 'is-prev' : '',
+                isArriving ? 'is-arriving' : '',
                 isCurrent || isNext || st.isFocused ? 'is-active' : '',
               ]
                 .filter(Boolean)
@@ -332,6 +404,10 @@ export default function TrainDetailDrawer({
               return (
                 <button
                   key={`${st.index}-${st.sid}-${st.nameZh}`}
+                  ref={(el) => {
+                    if (el) stopRefs.current[st.index] = el;
+                    else delete stopRefs.current[st.index];
+                  }}
                   type="button"
                   className={rowCls}
                   onClick={() =>
@@ -349,8 +425,16 @@ export default function TrainDetailDrawer({
                   <span
                     className="train-stop-dot"
                     style={{
-                      borderColor: detail.color,
-                      background: isCurrent || isNext ? detail.color : isPassed ? '#cbd5e1' : '#ffffff',
+                      borderColor: isArriving ? '#16a34a' : isPrev ? '#d97706' : detail.color,
+                      background: isArriving
+                        ? '#16a34a'
+                        : isCurrent || isNext
+                          ? detail.color
+                          : isPrev
+                            ? '#fef3c7'
+                            : isPassed
+                              ? '#cbd5e1'
+                              : '#ffffff',
                     }}
                   />
 
@@ -369,9 +453,19 @@ export default function TrainDetailDrawer({
                           終點
                         </span>
                       )}
+                      {isPrev && (
+                        <span className="tw-rail-class-pill" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>
+                          上一站
+                        </span>
+                      )}
                       {isCurrent && (
                         <span className="tw-rail-class-pill" style={{ background: detail.color, color: detail.textColor }}>
-                          目前進站
+                          進站停靠
+                        </span>
+                      )}
+                      {isArriving && (
+                        <span className="tw-rail-class-pill" style={{ background: '#16a34a', color: '#ffffff' }}>
+                          即將進站
                         </span>
                       )}
                       {isNext && (
@@ -379,7 +473,12 @@ export default function TrainDetailDrawer({
                           下一站
                         </span>
                       )}
-                      {st.isFocused && !isCurrent && !isNext && (
+                      {isPassed && !st.isOrigin && !st.isFocused && (
+                        <span style={{ fontSize: 9.5, color: '#94a3b8', fontWeight: 700 }}>
+                          已過站
+                        </span>
+                      )}
+                      {st.isFocused && !isCurrent && !isArriving && !isNext && !isPrev && (
                         <span className="tw-rail-class-pill" style={{ background: '#fef3c7', color: '#92400e' }}>
                           <MapPin size={9} style={{ marginRight: 2, verticalAlign: '-1px' }} />
                           本站
