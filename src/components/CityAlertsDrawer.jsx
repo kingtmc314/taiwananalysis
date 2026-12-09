@@ -16,6 +16,7 @@ export default function CityAlertsDrawer({
   cityLive,
   earthquakes,
   onFocusPoi,
+  onOpenSeismicDrawer,
   onClose,
 }) {
   const isZh = lang === 'zh';
@@ -179,6 +180,43 @@ export default function CityAlertsDrawer({
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                 {isZh ? '整合中央氣象署 (CWA) 顯著/小區域地震及 USGS 即時震源監測' : 'Merged CWA + USGS Taiwan Seismic Feed'}
               </div>
+              {onOpenSeismicDrawer && (
+                <div
+                  className="stat-card"
+                  style={{
+                    background: 'linear-gradient(135deg, #fff1f2 0%, #fff7ed 100%)',
+                    borderColor: '#fecdd3',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 800, color: '#9f1239' }}>
+                      🏔️ {isZh ? 'TEM PSHA2020 未來 50 年全臺強震機率' : 'TEM PSHA2020 50-Yr Major Quake Prob'}
+                    </span>
+                    <span className="num" style={{ fontSize: 11, fontWeight: 800, color: '#dc2626' }}>
+                      M≥6.5: 99% · M≥7.0: 54%
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => onOpenSeismicDrawer('faults')}
+                    style={{
+                      width: '100%',
+                      justifyContent: 'center',
+                      background: '#ffffff',
+                      borderColor: '#fda4af',
+                      color: '#9f1239',
+                      fontWeight: 700,
+                      fontSize: 11.5,
+                    }}
+                  >
+                    {isZh ? '查看 36 條活動斷層、地質圖與未來發震機率 ›' : 'Inspect 36 Active Faults, Geology & Probabilities ›'}
+                  </button>
+                </div>
+              )}
               {earthquakes.map((eq) => {
                 const col = getEarthquakeColor(eq.magnitude);
                 return (

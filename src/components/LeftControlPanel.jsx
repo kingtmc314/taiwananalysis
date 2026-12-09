@@ -27,6 +27,7 @@ const SCENARIOS = [
   { id: 'lifestyle', zh: '商圈旅宿', en: 'Shop/Stay', icon: '🛍️' },
   { id: 'highways', zh: '國道 ETC', en: 'Hwys & ETC', icon: '💳' },
   { id: 'disaster', zh: '防災氣象', en: 'Disaster/Wx', icon: '🌋' },
+  { id: 'seismic', zh: '地質斷層', en: 'Geo/Faults', icon: '🏔️' },
   { id: 'explore', zh: '旅遊步道', en: 'Travel/Trail', icon: '🌿' },
   { id: 'civic', zh: '醫療學校', en: 'Med/School', icon: '🏥' },
 ];
@@ -110,6 +111,17 @@ const OVERLAY_PILLARS = [
           { key: 'weather_cams', zh: '全台氣象與風景即時影像 (24)', en: 'Live Scenic & Weather Cams (24)', short: '氣象影像', dot: '#0369a1', live: true },
           { key: 'live_news', zh: '台灣即時新聞地理定位', en: 'Live Geocoded News', short: '即時新聞', dot: '#4f46e5', live: true },
           { key: 'water_power_alerts', zh: '停水 / 停電突發監察通報', en: 'Water & Power Outage Monitor', short: '停水電', dot: '#ca8a04', live: true },
+        ],
+      },
+      {
+        id: 'geology_seismic',
+        zh: '地質・活動斷層・發震機率',
+        en: 'Geology, Faults & Seismic Hazard',
+        defaultOpen: true,
+        items: [
+          { key: 'active_faults', zh: '全台 36 條活動斷層與發震機率 (GSMMA + TEM)', en: '36 Active Faults & Probabilities', short: '斷層', dot: '#e11d48', live: true },
+          { key: 'seismic_hazard', zh: '未來 50 年震度 6 弱以上機率面層', en: '50-Yr Intensity 6-Weak Hazard', short: '地震機率', dot: '#ea580c' },
+          { key: 'geology', zh: '台灣 1:25 萬地質圖與岩性分區', en: '1:250K Geology & Lithology', short: '地質', dot: '#ca8a04' },
         ],
       },
     ],
@@ -283,6 +295,8 @@ export default function LeftControlPanel({
   onOpenEventsDrawer,
   onOpenRunningDrawer,
   onOpenMedicalDrawer,
+  onOpenSeismicDrawer,
+  onSelectFaultFromSearch,
   sidebarOpen,
   onCloseSidebar,
 }) {
@@ -378,6 +392,9 @@ export default function LeftControlPanel({
       onSelectRailStation?.(item.data || item.id);
     } else if (item.type === 'bus') {
       onSelectBusRoute?.(item.data);
+    } else if (item.type === 'fault') {
+      setOverlays((p) => ({ ...p, active_faults: true }));
+      onSelectFaultFromSearch?.(item.data || item);
     } else if (item.type === 'highway') {
       setOverlays((p) => ({ ...p, highways: true }));
       onFocusLocation?.(item.lat, item.lng, 11, 'highways', item.data);
@@ -462,7 +479,7 @@ export default function LeftControlPanel({
                 >
                   <span style={{ fontWeight: 600 }}>{isZh ? r.zh : r.en}</span>
                   <span className="search-tag">
-                    {r.type === 'rail' ? '車站' : r.type === 'bus' ? '公車' : r.type}
+                    {r.type === 'rail' ? '車站' : r.type === 'bus' ? '公車' : r.type === 'fault' ? (isZh ? '活動斷層' : 'Fault') : r.type}
                   </span>
                 </button>
               ))}
@@ -818,15 +835,26 @@ export default function LeftControlPanel({
           )}
 
           {activeHub === 'news' && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={onOpenWeatherDrawer}
-              style={{ width: '100%', marginTop: 8, justifyContent: 'center', fontSize: 11, color: '#0b5cab', borderColor: '#bfdbfe' }}
-            >
-              <CloudLightning size={12} />
-              <span>{isZh ? '開啟 22 縣市氣象雷達與影像看板' : 'Open Weather & Radar Hub'}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={onOpenWeatherDrawer}
+                style={{ width: '100%', marginTop: 8, justifyContent: 'center', fontSize: 11, color: '#0b5cab', borderColor: '#bfdbfe' }}
+              >
+                <CloudLightning size={12} />
+                <span>{isZh ? '開啟 22 縣市氣象雷達與影像看板' : 'Open Weather & Radar Hub'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onOpenSeismicDrawer?.('faults')}
+                style={{ width: '100%', marginTop: 6, justifyContent: 'center', fontSize: 11, color: '#991b1b', borderColor: '#fecaca', background: '#fff5f5' }}
+              >
+                <span>🏔️</span>
+                <span>{isZh ? '開啟地質・斷層・發震機率儀表板' : 'Open Geology & Seismic Hub'}</span>
+              </button>
+            </>
           )}
 
           {activeHub === 'medical' && (

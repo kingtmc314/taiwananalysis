@@ -64,6 +64,16 @@ import {
   computeParallelRailTracks,
   computeParallelStationShift,
 } from '../utils/parallelTrackOffset';
+import {
+  COUNTY_SEISMIC_HAZARD,
+  GEOLOGY_GROUP_BY_ID,
+  GEOLOGY_GROUPS,
+  TEM_REGIONAL_PROBS_50YR,
+  getFaultHorizonLabel,
+  getFaultHorizonProb,
+  getFaultProbColor,
+  getSeismicHazardColor,
+} from '../data/twSeismicHazardData';
 import { buildPoiPopupSummaryHtml } from '../utils/poiFormatters';
 
 function escapeHtml(str) {
@@ -269,6 +279,19 @@ export default function TWMapCanvas({
   onResetView,
   initialViewport = null,
   onViewportReport,
+  geologyGeo = null,
+  faultsGeo = null,
+  seismicHorizon = 50,
+  onChangeSeismicHorizon,
+  selectedFaultId = null,
+  faultFocusTick = 0,
+  onSelectFault,
+  onExpandFault,
+  geologyGroupFilter = 'all',
+  onChangeGeologyGroupFilter,
+  onSelectGeology,
+  onExpandGeology,
+  onOpenSeismicDrawer,
 }) {
   const isZh = lang === 'zh';
   const mapElRef = useRef(null);
@@ -317,6 +340,11 @@ export default function TWMapCanvas({
     onExpandPoi,
     onSelectBusStop,
     onViewportReport,
+    onSelectFault,
+    onExpandFault,
+    onSelectGeology,
+    onExpandGeology,
+    onOpenSeismicDrawer,
   };
   const railLiveRef = useRef({});
   railLiveRef.current = { railSchedule, traLiveBoard, metroLiveBoards };
@@ -336,6 +364,11 @@ export default function TWMapCanvas({
   const activeMetricRef = useRef(activeMetric);
   activeMetricRef.current = activeMetric;
 
+  const faultLayersRef = useRef({});
+  const selectedFaultBadgeRef = useRef(null);
+  const faultsGeoRef = useRef(null);
+  faultsGeoRef.current = faultsGeo;
+
   // Immediate synchronous ref helpers with stable [] deps prevent effect rebuilds from closing opened popups
   const triggerSelectRail = useCallback((stn) => {
     activeDetailCallbackRef.current = () => callbacksRef.current.onExpandRailStation?.(stn);
@@ -352,15 +385,28 @@ export default function TWMapCanvas({
     callbacksRef.current.onSelectPoi?.(poiObj, false);
   }, []);
 
+  const triggerSelectFault = useCallback((faultProps) => {
+    activeDetailCallbackRef.current = () => callbacksRef.current.onExpandFault?.(faultProps);
+    callbacksRef.current.onSelectFault?.(faultProps, false);
+  }, []);
+
+  const triggerSelectGeology = useCallback((geoProps) => {
+    activeDetailCallbackRef.current = () => callbacksRef.current.onExpandGeology?.(geoProps);
+    callbacksRef.current.onSelectGeology?.(geoProps, false);
+  }, []);
+
   useEffect(() => {
     if (selectedStnCode) {
       activeDetailCallbackRef.current = () => callbacksRef.current.onExpandRailStation?.(selectedRailStation);
     } else if (selectedPoi) {
       activeDetailCallbackRef.current = () => callbacksRef.current.onExpandPoi?.(selectedPoi);
-    } else {
+    } else if (selectedFaultId) {
+      const match = (faultsGeoRef.current?.features || []).find((f) => f?.properties?.id === selectedFaultId)?.properties;
+      activeDetailCallbackRef.current = () => callbacksRef.current.onExpandFault?.(match || { id: selectedFaultId });
+    } else if (!popupOpenRef.current) {
       activeDetailCallbackRef.current = null;
     }
-  }, [selectedStnCode, selectedRailStation, selectedPoi]);
+  }, [selectedStnCode, selectedRailStation, selectedPoi, selectedFaultId]);
 
   // 1. Initialize Leaflet Map once (SVG renderer ensures root <svg> pointer-events:none prevents full-screen canvas blocking)
   useEffect(() => {
@@ -379,10 +425,13 @@ export default function TWMapCanvas({
 
     // Clean z-ordered panes separating background halos, polylines, dots, live vehicles, badges, and alerts
     map.createPane('countyPane').style.zIndex = 310;
+    map.createPane('hazardPane').style.zIndex = 320;
+    map.createPane('geologyPane').style.zIndex = 325;
     map.createPane('protectedAreaPane').style.zIndex = 335;
     map.createPane('radarPane').style.zIndex = 360;
     map.createPane('alertHaloPane').style.zIndex = 370;
     map.createPane('highwayPane').style.zIndex = 410;
+    map.createPane('faultPane').style.zIndex = 418;
     map.createPane('trailPane').style.zIndex = 425;
     map.createPane('ferryPane').style.zIndex = 430;
     map.createPane('railTrackPane').style.zIndex = 440;
@@ -401,9 +450,12 @@ export default function TWMapCanvas({
 
     const keys = [
       'counties',
+      'seismicHazard',
+      'geology',
       'protectedAreas',
       'radar',
       'highways',
+      'activeFaults',
       'etcGantries',
       'trails',
       'ferries',
@@ -847,6 +899,283 @@ export default function TWMapCanvas({
       },
     }).addTo(grp);
   }, [overlays.national_parks, protectedAreasGeo]);
+
+  // 5c. TEM PSHA2020 50-Year Seismic Hazard Layer (22 Counties CWB Intensity 6-Weak Probability)
+  useEffect(() => {
+    const grp = layerRefs.current.seismicHazard;
+    if (!grp) return;
+    grp.clearLayers();
+    if (!overlays.seismic_hazard || !countiesGeo?.features?.length) return;
+
+    const REGIONAL_BY_ID = Object.fromEntries(TEM_REGIONAL_PROBS_50YR.map((r) => [r.id, r]));
+
+    L.geoJSON(countiesGeo, {
+      pane: 'hazardPane',
+      style: (f) => {
+        const cid = f?.properties?.id;
+        const hz = COUNTY_SEISMIC_HAZARD[cid];
+        const fillColor = getSeismicHazardColor(hz?.int6WeakProb50);
+        const borderCol =
+          hz?.hazardTier === 'very_high'
+            ? '#991b1b'
+            : hz?.hazardTier === 'high'
+              ? '#c2410c'
+              : '#64748b';
+        return {
+          color: borderCol,
+          weight: hz?.hazardTier === 'very_high' ? 1.8 : 1.1,
+          dashArray: hz?.hazardTier === 'very_high' ? undefined : '4 2',
+          fillColor,
+          fillOpacity: 0.44,
+        };
+      },
+      onEachFeature: (f, layer) => {
+        const cid = f?.properties?.id;
+        const cMeta = COUNTY_BY_ID[cid];
+        const hz = COUNTY_SEISMIC_HAZARD[cid];
+        if (!cMeta || !hz) return;
+        const reg = REGIONAL_BY_ID[cMeta.regionId];
+        layer.bindPopup(
+          `<div style="min-width:225px;font-family:Inter,'Noto Sans TC',sans-serif;">
+            <div style="font-size:10.5px;font-weight:800;color:#b91c1c;">TEM PSHA2020 · ${escapeHtml(hz.tierZh)}</div>
+            <div style="font-size:14px;font-weight:800;margin:2px 0;">${escapeHtml(cMeta.name_zh)} · 震度6弱潛勢</div>
+            <div style="font-size:12px;font-weight:800;color:#dc2626;">未來 50 年遭遇震度 6 弱機率：${escapeHtml(hz.int6WeakRangeZh)}</div>
+            ${reg ? `<div style="font-size:11px;color:#334155;margin-top:3px;">${escapeHtml(reg.zh)} 50年強震：M&gt;6.5 ${reg.m65}% · M&gt;7.0 ${reg.m70}%</div>` : ''}
+            <div style="font-size:11px;color:#475569;margin-top:4px;line-height:1.4;"><b>主要影響斷層：</b>${escapeHtml(hz.dominantFaultsZh)}</div>
+            <div style="font-size:10.5px;color:#64748b;margin-top:3px;line-height:1.4;">${escapeHtml(hz.siteNoteZh)}</div>
+          </div>`
+        );
+        layer.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          activeDetailCallbackRef.current = () => callbacksRef.current.onOpenSeismicDrawer?.('probability');
+        });
+      },
+    }).addTo(grp);
+  }, [overlays.seismic_hazard, countiesGeo]);
+
+  // 5d. GSMMA 1:250,000 Taiwan Geological Map Layer
+  useEffect(() => {
+    const grp = layerRefs.current.geology;
+    if (!grp) return;
+    grp.clearLayers();
+    if (!overlays.geology || !geologyGeo?.features?.length) return;
+
+    L.geoJSON(geologyGeo, {
+      pane: 'geologyPane',
+      filter: (f) => geologyGroupFilter === 'all' || f?.properties?.grp === geologyGroupFilter,
+      style: (f) => {
+        const gMeta = GEOLOGY_GROUP_BY_ID[f?.properties?.grp] || GEOLOGY_GROUPS[0];
+        const isFiltered = geologyGroupFilter !== 'all';
+        return {
+          color: gMeta.borderColor,
+          weight: isFiltered ? 1.1 : 0.65,
+          opacity: isFiltered ? 0.85 : 0.65,
+          fillColor: gMeta.color,
+          fillOpacity: isFiltered ? 0.56 : 0.42,
+        };
+      },
+      onEachFeature: (f, layer) => {
+        const p = f?.properties || {};
+        const gMeta = GEOLOGY_GROUP_BY_ID[p.grp] || GEOLOGY_GROUPS[0];
+        layer.bindPopup(
+          `<div style="min-width:225px;font-family:Inter,'Noto Sans TC',sans-serif;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
+              <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${gMeta.color};border:1px solid ${gMeta.borderColor};"></span>
+              <span style="font-size:10.5px;font-weight:800;color:${gMeta.borderColor};">${escapeHtml(p.abbrev || p.code)} · ${escapeHtml(gMeta.zh)}</span>
+            </div>
+            <div style="font-size:14px;font-weight:800;color:#0f172a;">${escapeHtml(p.name)}</div>
+            <div style="font-size:11px;color:#475569;margin-top:2px;"><b>年代：</b>${escapeHtml(p.time)} · <b>岩性：</b>${escapeHtml(p.note)}</div>
+            <div style="font-size:10.5px;color:#334155;margin-top:4px;line-height:1.4;background:#f8fafc;padding:5px 7px;border-radius:5px;">
+              <b>場址／液化特性：</b>${escapeHtml(gMeta.siteEffectZh)}
+            </div>
+          </div>`
+        );
+        layer.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectGeology(p);
+        });
+      },
+    }).addTo(grp);
+  }, [overlays.geology, geologyGeo, geologyGroupFilter, triggerSelectGeology]);
+
+  // 5e. 36 Official GSMMA Active Faults Vector Traces & TEM Probabilities
+  useEffect(() => {
+    const grp = layerRefs.current.activeFaults;
+    if (!grp) return;
+    grp.clearLayers();
+    faultLayersRef.current = {};
+    selectedFaultBadgeRef.current = null;
+    if (!overlays.active_faults || !faultsGeo?.features?.length) return;
+
+    faultsGeo.features.forEach((feat) => {
+      const p = feat?.properties;
+      if (!p) return;
+      const prob = getFaultHorizonProb(p, seismicHorizon);
+      const probLabel = getFaultHorizonLabel(p, seismicHorizon);
+      const col = getFaultProbColor(prob);
+      const multiCoords = feat?.geometry?.coordinates || [];
+      const segObserves = p.segmentObserve || [];
+
+      const popupHtml = `<div style="min-width:235px;font-family:Inter,'Noto Sans TC',sans-serif;">
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:2px;">
+          <span style="font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:5px;background:#0f172a;color:#fff;">#${p.faultNo}</span>
+          <span style="font-size:10.5px;font-weight:800;color:${col};">${escapeHtml(p.faultTypeZh)} · ${p.lengthKm} km</span>
+          ${p.isNew2021 ? '<span style="font-size:9.5px;font-weight:800;padding:0 5px;border-radius:999px;background:#fef3c7;color:#b45309;">2021新增</span>' : ''}
+        </div>
+        <div style="font-size:14.5px;font-weight:800;color:#0f172a;">${escapeHtml(p.nameZh)}</div>
+        <div style="font-size:11px;color:#475569;">${escapeHtml(p.countiesZh)}</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px;background:#fff1f2;padding:5px;border-radius:6px;text-align:center;">
+          <div><div style="font-size:9.5px;color:#64748b;">20年機率</div><b style="font-size:12px;color:${getFaultProbColor(p.prob20)};">${escapeHtml(p.prob20Label || '—')}</b></div>
+          <div><div style="font-size:9.5px;color:#64748b;">30年機率</div><b style="font-size:12px;color:${getFaultProbColor(p.prob30)};">${escapeHtml(p.prob30Label || '—')}</b></div>
+          <div><div style="font-size:9.5px;color:#64748b;">50年機率</div><b style="font-size:12px;color:${getFaultProbColor(p.prob50)};">${escapeHtml(p.prob50Label || '—')}</b></div>
+        </div>
+        <div style="font-size:10.5px;color:#334155;margin-top:5px;">
+          ${p.mw ? `特徵規模 <b>Mw ${p.mw}</b>` : '未單獨建模'}
+          ${p.slipRateMmYr ? ` · 滑移率 ${p.slipRateMmYr} mm/yr` : ''}
+          ${p.recurrenceYr ? ` · 再現 ${p.recurrenceYr}年` : ''}
+        </div>
+        ${p.probNoteZh ? `<div style="font-size:10px;color:#64748b;margin-top:3px;line-height:1.35;">${escapeHtml(p.probNoteZh)}</div>` : ''}
+      </div>`;
+
+      const casings = [];
+      const strokes = [];
+      let firstHitLayer = null;
+
+      multiCoords.forEach((seg, sIdx) => {
+        if (!Array.isArray(seg) || seg.length < 2) return;
+        const latlngs = seg.map(([lng, lat]) => [lat, lng]);
+        const obs = segObserves[sIdx] || '確定';
+        const isInferred = obs === '推測' || obs === '掩覆';
+
+        const casing = L.polyline(latlngs, {
+          pane: 'faultPane',
+          interactive: false,
+          color: '#ffffff',
+          weight: 5.2,
+          opacity: 0.9,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(grp);
+
+        const stroke = L.polyline(latlngs, {
+          pane: 'faultPane',
+          interactive: false,
+          color: col,
+          weight: prob >= 15 ? 3.5 : 2.7,
+          opacity: 0.96,
+          dashArray: isInferred ? '7 5' : undefined,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(grp);
+
+        const hit = L.polyline(latlngs, {
+          pane: 'faultPane',
+          color: '#000000',
+          weight: 18,
+          opacity: 0.001,
+          interactive: true,
+        }).addTo(grp);
+
+        hit.bindPopup(popupHtml);
+        hit.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectFault(p);
+        });
+        if (!firstHitLayer) firstHitLayer = hit;
+
+        casings.push(casing);
+        strokes.push(stroke);
+      });
+
+      if (zoomLevel >= 9 && Array.isArray(p.center) && p.center.length >= 2) {
+        const lblIcon = L.divIcon({
+          className: 'tw-stn-hit-wrap',
+          iconSize: [112, 22],
+          iconAnchor: [56, 11],
+          popupAnchor: [0, -8],
+          html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;background:#ffffff;border:1.5px solid ${col};box-shadow:0 1px 4px rgba(15,23,42,0.22);font-size:10px;font-weight:800;color:#0f172a;white-space:nowrap;">
+            <span style="color:${col};">#${p.faultNo}</span>
+            <span>${escapeHtml(p.nameZh)}</span>
+            <span style="color:${col};">${escapeHtml(probLabel)}</span>
+          </div>`,
+        });
+        const labelMarker = L.marker(p.center, { icon: lblIcon, pane: 'faultPane' }).addTo(grp);
+        labelMarker.bindPopup(popupHtml);
+        labelMarker.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectFault(p);
+        });
+      }
+
+      faultLayersRef.current[p.id] = {
+        casings,
+        strokes,
+        prob,
+        probLabel,
+        col,
+        firstHitLayer,
+        popupHtml,
+        props: p,
+      };
+    });
+  }, [overlays.active_faults, faultsGeo, seismicHorizon, zoomLevel, triggerSelectFault]);
+
+  // 5f. Non-destructive highlight, zoom<9 selected badge & smooth camera focus for selected fault
+  useEffect(() => {
+    const entries = Object.entries(faultLayersRef.current || {});
+    entries.forEach(([fid, obj]) => {
+      const isSel = fid === selectedFaultId;
+      const baseWeight = obj.prob >= 15 ? 3.5 : 2.7;
+      obj.casings?.forEach((c) => {
+        c.setStyle({ weight: isSel ? 8.2 : 5.2, color: isSel ? '#fef08a' : '#ffffff' });
+        if (isSel) c.bringToFront();
+      });
+      obj.strokes?.forEach((s) => {
+        s.setStyle({ weight: isSel ? 4.8 : baseWeight });
+        if (isSel) s.bringToFront();
+      });
+    });
+
+    const grp = layerRefs.current.activeFaults;
+    if (grp && selectedFaultBadgeRef.current) {
+      grp.removeLayer(selectedFaultBadgeRef.current);
+      selectedFaultBadgeRef.current = null;
+    }
+    if (grp && overlays.active_faults && zoomLevel < 9 && selectedFaultId) {
+      const entry = faultLayersRef.current[selectedFaultId];
+      const p = entry?.props;
+      if (entry && p && Array.isArray(p.center) && p.center.length >= 2) {
+        const lblIcon = L.divIcon({
+          className: 'tw-stn-hit-wrap',
+          iconSize: [118, 24],
+          iconAnchor: [59, 12],
+          popupAnchor: [0, -8],
+          html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:1.5px 8px;border-radius:999px;background:#fefce8;border:2px solid ${entry.col};box-shadow:0 2px 6px rgba(15,23,42,0.28);font-size:10.5px;font-weight:800;color:#0f172a;white-space:nowrap;">
+            <span style="color:${entry.col};">#${p.faultNo}</span>
+            <span>${escapeHtml(p.nameZh)}</span>
+            <span style="color:${entry.col};">${escapeHtml(entry.probLabel)}</span>
+          </div>`,
+        });
+        const badge = L.marker(p.center, { icon: lblIcon, pane: 'faultPane' }).addTo(grp);
+        badge.bindPopup(entry.popupHtml);
+        badge.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          triggerSelectFault(p);
+        });
+        selectedFaultBadgeRef.current = badge;
+      }
+    }
+  }, [selectedFaultId, overlays.active_faults, faultsGeo, seismicHorizon, zoomLevel, triggerSelectFault]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !faultFocusTick || !selectedFaultId || !faultsGeo?.features?.length) return;
+    const feat = faultsGeo.features.find((f) => f?.properties?.id === selectedFaultId);
+    const b = feat?.properties?.bounds;
+    if (Array.isArray(b) && b.length === 2) {
+      map.fitBounds(L.latLngBounds(b[0], b[1]), { padding: [56, 56], maxZoom: 12 });
+    }
+  }, [faultFocusTick, selectedFaultId, faultsGeo]);
 
   // 6. CWA Live Rainfall Radar Image Overlay
   useEffect(() => {
@@ -2748,7 +3077,7 @@ export default function TWMapCanvas({
       </div>
 
       {/* Stacked Sleek On-Map Rail Selector, Highway Bar, ETC Strip & Active Bus HUD */}
-      {(anyRailVisible || overlays.highways || overlays.etc_gantries || activeBusRoute) && (
+      {(anyRailVisible || overlays.highways || overlays.etc_gantries || activeBusRoute || overlays.active_faults || overlays.seismic_hazard || overlays.geology) && (
         <div className="map-selector-stack">
           {anyRailVisible && (
             <>
@@ -2976,6 +3305,61 @@ export default function TWMapCanvas({
               </button>
             </div>
           )}
+          {(overlays.active_faults || overlays.seismic_hazard || overlays.geology) && (
+            <div className="trunk-selector-bar hud-card" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {(overlays.active_faults || overlays.seismic_hazard) && (
+                <>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#7f1d1d', whiteSpace: 'nowrap' }}>
+                    {isZh ? '⛰️ 發震機率年限' : '⛰️ Horizon'}
+                  </span>
+                  {[20, 30, 50].map((yr) => {
+                    const active = (seismicHorizon || 50) === yr;
+                    return (
+                      <button
+                        key={yr}
+                        type="button"
+                        className={`pill-btn ${active ? 'active' : ''}`}
+                        onClick={() => onChangeSeismicHorizon?.(yr)}
+                        style={{
+                          padding: '3px 8px',
+                          fontSize: 11,
+                          ...(active ? { background: '#b91c1c', borderColor: '#991b1b', color: '#fff' } : {}),
+                        }}
+                      >
+                        {isZh ? `${yr}年` : `${yr}yr`}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+              {overlays.geology && geologyGroupFilter && geologyGroupFilter !== 'all' && (
+                <button
+                  type="button"
+                  className="pill-btn active"
+                  onClick={() => onChangeGeologyGroupFilter?.('all')}
+                  style={{ padding: '3px 8px', fontSize: 11, background: '#1e293b', borderColor: '#0f172a', color: '#fff' }}
+                >
+                  {isZh ? '🪨 顯示全部岩層 ✕' : '🪨 All Strata ✕'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={() =>
+                  onOpenSeismicDrawer?.(
+                    overlays.geology && !overlays.active_faults && !overlays.seismic_hazard
+                      ? 'geology'
+                      : overlays.seismic_hazard && !overlays.active_faults
+                      ? 'probability'
+                      : 'faults'
+                  )
+                }
+                style={{ padding: '3px 9px', fontSize: 11, fontWeight: 600, color: '#991b1b', borderColor: '#fecaca', background: '#fff5f5' }}
+              >
+                {isZh ? '🏔️ 地質斷層儀表板 ›' : '🏔️ Geology & Faults ›'}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -3029,6 +3413,76 @@ export default function TWMapCanvas({
             <span>{formatMetricValue(activeMetricMeta, metricStats.min, lang)}</span>
             <span>{formatMetricValue(activeMetricMeta, metricStats.max, lang)}</span>
           </div>
+        </div>
+      )}
+      {!activeMetricMeta && (overlays.seismic_hazard || overlays.active_faults || overlays.geology) && (
+        <div className="map-legend hud-card" style={{ maxWidth: 235 }}>
+          {overlays.seismic_hazard && (
+            <div style={{ marginBottom: overlays.active_faults || overlays.geology ? 8 : 0 }}>
+              <div className="legend-title" style={{ marginBottom: 4 }}>
+                {isZh ? '⚠️ 未來50年震度6弱機率 (TEM)' : '⚠️ 50-Yr Intensity 6-Weak Prob'}
+              </div>
+              <div className="legend-ramp">
+                <span style={{ background: '#f1f5f9' }} />
+                <span style={{ background: '#fef9c3' }} />
+                <span style={{ background: '#fde047' }} />
+                <span style={{ background: '#f59e0b' }} />
+                <span style={{ background: '#ea580c' }} />
+                <span style={{ background: '#dc2626' }} />
+              </div>
+              <div className="legend-labels num">
+                <span>&lt;8%</span>
+                <span>15–34%</span>
+                <span>≥45%</span>
+              </div>
+            </div>
+          )}
+          {overlays.active_faults && (
+            <div style={{ marginBottom: overlays.geology ? 8 : 0 }}>
+              <div className="legend-title" style={{ marginBottom: 4 }}>
+                {isZh ? `⛰️ 活動斷層 (${seismicHorizon || 50}年發震機率)` : `⛰️ Active Faults (${seismicHorizon || 50}y)`}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, fontSize: 10 }}>
+                {[
+                  { c: '#7f1d1d', l: '≥30%' },
+                  { c: '#c026d3', l: '15–29%' },
+                  { c: '#e11d48', l: '5–14%' },
+                  { c: '#ea580c', l: '1–4%' },
+                  { c: '#d97706', l: '<1%' },
+                  { c: '#64748b', l: isZh ? '待納入' : 'TBD' },
+                ].map((item) => (
+                  <span key={item.l} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#334155', fontWeight: 600 }}>
+                    <span style={{ width: 10, height: 3, borderRadius: 2, background: item.c, display: 'inline-block' }} />
+                    {item.l}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {overlays.geology && (
+            <div>
+              <div className="legend-title" style={{ marginBottom: 4 }}>
+                {isZh ? '🪨 台灣地質分區 (1:25萬)' : '🪨 Taiwan Geology (1:250K)'}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 6px', fontSize: 10 }}>
+                {[
+                  { c: '#fef08a', l: isZh ? '現代沖積層' : 'Alluvium' },
+                  { c: '#fdba74', l: isZh ? '台地堆積' : 'Terrace' },
+                  { c: '#fcd34d', l: isZh ? '上新更新世' : 'Plio-Pleist.' },
+                  { c: '#86efac', l: isZh ? '中新世岩層' : 'Miocene' },
+                  { c: '#67e8f9', l: isZh ? '古近紀板岩' : 'Slate' },
+                  { c: '#c4b5fd', l: isZh ? '大南澳變質' : 'Metamorphic' },
+                  { c: '#fda4af', l: isZh ? '火山岩類' : 'Volcanic' },
+                  { c: '#94a3b8', l: isZh ? '蛇綠/混同岩' : 'Ophiolite' },
+                ].map((g) => (
+                  <span key={g.l} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#334155', whiteSpace: 'nowrap' }}>
+                    <span style={{ width: 9, height: 9, borderRadius: 2, background: g.c, border: '1px solid rgba(15,23,42,0.2)', flexShrink: 0 }} />
+                    {g.l}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@
 import { COUNTIES, URBAN_HUBS } from '../data/twData';
 import { RAIL_STATION_LIST } from '../data/twRailData';
 import { TW_HIGHWAYS } from '../data/twHighwaysData';
+import { TW_ACTIVE_FAULTS_INDEX } from '../data/twSeismicHazardData';
 import {
   TW_AIRPORTS,
   TW_ATTRACTIONS,
@@ -134,6 +135,21 @@ export function searchLocalTaiwanCatalog(query, extra = {}) {
   TW_HIGHWAYS.forEach((h) => {
     if (`${h.zh} ${h.en} ${h.routeNum}`.toLowerCase().includes(q)) {
       results.push({ type: 'highway', id: h.id, zh: h.zh, en: h.en, lat: h.lat, lng: h.lng, data: h });
+    }
+  });
+
+  TW_ACTIVE_FAULTS_INDEX.forEach((f) => {
+    if (`${f.nameZh} ${f.nameEn} ${f.countiesZh} ${f.faultTypeZh} 斷層`.toLowerCase().includes(q)) {
+      results.push({
+        type: 'fault',
+        id: f.id,
+        zh: f.nameZh,
+        en: f.nameEn,
+        sub: `#${f.faultNo} · ${f.faultTypeZh} · 50年 ${f.prob50Label}`,
+        lat: f.center[0],
+        lng: f.center[1],
+        data: f,
+      });
     }
   });
 

@@ -24,8 +24,10 @@ import EventsDrawer from './components/EventsDrawer';
 import SmartRunningDrawer from './components/SmartRunningDrawer';
 import MedicalWaitDrawer from './components/MedicalWaitDrawer';
 import PortsFerryDrawer from './components/PortsFerryDrawer';
+import SeismicGeologyDrawer from './components/SeismicGeologyDrawer';
 import { APP_VERSION } from './data/changelogData';
 import { COUNTIES, COUNTY_BY_ID, REGIONS, computeRegionStats } from './data/twData';
+import { COUNTY_SEISMIC_HAZARD } from './data/twSeismicHazardData';
 import {
   RAIL_SYSTEMS,
   findStationByCode,
@@ -123,6 +125,9 @@ const DEFAULT_OVERLAYS = {
   weather_cams: false,
   live_news: false,
   water_power_alerts: false,
+  geology: false,
+  active_faults: false,
+  seismic_hazard: false,
   banks: false,
   libraries: false,
   markets: false,
@@ -222,6 +227,14 @@ export default function App() {
   const [highlightedLineCode, setHighlightedLineCode] = useState(null);
   const [focusTarget, setFocusTarget] = useState(null);
   const [userLocation, setUserLocation] = useState(null);
+  const [geologyGeo, setGeologyGeo] = useState(null);
+  const [faultsGeo, setFaultsGeo] = useState(null);
+  const [seismicDrawerTab, setSeismicDrawerTab] = useState('faults');
+  const [seismicHorizon, setSeismicHorizon] = useState(50);
+  const [selectedFaultId, setSelectedFaultId] = useState(null);
+  const [faultFocusTick, setFaultFocusTick] = useState(0);
+  const [selectedGeologyFeature, setSelectedGeologyFeature] = useState(null);
+  const [geologyGroupFilter, setGeologyGroupFilter] = useState('all');
 
   // All-Taiwan Bus State (lazy-loaded only on explicit open/search)
   const [busIndex, setBusIndex] = useState(null);
@@ -297,6 +310,12 @@ export default function App() {
     }
     if (overlays.etc_gantries || activeDrawer === 'highways') {
       loadOnce('etcGantries', './data/tw-etc-gantries.json?v=1', setEtcGantriesData);
+    }
+    if (overlays.geology || activeDrawer === 'seismic') {
+      loadOnce('geology', './data/tw-geology.geojson?v=1', setGeologyGeo);
+    }
+    if (overlays.active_faults || overlays.seismic_hazard || activeDrawer === 'seismic') {
+      loadOnce('faults', './data/tw-faults.geojson?v=1', setFaultsGeo);
     }
     const railDrawerOpen = Boolean(poiExpanded && !selectedPoi && selectedRailStation);
     if (
@@ -584,7 +603,11 @@ export default function App() {
 
   const enrichedCounties = useMemo(() => {
     const map = liveData?.countyLiveMap || {};
-    return COUNTIES.map((c) => ({ ...c, ...(map[c.id] || {}) }));
+    return COUNTIES.map((c) => ({
+      ...c,
+      ...(map[c.id] || {}),
+      seismicProb50: COUNTY_SEISMIC_HAZARD[c.id]?.int6WeakProb50 ?? null,
+    }));
   }, [liveData]);
 
   const enrichedRegions = useMemo(
@@ -661,6 +684,9 @@ export default function App() {
     setActiveJourneyOverlay(null);
     setSelectedTrainRef(null);
     setTrainReturnState(null);
+    setSelectedFaultId(null);
+    setSelectedGeologyFeature(null);
+    setGeologyGroupFilter('all');
     handleClearBusRoute();
   }, [handleClearBusRoute]);
 
@@ -669,11 +695,17 @@ export default function App() {
     const next = { ...DEFAULT_OVERLAYS };
     if (scenarioId === 'disaster') {
       next.earthquakes = true;
+      next.active_faults = true;
       next.ncdr_alerts = true;
       next.weather = true;
       next.radar = true;
       next.weather_cams = true;
       next.live_news = true;
+      setLeftHub('news');
+    } else if (scenarioId === 'seismic') {
+      next.active_faults = true;
+      next.geology = true;
+      next.earthquakes = true;
       setLeftHub('news');
     } else if (scenarioId === 'transit') {
       next.thsr = true;
@@ -748,6 +780,58 @@ export default function App() {
       }
     },
     [closeAllDrawers, selectedInterchangeHubId]
+  );
+
+  const handleOpenSeismicDrawer = useCallback(
+    (tab = 'faults', opts = {}) => {
+      closeAllDrawers();
+      const targetTab = tab || 'faults';
+      setSeismicDrawerTab(targetTab);
+      setOverlays((p) => ({
+        ...p,
+        active_faults: true,
+        ...(targetTab === 'geology' ? { geology: true } : {}),
+        ...(targetTab === 'probability' ? { seismic_hazard: true } : {}),
+      }));
+      if (opts?.faultId) {
+        setSelectedFaultId(opts.faultId);
+        if (opts?.focus !== false) setFaultFocusTick((t) => t + 1);
+      }
+      if (opts?.geoFeature) {
+        setSelectedGeologyFeature(opts.geoFeature);
+      }
+      setActiveDrawer('seismic');
+    },
+    [closeAllDrawers]
+  );
+
+  const handleSelectFaultFromDrawer = useCallback((fault) => {
+    if (!fault?.id) return;
+    setOverlays((p) => (p.active_faults ? p : { ...p, active_faults: true }));
+    setSelectedFaultId(fault.id);
+    setFaultFocusTick((t) => t + 1);
+  }, []);
+
+  const handleMapSelectFault = useCallback((faultProps) => {
+    setSelectedFaultId(faultProps?.id || null);
+  }, []);
+
+  const handleMapExpandFault = useCallback(
+    (faultProps) => {
+      handleOpenSeismicDrawer('faults', { faultId: faultProps?.id, focus: false });
+    },
+    [handleOpenSeismicDrawer]
+  );
+
+  const handleMapSelectGeology = useCallback((geoProps) => {
+    setSelectedGeologyFeature(geoProps || null);
+  }, []);
+
+  const handleMapExpandGeology = useCallback(
+    (geoProps) => {
+      handleOpenSeismicDrawer('geology', { geoFeature: geoProps });
+    },
+    [handleOpenSeismicDrawer]
   );
 
   const handleSelectRegion = useCallback((regionId) => {
@@ -1200,6 +1284,7 @@ export default function App() {
           setAlertsTab(tab);
           setActiveDrawer('alerts');
         }}
+        onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
         onQuickAction={handleQuickAction}
       />
 
@@ -1262,6 +1347,10 @@ export default function App() {
               setOverlays((p) => ({ ...p, hospitals: true }));
               setActiveDrawer('medical');
             }}
+            onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
+            onSelectFaultFromSearch={(fault) =>
+              handleOpenSeismicDrawer('faults', { faultId: fault?.id, focus: true })
+            }
             sidebarOpen={sidebarOpen}
             onCloseSidebar={() => setSidebarOpen(false)}
           />
@@ -1342,11 +1431,27 @@ export default function App() {
               setHighlightedFerryId(null);
               setSelectedTrainRef(null);
               setTrainReturnState(null);
+              setSelectedFaultId(null);
+              setSelectedGeologyFeature(null);
+              setGeologyGroupFilter('all');
               handleClearBusRoute();
               setFocusTarget({ reset: true, t: Date.now() });
             }}
             initialViewport={initialHydrationRef.current?.url?.viewport || null}
             onViewportReport={handleViewportReport}
+            geologyGeo={geologyGeo}
+            faultsGeo={faultsGeo}
+            seismicHorizon={seismicHorizon}
+            onChangeSeismicHorizon={setSeismicHorizon}
+            selectedFaultId={selectedFaultId}
+            faultFocusTick={faultFocusTick}
+            onSelectFault={handleMapSelectFault}
+            onExpandFault={handleMapExpandFault}
+            geologyGroupFilter={geologyGroupFilter}
+            onChangeGeologyGroupFilter={setGeologyGroupFilter}
+            onSelectGeology={handleMapSelectGeology}
+            onExpandGeology={handleMapExpandGeology}
+            onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
           />
 
           {/* Side Drawers (2-stage UX: POI/Station drawers open ONLY when poiExpanded === true) */}
@@ -1365,6 +1470,9 @@ export default function App() {
                 setJourneyDest(destObj);
                 setActiveDrawer('journey');
               }}
+              onOpenFaultInSeismicDrawer={(f) =>
+                handleOpenSeismicDrawer('faults', { faultId: f?.id, focus: true })
+              }
               onClose={() => {
                 setSelectedPoi(null);
                 setPoiExpanded(false);
@@ -1458,6 +1566,35 @@ export default function App() {
               cityLive={cityLive}
               earthquakes={earthquakes}
               onFocusPoi={(lat, lng, layer, obj) => handleFocusLocation(lat, lng, 12, layer, obj)}
+              onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'probability')}
+              onClose={() => setActiveDrawer(null)}
+            />
+          )}
+
+          {!poiExpanded && activeDrawer === 'seismic' && (
+            <SeismicGeologyDrawer
+              lang={lang}
+              initialTab={seismicDrawerTab}
+              faultsGeo={faultsGeo}
+              geologyGeo={geologyGeo}
+              overlays={overlays}
+              onToggleOverlay={(k) => setOverlays((p) => ({ ...p, [k]: !p[k] }))}
+              seismicHorizon={seismicHorizon}
+              onChangeSeismicHorizon={setSeismicHorizon}
+              selectedFaultId={selectedFaultId}
+              onSelectFault={handleSelectFaultFromDrawer}
+              geologyGroupFilter={geologyGroupFilter}
+              onChangeGeologyGroupFilter={setGeologyGroupFilter}
+              selectedGeologyFeature={selectedGeologyFeature}
+              userLocation={userLocation}
+              onFocusLocation={(lat, lng, zoom = 11) => handleFocusLocation(lat, lng, zoom)}
+              onFocusCounty={(cid) => {
+                const c = COUNTY_BY_ID[cid];
+                if (c?.center) {
+                  setActiveView('map');
+                  setFocusTarget({ lat: c.center[0], lng: c.center[1], zoom: 10, t: Date.now() });
+                }
+              }}
               onClose={() => setActiveDrawer(null)}
             />
           )}

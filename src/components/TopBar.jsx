@@ -57,6 +57,7 @@ export default function TopBar({
   onOpenMedicalDrawer,
   onOpenWeatherDrawer,
   onOpenAlertsDrawer,
+  onOpenSeismicDrawer,
 }) {
   const isZh = lang === 'zh';
   const [openMenu, setOpenMenu] = useState(null);
@@ -141,7 +142,7 @@ export default function TopBar({
   }).length;
 
   const transitDrawerActive = ['route', 'journey', 'nearby', 'airport', 'highways', 'interchange', 'train', 'bus', 'ports', 'running'].includes(activeDrawer);
-  const monitorDrawerActive = ['alerts', 'weather', 'events', 'medical'].includes(activeDrawer);
+  const monitorDrawerActive = ['alerts', 'weather', 'events', 'medical', 'seismic'].includes(activeDrawer);
 
   const hasSevereBanner =
     alertTotalCount > 0 ||
@@ -339,6 +340,14 @@ export default function TopBar({
                 >
                   <span>🌋 {isZh ? '即時地震監察 (CWA + USGS)' : 'Live Earthquakes'}</span>
                   <span className="nav-dropdown-badge num">{eqCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`nav-dropdown-item ${activeDrawer === 'seismic' ? 'active' : ''}`}
+                  onClick={() => runNavAction(() => onOpenSeismicDrawer?.('faults'))}
+                >
+                  <span>🏔️ {isZh ? '地質、36 條活動斷層與發震機率' : 'Geology, 36 Faults & Quake Prob'}</span>
+                  <span className="nav-dropdown-badge on">36斷層</span>
                 </button>
                 <button
                   type="button"

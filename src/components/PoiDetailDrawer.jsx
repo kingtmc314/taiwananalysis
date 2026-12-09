@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { COUNTY_BY_ID } from '../data/twData';
 import { RAIL_STATION_LIST } from '../data/twRailData';
+import { findNearestActiveFaults, getFaultProbColor } from '../data/twSeismicHazardData';
 import {
   ETC_CORRIDOR_CLASSES,
   ETC_GANTRY_GROUPS,
@@ -87,6 +88,9 @@ const LAYER_META = {
   markets: { zh: '傳統菜市場 / 早市', en: 'Traditional Market', color: '#d97706' },
   post_offices: { zh: '中華郵政服務據點', en: 'Post Office', color: '#15803d' },
   recycling: { zh: '環保資源回收站', en: 'Recycling Station', color: '#059669' },
+  active_faults: { zh: '活動斷層', en: 'Active Fault', color: '#e11d48' },
+  geology: { zh: '地質分區', en: 'Geological Stratum', color: '#ca8a04' },
+  seismic_hazard: { zh: '地震危害潛勢', en: 'Seismic Hazard', color: '#ea580c' },
 };
 
 export default function PoiDetailDrawer({
@@ -96,6 +100,7 @@ export default function PoiDetailDrawer({
   cityLive,
   onSelectRailStation,
   onPlanJourneyTo,
+  onOpenFaultInSeismicDrawer,
   onClose,
 }) {
   const isZh = lang === 'zh';
@@ -116,6 +121,11 @@ export default function PoiDetailDrawer({
       .sort((a, b) => a.distKm - b.distKm)
       .slice(0, 3);
   }, [poi, railTracks]);
+
+  const nearestFaults = useMemo(() => {
+    if (!poi || !Number.isFinite(poi.lat) || !Number.isFinite(poi.lng)) return [];
+    return findNearestActiveFaults(poi.lat, poi.lng, 2);
+  }, [poi]);
 
   if (!poi) return null;
   const meta = LAYER_META[poi.layer] || { zh: '地理資訊點', en: 'Map Feature', color: '#0b5cab' };
@@ -205,6 +215,46 @@ export default function PoiDetailDrawer({
             <div className="stat-card">
               <div className="stat-label">{isZh ? '發生時間' : 'Time'}</div>
               <div className="stat-value" style={{ fontSize: 13 }}>{poi.timeStr}</div>
+            </div>
+          </div>
+        )}
+
+        {poi.layer === 'earthquakes' && nearestFaults.length > 0 && (
+          <div className="stat-card" style={{ marginBottom: 12, background: '#fff5f5', borderColor: '#fecaca' }}>
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#991b1b', marginBottom: 6 }}>
+              {isZh ? '震央最近官方活動斷層 (GSMMA + TEM 50年機率)' : 'Nearest Official Active Faults'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {nearestFaults.map((f) => {
+                const col = getFaultProbColor(f.prob50);
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className="child-row"
+                    onClick={() => onOpenFaultInSeismicDrawer?.(f)}
+                    style={{ cursor: 'pointer', justifyContent: 'space-between', padding: '6px 8px', background: '#ffffff' }}
+                  >
+                    <span style={{ fontWeight: 700, fontSize: 12, color: '#0f172a' }}>
+                      #{f.faultNo} {isZh ? f.nameZh : f.nameEn}
+                    </span>
+                    <span className="num" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                      <span style={{ color: '#475569', fontWeight: 700 }}>{f.distKm.toFixed(1)} km</span>
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: 999,
+                          background: col,
+                          color: '#ffffff',
+                          fontWeight: 800,
+                        }}
+                      >
+                        50年 {f.prob50Label}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -657,6 +707,36 @@ export default function PoiDetailDrawer({
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
               {cityLive.countyForecasts[COUNTY_BY_ID[poi.countyId].countyCode].title}
+            </div>
+          </div>
+        )}
+
+        {poi.layer !== 'earthquakes' && nearestFaults.length > 0 && (
+          <div style={{ marginBottom: 10 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6, color: '#991b1b' }}>
+              {isZh ? '⛰️ 周邊最近官方活動斷層 (GSMMA + TEM)' : '⛰️ Nearest Active Faults'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {nearestFaults.map((f) => {
+                const col = getFaultProbColor(f.prob50);
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className="child-row"
+                    onClick={() => onOpenFaultInSeismicDrawer?.(f)}
+                    style={{ cursor: 'pointer', justifyContent: 'space-between' }}
+                  >
+                    <span style={{ fontWeight: 700, fontSize: 12.5, color: '#0f172a' }}>
+                      #{f.faultNo} {isZh ? f.nameZh : f.nameEn}
+                    </span>
+                    <span className="num" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
+                      <span style={{ color: '#475569', fontWeight: 700 }}>{f.distKm.toFixed(1)} km</span>
+                      <span style={{ color: col, fontWeight: 800 }}>50年 {f.prob50Label}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

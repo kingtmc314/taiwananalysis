@@ -1,0 +1,651 @@
+// Official Taiwan Active Faults (GSMMA 36 Faults, Oct 2025 Unified Standard),
+// 1:250,000 Geological Formations Groupings (GSMMA GeologyCloud), and
+// Probabilistic Seismic Hazard Assessment (TEM PSHA2020: 20/30/50-Year Rupture & Intensity 6-Weak Probabilities).
+
+import { haversineKm } from '../utils/metrics';
+
+export const GSMMA_POLICY_NOTE = {
+  zh: '經濟部地質調查及礦業管理中心（GSMMA）於 2025 年 10 月修訂發布：全台 36 條活動斷層（過去十萬年內曾活動、長度 >5 km，含 2021 新增之初鄉、口宵里、車瓜林斷層）統一稱為「活動斷層」，不再區分第一類與第二類，避免低估任何斷層之未來發震潛勢。',
+  en: 'GSMMA Oct 2025 Revision: All 36 official Taiwan active faults (>5 km, active within the last 100 kyr, including 2021 additions Chushiang, Kouhsiaoli & Chekualin) are unified without Category 1/Category 2 distinction so no fault hazard is underestimated.',
+  sourcesZh: '資料來源：經濟部地質調查及礦業管理中心 (GSMMA / 地質雲 GeologyCloud) · 台灣地震模型 (TEM PSHA2020 · Chan et al., 2020; Shyu et al., 2020)',
+  sourcesEn: 'Sources: GSMMA GeologyCloud Taiwan & Taiwan Earthquake Model (TEM PSHA2020 · Chan et al., 2020; Shyu et al., 2020)',
+};
+
+// 8 Authoritative Geological Formation & Lithology Groups mapped from GSMMA 1:250,000 Stratum25
+export const GEOLOGY_GROUPS = [
+  {
+    id: 'alluvium',
+    zh: '現代沖積層／礁岩',
+    en: 'Holocene Alluvium & Reefs',
+    eraZh: '現代（全新世）',
+    color: '#fef08a',
+    borderColor: '#ca8a04',
+    rockSummaryZh: '未固結近代河流沖積礫石、砂、粉砂、黏土（Q6）及隆起珊瑚礁石灰岩（Q5）。',
+    siteEffectZh: '地質鬆軟且含飽和砂土層；地震波傳入時易產生盆地共振放大（台北、蘭陽、嘉南平原）及土壤液化高潛勢。',
+    liquefactionLevel: 'high',
+  },
+  {
+    id: 'terrace',
+    zh: '更新世台地堆積',
+    en: 'Pleistocene Terrace Deposits',
+    eraZh: '更新世',
+    color: '#fdba74',
+    borderColor: '#c2410c',
+    rockSummaryZh: '礫石、砂泥與紅土（Q3 紅土台地、Q4 河階台地、Q1 米崙/大南灣層、Q2 恆春石灰岩）。',
+    siteEffectZh: '代表桃園、林口、大肚、八卦及花東高位階地，常被活動斷層錯移抬升形成階地崖，地基承載力較沖積層高但局部邊坡需防滑移。',
+    liquefactionLevel: 'medium',
+  },
+  {
+    id: 'pliocene_pleistocene',
+    zh: '上新—更新世沉積岩',
+    en: 'Plio-Pleistocene Sediments',
+    eraZh: '上新世－更新世',
+    color: '#fcd34d',
+    borderColor: '#a16207',
+    rockSummaryZh: '頭嵙山層礫岩與砂頁岩互層（PQs/PQc）、卓蘭層（P2）、錦水頁岩（P1）、卑南山礫岩（PQp）及利吉／墾丁泥岩（PQl）。',
+    siteEffectZh: '廣泛分布西部麓山帶與月世界惡地；頁岩與泥岩風化抗剪強度低，強震時易併發山崩、地滑與泥岩流動。',
+    liquefactionLevel: 'low',
+  },
+  {
+    id: 'miocene_sed',
+    zh: '中新世海陸沉積岩',
+    en: 'Miocene Sandstone & Shale',
+    eraZh: '中新世早期－晚期',
+    color: '#86efac',
+    borderColor: '#15803d',
+    rockSummaryZh: '野柳群（My）、瑞芳群（Mj）、三峽群（Ms）厚層砂岩、頁岩及海岸山脈大港口／都巒山／奇美層（MPs/Mt）。',
+    siteEffectZh: '構成雪山山脈西翼與東部海岸山脈岩盤；互層岩體在節理傾角順向山坡時易形成順向坡滑動。',
+    liquefactionLevel: 'rock',
+  },
+  {
+    id: 'paleogene_slate',
+    zh: '古近紀硬頁岩與板岩',
+    en: 'Paleogene Slate & Argillite',
+    eraZh: '始新世－中新世',
+    color: '#67e8f9',
+    borderColor: '#0e7490',
+    rockSummaryZh: '四稜砂岩（EO 石英岩／板岩）、乾溝層／大桶山層硬頁岩、西村／新高／廬山層千枚岩與板岩帶（Eh/Ml）。',
+    siteEffectZh: '構成雪山山脈與中央山脈脊樑主體；岩體緻密堅硬（基岩盤 Vs30 高），盆地效應低，但陡峻山谷強震易落石坍方。',
+    liquefactionLevel: 'rock',
+  },
+  {
+    id: 'metamorphic',
+    zh: '先第三紀大南澳變質雜岩',
+    en: 'Pre-Tertiary Metamorphic Complex',
+    eraZh: '古生代晚期－中生代',
+    color: '#c4b5fd',
+    borderColor: '#6d28d9',
+    rockSummaryZh: '片麻岩（PM1）、混合岩（PM2）、太魯閣大理岩變質石灰岩（PM3）及黑色／綠色／矽質片岩（PM4/PM5）。',
+    siteEffectZh: '台灣本島最古老的基盤結晶岩（分布花東中央山脈東側與太魯閣峽谷）；岩盤堅實少液化，但斷崖峽谷受震時易大規模落石與邊坡崩塌。',
+    liquefactionLevel: 'rock',
+  },
+  {
+    id: 'volcanic',
+    zh: '火山岩與凝灰碎屑岩',
+    en: 'Volcanic & Pyroclastic Rocks',
+    eraZh: '中新世 / 更新世 / 先第三紀',
+    color: '#fda4af',
+    borderColor: '#be123c',
+    rockSummaryZh: '大屯火山／基隆火山／蘭嶼綠島安山岩與碎屑岩（α1–α4）、澎湖玄武岩（β）、凝灰岩流（tu/v）與花嶼石英斑岩（γ）。',
+    siteEffectZh: '火山熔岩台地整體基岩剛性佳（如澎湖玄武岩與陽明山安山岩）；惟大屯區緊鄰山腳正斷層帶且部分火山角礫風化土層易滑移。',
+    liquefactionLevel: 'rock',
+  },
+  {
+    id: 'ophiolite',
+    zh: '蛇綠岩塊與外來混同岩',
+    en: 'Ophiolite & Melange Blocks',
+    eraZh: '先第三紀／時代不詳',
+    color: '#94a3b8',
+    borderColor: '#334155',
+    rockSummaryZh: '海岸山脈利吉混同層外來岩塊及南澳蛇紋岩、輝長岩、橄欖岩與基性火成岩（ω1/ω2）。',
+    siteEffectZh: '記錄呂宋島弧與歐亞大陸板塊古海洋隱沒縫合歷史，主要沿花東縱谷板塊交界高應變帶出露。',
+    liquefactionLevel: 'rock',
+  },
+];
+
+export const GEOLOGY_GROUP_BY_ID = Object.fromEntries(
+  GEOLOGY_GROUPS.map((g) => [g.id, g])
+);
+
+// Official TEM PSHA2020 National Seismogenic Fault Rupture Probabilities (next 20 / 30 / 50 years)
+export const TEM_NATIONAL_PROBS = {
+  20: { m65: 86, m67: 64, m70: 22 },
+  30: { m65: 96, m67: 81, m70: 37 },
+  50: { m65: 99, m67: 94, m70: 54 },
+};
+
+// Official TEM PSHA2020 50-Year Regional Seismogenic Rupture Probabilities (from TEM_seismo_ft_prob.jpg)
+export const TEM_REGIONAL_PROBS_50YR = [
+  {
+    id: 'north',
+    zh: '北台灣',
+    en: 'Northern Taiwan',
+    color: '#0f5c9e',
+    m65: 40,
+    m67: 26,
+    m70: 6,
+    structuresCount: 11,
+    structureIds: 'TEM #01–09, #37–38',
+    keyFaultsZh: '山腳斷層、湖口、新竹、新城、南北宜蘭構造、鳳山溪構造',
+  },
+  {
+    id: 'central',
+    zh: '中台灣',
+    en: 'Central Taiwan',
+    color: '#0d7a5f',
+    m65: 31,
+    m67: 31,
+    m70: 11,
+    structuresCount: 13,
+    structureIds: 'TEM #10–20, #39–40',
+    keyFaultsZh: '初鄉斷層、彰化、車籠埔、大茅埔-雙冬、九芎坑、梅山、古坑構造',
+  },
+  {
+    id: 'south',
+    zh: '南台灣',
+    en: 'Southern Taiwan',
+    color: '#c2410c',
+    m65: 75,
+    m67: 71,
+    m70: 15,
+    structuresCount: 15,
+    structureIds: 'TEM #21–31, #41–44',
+    keyFaultsZh: '中洲構造、木屐寮-六甲、小崗山、新化、旗山、潮州、恆春及離岸',
+  },
+  {
+    id: 'east',
+    zh: '東台灣',
+    en: 'Eastern Taiwan',
+    color: '#7c3aed',
+    m65: 95,
+    m67: 59,
+    m70: 37,
+    structuresCount: 5,
+    structureIds: 'TEM #32–36',
+    keyFaultsZh: '米崙斷層、花東縱谷斷層（嶺頂/瑞穗/奇美/玉里/池上/利吉）、中央山脈、太麻里海岸',
+  },
+];
+
+// Official TEM PSHA2020 Blind / Offshore / Structural Sources (not in GSMMA surface 36 list)
+export const TEM_BLIND_AND_OFFSHORE_STRUCTURES = [
+  {
+    temId: '23',
+    nameZh: '中洲構造',
+    nameEn: 'Chungchou Structure',
+    region: 'south',
+    countiesZh: '台南市・高雄市',
+    typeZh: '盲斷層／背斜構造',
+    lengthKm: 29.2,
+    mw: 6.9,
+    prob20: 18,
+    prob30: 26,
+    prob50: 39,
+    center: [22.945, 120.305],
+    noteZh: '貫穿歸仁、關廟、仁德與阿蓮一帶（鄰近沙崙科學城與高鐵台南站），為西南部潛勢最高盲斷層構造。',
+  },
+  {
+    temId: '38',
+    nameZh: '南宜蘭構造',
+    nameEn: 'Southern Ilan Structure',
+    region: 'east',
+    countiesZh: '宜蘭縣',
+    typeZh: '弧後張裂／盲斷層',
+    lengthKm: 21.9,
+    mw: 6.4,
+    prob20: 15,
+    prob30: 22,
+    prob50: 34,
+    center: [24.635, 121.775],
+    noteZh: '位於蘭陽平原南緣（三星、冬山至蘇澳），受沖繩海槽擴張與板塊隱沒牽引影響極為活躍。',
+  },
+  {
+    temId: '36',
+    nameZh: '太麻里海岸線構造',
+    nameEn: 'Taimali Coastline Structure',
+    region: 'east',
+    countiesZh: '台東縣',
+    typeZh: '逆移兼右/左移構造',
+    lengthKm: 43.0,
+    mw: 6.7,
+    prob20: 12,
+    prob30: 18,
+    prob50: 28,
+    center: [22.525, 120.995],
+    noteZh: '沿台東太麻里至大武海岸線延伸，記錄東南外海板塊隱沒前緣高抬升速率。',
+  },
+  {
+    temId: '31',
+    nameZh: '恆春離岸構造',
+    nameEn: 'Hengchun Offshore Structure',
+    region: 'south',
+    countiesZh: '屏東縣（恆春外海）',
+    typeZh: '近海逆衝構造',
+    lengthKm: 19.7,
+    mw: 6.3,
+    prob20: 8,
+    prob30: 12,
+    prob50: 19,
+    center: [21.955, 120.695],
+    noteZh: '位於恆春西台地西側海底，造成西台地持續傾斜隆升。',
+  },
+  {
+    temId: '34',
+    nameZh: '中央山脈構造',
+    nameEn: 'Central Range Structure',
+    region: 'east',
+    countiesZh: '花蓮縣・台東縣',
+    typeZh: '西傾逆斷層構造',
+    lengthKm: 86.2,
+    mw: 7.4,
+    prob20: 7,
+    prob30: 11,
+    prob50: 17,
+    center: [23.295, 121.225],
+    noteZh: '沿花東縱谷西側中央山脈東麓發育，潛在規模達 Mw 7.4（2022 年池上地震群震與其深部構造相關）。',
+  },
+  {
+    temId: '05',
+    nameZh: '鳳山溪走向滑移構造',
+    nameEn: 'Fengshan River Strike-Slip Structure',
+    region: 'north',
+    countiesZh: '桃園市・新竹縣',
+    typeZh: '走向滑移構造',
+    lengthKm: 30.6,
+    mw: 6.7,
+    prob20: 6,
+    prob30: 10,
+    prob50: 15,
+    center: [24.835, 121.095],
+    noteZh: '沿桃園龍潭至新竹新埔、湖口、新豐延伸，未來 50 年發震機率 15% 為桃竹苗最高。',
+  },
+  {
+    temId: '37',
+    nameZh: '北宜蘭構造',
+    nameEn: 'Northern Ilan Structure',
+    region: 'east',
+    countiesZh: '宜蘭縣・新北市',
+    typeZh: '正斷／斜滑構造',
+    lengthKm: 74.9,
+    mw: 6.9,
+    prob20: 6,
+    prob30: 8,
+    prob50: 13,
+    center: [24.835, 121.795],
+    noteZh: '橫貫蘭陽溪北側大同、員山、礁溪、頭城至東北外海（龜山島附近海域），Mw 6.9 未來 50 年機率 13%。',
+  },
+  {
+    temId: '42',
+    nameZh: '龍船構造',
+    nameEn: 'Longchuan Structure',
+    region: 'south',
+    countiesZh: '台南市・高雄市',
+    typeZh: '逆衝構造',
+    lengthKm: 23.1,
+    mw: 6.6,
+    prob20: 4,
+    prob30: 5,
+    prob50: 9,
+    center: [22.975, 120.385],
+    noteZh: '位於台南龍崎、南化至高雄內門、田寮一帶（緊鄰左鎮與旗山斷層），2016 美濃地震後曾被研究其應力擾動。',
+  },
+  {
+    temId: '43',
+    nameZh: '右昌構造',
+    nameEn: 'Youchang Structure',
+    region: 'south',
+    countiesZh: '高雄市',
+    typeZh: '逆移兼滑移構造',
+    lengthKm: 16.6,
+    mw: 6.4,
+    prob20: 4,
+    prob30: 6,
+    prob50: 9,
+    center: [22.715, 120.305],
+    noteZh: '穿過高雄燕巢、橋頭、楠梓、左營至鼓山北端，緊鄰楠梓／橋頭半導體產業園區。',
+  },
+  {
+    temId: '40',
+    nameZh: '古坑構造',
+    nameEn: 'Gukeng Structure',
+    region: 'central',
+    countiesZh: '雲林縣',
+    typeZh: '右移構造',
+    lengthKm: 9.2,
+    mw: 6.1,
+    prob20: 4,
+    prob30: 6,
+    prob50: 9,
+    center: [23.635, 120.575],
+    noteZh: '位於雲林古坑平原與九芎坑斷層交界，與 1999 年以來雲嘉淺層應變累積相關。',
+  },
+  {
+    temId: '21',
+    nameZh: '嘉義前緣構造',
+    nameEn: 'Chiayi Frontal Structure',
+    region: 'south',
+    countiesZh: '雲林縣・嘉義縣・台南市',
+    typeZh: '盲逆衝構造',
+    lengthKm: 34.1,
+    mw: 7.2,
+    prob20: 3,
+    prob30: 4,
+    prob50: 2,
+    center: [23.435, 120.235],
+    noteZh: '位於雲嘉南濱海平原深部前緣（水林－朴子－布袋－學甲），潛在規模達 Mw 7.2（與梅山或台南前緣存在複合破裂情境）。',
+  },
+  {
+    temId: '41',
+    nameZh: '台南前緣構造',
+    nameEn: 'Tainan Frontal Structure',
+    region: 'south',
+    countiesZh: '台南市',
+    typeZh: '盲逆衝構造',
+    lengthKm: 32.9,
+    mw: 7.2,
+    prob20: 2,
+    prob30: 3,
+    prob50: 1,
+    center: [23.065, 120.125],
+    noteZh: '沿台南濱海七股、安南、安平向外延伸，潛在規模 Mw 7.2，可與嘉義前緣或後甲里斷層發生聯合破裂。',
+  },
+];
+
+// Official TEM PSHA2020 Multi-Fault / Composite Rupture Scenarios
+export const TEM_MULTI_FAULT_SCENARIOS = [
+  { id: '35+33(N)', nameZh: '鹿野斷層 + 縱谷斷層北段', mw: 7.0, prob20: 1, prob30: 3, prob50: 5 },
+  { id: '21+41', nameZh: '嘉義前緣構造 + 台南前緣構造', mw: 7.4, prob20: 1, prob30: 2, prob50: 4 },
+  { id: '29+30', nameZh: '潮州斷層 + 恆春斷層', mw: 7.2, prob20: 1, prob30: 3, prob50: 4 },
+  { id: '06+08', nameZh: '新竹斷層 + 新竹前緣構造', mw: 6.7, prob20: 1, prob30: 2, prob50: 3 },
+  { id: '09+10', nameZh: '斗煥坪構造 + 苗栗前緣構造', mw: 6.9, prob20: 1, prob30: 2, prob50: 3 },
+  { id: '20+21', nameZh: '梅山斷層 + 嘉義前緣構造', mw: 7.2, prob20: 0.5, prob30: 0.5, prob50: 3, label20: '<1%', label30: '<1%', label50: '3%' },
+  { id: '25+41', nameZh: '後甲里斷層 + 台南前緣構造', mw: 7.3, prob20: 0.5, prob30: 1, prob50: 2, label20: '<1%' },
+  { id: '13+15', nameZh: '獅潭斷層 + 屯子腳斷層', mw: 6.8, prob20: 0.5, prob30: 1, prob50: 0.5, label20: '<1%', label50: '<1%' },
+];
+
+// 22 Counties Seismic Hazard Rating grounded directly in TEM PSHA2020 Intensity 6-Weak (震度六弱) 50-Year Probability Map
+export const COUNTY_SEISMIC_HAZARD = {
+  hua: {
+    countyId: 'hua',
+    int6WeakProb50: 55,
+    int6WeakRangeZh: '45%–55%+',
+    hazardTier: 'very_high',
+    tierZh: '極高潛勢',
+    dominantFaultsZh: '米崙斷層 (88%)、嶺頂／瑞穗／奇美／玉里斷層 (28%)、中央山脈構造',
+    siteNoteZh: '板塊碰撞與米崙斷層帶核心區，50年遭遇震度6弱以上機率全臺最高。',
+  },
+  ttt: {
+    countyId: 'ttt',
+    int6WeakProb50: 45,
+    int6WeakRangeZh: '35%–50%+',
+    hazardTier: 'very_high',
+    tierZh: '極高潛勢',
+    dominantFaultsZh: '池上斷層／利吉斷層 (28%)、太麻里海岸構造 (28%)、鹿野斷層',
+    siteNoteZh: '縱谷縫合與台東海岸滑移速率達 11 mm/yr 以上，近斷層強震頻繁。',
+  },
+  ila: {
+    countyId: 'ila',
+    int6WeakProb50: 44,
+    int6WeakRangeZh: '35%–50%+',
+    hazardTier: 'very_high',
+    tierZh: '極高潛勢',
+    dominantFaultsZh: '南宜蘭構造 (34%)、北宜蘭構造 (13%)、琉球弧後張裂與隱沒帶',
+    siteNoteZh: '蘭陽平原深厚沖積層遇南北宜蘭構造近距發震具顯著場址放大效應。',
+  },
+  nan: {
+    countyId: 'nan',
+    int6WeakProb50: 40,
+    int6WeakRangeZh: '32%–48%',
+    hazardTier: 'very_high',
+    tierZh: '極高潛勢',
+    dominantFaultsZh: '初鄉斷層 (37%)、車籠埔斷層、大茅埔-雙冬斷層、大尖山斷層',
+    siteNoteZh: '埔里至濁水溪麓山逆衝帶核心，初鄉斷層 50 年發震機率達 37%。',
+  },
+  cyq: {
+    countyId: 'cyq',
+    int6WeakProb50: 39,
+    int6WeakRangeZh: '30%–48%',
+    hazardTier: 'very_high',
+    tierZh: '極高潛勢',
+    dominantFaultsZh: '觸口斷層 (16%)、九芎坑斷層 (16%)、大尖山斷層、梅山斷層',
+    siteNoteZh: '山麓帶多條平行逆衝斷層密布，竹崎、番路、中埔區段危害度極高。',
+  },
+  cyi: {
+    countyId: 'cyi',
+    int6WeakProb50: 36,
+    int6WeakRangeZh: '30%–42%',
+    hazardTier: 'high',
+    tierZh: '高潛勢',
+    dominantFaultsZh: '九芎坑斷層 (16%)、觸口斷層 (16%)、梅山斷層',
+    siteNoteZh: '緊鄰嘉南麓山斷層群，平原沖積層承受高頻與中週期震波雙重威脅。',
+  },
+  tnn: {
+    countyId: 'tnn',
+    int6WeakProb50: 34,
+    int6WeakRangeZh: '25%–42%',
+    hazardTier: 'high',
+    tierZh: '高潛勢',
+    dominantFaultsZh: '中洲構造 (39%)、木屐寮－六甲斷層 (35%)、新化斷層 (10%)、後甲里、口宵里、左鎮斷層',
+    siteNoteZh: '全臺活動斷層密度與盲斷層複合度最高縣市之一，新化至玉井山麓危害尤高。',
+  },
+  yun: {
+    countyId: 'yun',
+    int6WeakProb50: 28,
+    int6WeakRangeZh: '22%–35%',
+    hazardTier: 'high',
+    tierZh: '高潛勢',
+    dominantFaultsZh: '九芎坑斷層 (16%)、大尖山斷層、古坑構造 (9%)、梅山與彰化斷層南端',
+    siteNoteZh: '東側古坑丘陵高潛勢、西側濁水溪沖積扇需留意強震下之土壤液化。',
+  },
+  pif: {
+    countyId: 'pif',
+    int6WeakProb50: 28,
+    int6WeakRangeZh: '20%–38%',
+    hazardTier: 'high',
+    tierZh: '高潛勢',
+    dominantFaultsZh: '恆春斷層 (10%)、恆春離岸構造 (19%)、潮州斷層',
+    siteNoteZh: '恆春半島受斷層與馬尼拉隱沒帶近源地震影響，50 年強震潛勢顯著。',
+  },
+  txg: {
+    countyId: 'txg',
+    int6WeakProb50: 26,
+    int6WeakRangeZh: '20%–34%',
+    hazardTier: 'moderate',
+    tierZh: '中高潛勢',
+    dominantFaultsZh: '彰化／大甲／鐵砧山斷層 (5%)、大茅埔-雙冬 (4%)、三義 (3%)、車籠埔、屯子腳',
+    siteNoteZh: '台中盆地四周環繞六條活動斷層，盆地沖積層震波聚集效應明顯。',
+  },
+  cha: {
+    countyId: 'cha',
+    int6WeakProb50: 24,
+    int6WeakRangeZh: '18%–30%',
+    hazardTier: 'moderate',
+    tierZh: '中高潛勢',
+    dominantFaultsZh: '彰化斷層 (5%, Mw 7.6)、鄰近車籠埔與大茅埔-雙冬斷層',
+    siteNoteZh: '八卦台地西緣彰化斷層貫穿人口稠密市鎮，平原厚砂層液化敏感度較高。',
+  },
+  khh: {
+    countyId: 'khh',
+    int6WeakProb50: 22,
+    int6WeakRangeZh: '12%–32%',
+    hazardTier: 'moderate',
+    tierZh: '中高潛勢',
+    dominantFaultsZh: '小崗山斷層 (11%)、龍船／右昌構造 (9%)、旗山斷層 (6%)、車瓜林斷層',
+    siteNoteZh: '北高雄燕巢－岡山－橋頭走廊潛勢較市區港灣高，甲仙／寶來山區背景震度活躍。',
+  },
+  mia: {
+    countyId: 'mia',
+    int6WeakProb50: 20,
+    int6WeakRangeZh: '15%–26%',
+    hazardTier: 'moderate',
+    tierZh: '中度潛勢',
+    dominantFaultsZh: '三義斷層 (3%)、斗煥坪－苗栗前緣複合 (3%)、獅潭、屯子腳、新城',
+    siteNoteZh: '苗栗山線曾歷 1935 年關刀山強震，銅鑼與東苗栗構造屬區域長期應變區。',
+  },
+  hsq: {
+    countyId: 'hsq',
+    int6WeakProb50: 16,
+    int6WeakRangeZh: '12%–22%',
+    hazardTier: 'low',
+    tierZh: '中低潛勢',
+    dominantFaultsZh: '鳳山溪走向滑移構造 (15%)、新城斷層 (4%)、新竹斷層 (2%)、湖口斷層',
+    siteNoteZh: '丘陵台地堅實度較高，重點關注竹北－竹東近斷層與科學園區鄰近震度。',
+  },
+  hsz: {
+    countyId: 'hsz',
+    int6WeakProb50: 14,
+    int6WeakRangeZh: '10%–18%',
+    hazardTier: 'low',
+    tierZh: '中低潛勢',
+    dominantFaultsZh: '新竹斷層 (2%)、新城斷層 (4%)、新竹前緣複合構造 (3%)',
+    siteNoteZh: '科學園區及香山濱海沖積層需防近場斷層脈衝。',
+  },
+  tpe: {
+    countyId: 'tpe',
+    int6WeakProb50: 12,
+    int6WeakRangeZh: '8%–16%',
+    hazardTier: 'low',
+    tierZh: '盆地放大注意',
+    dominantFaultsZh: '山腳斷層 (6%, Mw 7.0)、宜蘭與花蓮外海深源及板塊長週期遠震',
+    siteNoteZh: '台北市岩盤強震機率低於中南部，但台北盆地軟弱沖積層對遠震及山腳斷層具顯著長週期放大與局部液化潛勢。',
+  },
+  ntpc: {
+    countyId: 'ntpc',
+    int6WeakProb50: 12,
+    int6WeakRangeZh: '8%–16%',
+    hazardTier: 'low',
+    tierZh: '中低潛勢',
+    dominantFaultsZh: '山腳斷層 (6%, Mw 7.0)、北宜蘭構造 (13%)',
+    siteNoteZh: '新莊、五股、泰山、蘆洲沿山腳斷層下沈盆地邊緣為耐震重點監察帶。',
+  },
+  kee: {
+    countyId: 'kee',
+    int6WeakProb50: 11,
+    int6WeakRangeZh: '8%–15%',
+    hazardTier: 'low',
+    tierZh: '中低潛勢',
+    dominantFaultsZh: '鄰近山腳斷層東北外海段、東北外海沖繩海槽震源區',
+    siteNoteZh: '中新世砂頁岩山丘基岩為主，海岸港區人工填海地與山坡地需防落石邊坡。',
+  },
+  tyn: {
+    countyId: 'tyn',
+    int6WeakProb50: 8,
+    int6WeakRangeZh: '5%–12%',
+    hazardTier: 'low',
+    tierZh: '低潛勢',
+    dominantFaultsZh: '鳳山溪構造 (15%)、湖口斷層 (2%)、雙連坡／楊梅構造',
+    siteNoteZh: '桃園紅土台地礫石層地基極為堅實、幾無土壤液化風險，屬本島震度危害最低區域之一。',
+  },
+  pen: {
+    countyId: 'pen',
+    int6WeakProb50: 3,
+    int6WeakRangeZh: '<5%',
+    hazardTier: 'very_low',
+    tierZh: '極低潛勢',
+    dominantFaultsZh: '島內無活動斷層（以海峽偶發淺源地震為主）',
+    siteNoteZh: '更新世玄武岩堅硬岩盤構成，地震危害與液化風險極低。',
+  },
+  kin: {
+    countyId: 'kin',
+    int6WeakProb50: 1,
+    int6WeakRangeZh: '<2%',
+    hazardTier: 'very_low',
+    tierZh: '極低潛勢',
+    dominantFaultsZh: '位居歐亞大陸花崗片麻岩穩定地塊，無陸域活動斷層',
+    siteNoteZh: '花崗片麻岩與近代紅土堅實基盤，強震危害為全台最低等級。',
+  },
+  lie: {
+    countyId: 'lie',
+    int6WeakProb50: 1,
+    int6WeakRangeZh: '<2%',
+    hazardTier: 'very_low',
+    tierZh: '極低潛勢',
+    dominantFaultsZh: '屬大陸邊緣火成侵入岩穩定地塊，無陸域活動斷層',
+    siteNoteZh: '中生代花崗岩島嶼岩盤，地震威脅極微。',
+  },
+};
+
+// Lightweight static index of all 36 official GSMMA active faults (centers matched exactly to tw-faults.geojson traces)
+export const TW_ACTIVE_FAULTS_INDEX = [
+  { id: 'F01', faultNo: 1, nameZh: '山腳斷層', nameEn: 'Shanchiao Fault', region: 'north', counties: ['tpe', 'ntpc'], countiesZh: '台北市・新北市', faultTypeZh: '正斷層', lengthKm: 53.1, mw: 7.0, slipRateMmYr: 1.66, recurrenceYr: 780, probModel: 'Poisson', prob20: 3, prob30: 4, prob50: 6, prob20Label: '3%', prob30Label: '4%', prob50Label: '6%', isNew2021: false, center: [25.12463, 121.47182] },
+  { id: 'F02', faultNo: 2, nameZh: '湖口斷層', nameEn: 'Hukou Fault', region: 'north', counties: ['tyn', 'hsq'], countiesZh: '桃園市・新竹縣', faultTypeZh: '逆移斷層', lengthKm: 25.6, mw: 6.8, slipRateMmYr: 0.46, recurrenceYr: 2520, probModel: 'Poisson', prob20: 1, prob30: 1, prob50: 2, prob20Label: '1%', prob30Label: '1%', prob50Label: '2%', isNew2021: false, center: [24.88764, 121.08967] },
+  { id: 'F03', faultNo: 3, nameZh: '新竹斷層', nameEn: 'Hsinchu Fault', region: 'north', counties: ['hsz', 'hsq'], countiesZh: '新竹市・新竹縣', faultTypeZh: '逆移斷層', lengthKm: 14.5, mw: 6.4, slipRateMmYr: 0.4, recurrenceYr: null, probModel: 'Poisson', prob20: 2, prob30: 3, prob50: 2, prob20Label: '2%', prob30Label: '3%', prob50Label: '2%', isNew2021: false, center: [24.79131, 120.96608] },
+  { id: 'F04', faultNo: 4, nameZh: '新城斷層', nameEn: 'Hsincheng Fault', region: 'north', counties: ['hsq', 'hsz', 'mia'], countiesZh: '新竹縣・新竹市・苗栗縣', faultTypeZh: '逆移斷層', lengthKm: 28.5, mw: 6.9, slipRateMmYr: 1.12, recurrenceYr: 1170, probModel: 'Poisson', prob20: 2, prob30: 3, prob50: 4, prob20Label: '2%', prob30Label: '3%', prob50Label: '4%', isNew2021: false, center: [24.79244, 121.11475] },
+  { id: 'F05', faultNo: 5, nameZh: '獅潭斷層', nameEn: 'Shihtan Fault', region: 'central', counties: ['mia'], countiesZh: '苗栗縣', faultTypeZh: '逆移斷層', lengthKm: 30.7, mw: 6.6, slipRateMmYr: 1.38, recurrenceYr: null, probModel: 'BPT', prob20: 0.5, prob30: 0.5, prob50: 0.5, prob20Label: '<1%', prob30Label: '<1%', prob50Label: '<1%', isNew2021: false, center: [24.56312, 120.94175] },
+  { id: 'F06', faultNo: 6, nameZh: '三義斷層', nameEn: 'Sanyi Fault', region: 'central', counties: ['mia', 'txg'], countiesZh: '苗栗縣・台中市', faultTypeZh: '逆移斷層', lengthKm: 29.8, mw: 7.0, slipRateMmYr: 0.85, recurrenceYr: 1710, probModel: 'Poisson', prob20: 1, prob30: 5, prob50: 3, prob20Label: '1%', prob30Label: '5%', prob50Label: '3%', isNew2021: false, center: [24.2169, 120.72487] },
+  { id: 'F07', faultNo: 7, nameZh: '大甲斷層', nameEn: 'Tachia Fault', region: 'central', counties: ['txg'], countiesZh: '台中市', faultTypeZh: '逆移斷層（盲斷層）', lengthKm: 6.0, mw: 7.6, slipRateMmYr: 1.87, recurrenceYr: 1260, probModel: 'BPT', prob20: 2, prob30: 3, prob50: 5, prob20Label: '2%', prob30Label: '3%', prob50Label: '5%', isNew2021: false, center: [24.27368, 120.58151] },
+  { id: 'F08', faultNo: 8, nameZh: '鐵砧山斷層', nameEn: 'Tiehchenshan Fault', region: 'central', counties: ['txg'], countiesZh: '台中市', faultTypeZh: '逆移斷層', lengthKm: 13.0, mw: 7.6, slipRateMmYr: 1.87, recurrenceYr: 1260, probModel: 'BPT', prob20: 2, prob30: 3, prob50: 5, prob20Label: '2%', prob30Label: '3%', prob50Label: '5%', isNew2021: false, center: [24.30557, 120.61306] },
+  { id: 'F09', faultNo: 9, nameZh: '屯子腳斷層', nameEn: 'Tuntzuchiao Fault', region: 'central', counties: ['txg', 'mia'], countiesZh: '台中市・苗栗縣', faultTypeZh: '右移斷層', lengthKm: 27.0, mw: 6.6, slipRateMmYr: 0.5, recurrenceYr: 1880, probModel: 'BPT', prob20: 0.5, prob30: 0.5, prob50: 0.5, prob20Label: '<1%', prob30Label: '<1%', prob50Label: '<1%', isNew2021: false, center: [24.29925, 120.70591] },
+  { id: 'F10', faultNo: 10, nameZh: '彰化斷層', nameEn: 'Changhua Fault', region: 'central', counties: ['txg', 'cha', 'nan', 'yun'], countiesZh: '台中市・彰化縣・南投縣・雲林縣', faultTypeZh: '逆移斷層', lengthKm: 82.2, mw: 7.6, slipRateMmYr: 1.87, recurrenceYr: 1260, probModel: 'BPT', prob20: 2, prob30: 3, prob50: 5, prob20Label: '2%', prob30Label: '3%', prob50Label: '5%', isNew2021: false, center: [24.02689, 120.55016] },
+  { id: 'F11', faultNo: 11, nameZh: '車籠埔斷層', nameEn: 'Chelungpu Fault', region: 'central', counties: ['mia', 'txg', 'nan'], countiesZh: '苗栗縣・台中市・南投縣', faultTypeZh: '逆移斷層', lengthKm: 91.9, mw: 7.6, slipRateMmYr: 6.94, recurrenceYr: 350, probModel: 'BPT', prob20: 0.5, prob30: 0.5, prob50: 0.5, prob20Label: '<1%', prob30Label: '<1%', prob50Label: '<1%', isNew2021: false, center: [23.95944, 120.68739] },
+  { id: 'F12', faultNo: 12, nameZh: '大茅埔-雙冬斷層', nameEn: 'Tamaopu-Shuangtung Fault', region: 'central', counties: ['txg', 'nan'], countiesZh: '台中市・南投縣', faultTypeZh: '逆移斷層', lengthKm: 69.2, mw: 7.0, slipRateMmYr: 1.06, recurrenceYr: 1300, probModel: 'Poisson', prob20: 2, prob30: 2, prob50: 4, prob20Label: '2%', prob30Label: '2%', prob50Label: '4%', isNew2021: false, center: [24.11515, 120.79746] },
+  { id: 'F13', faultNo: 13, nameZh: '初鄉斷層', nameEn: 'Chushiang Fault', region: 'central', counties: ['nan'], countiesZh: '南投縣', faultTypeZh: '逆移斷層', lengthKm: 19.8, mw: 6.0, slipRateMmYr: 5.01, recurrenceYr: 110, probModel: 'Poisson', prob20: 17, prob30: 24, prob50: 37, prob20Label: '17%', prob30Label: '24%', prob50Label: '37%', isNew2021: true, center: [23.83916, 120.77098] },
+  { id: 'F14', faultNo: 14, nameZh: '九芎坑斷層', nameEn: 'Chiuchiungkeng Fault', region: 'south', counties: ['yun', 'cyq'], countiesZh: '雲林縣・嘉義縣', faultTypeZh: '逆移斷層兼具右移性質', lengthKm: 33.6, mw: 7.0, slipRateMmYr: 4.66, recurrenceYr: null, probModel: 'Poisson', prob20: 7, prob30: 10, prob50: 16, prob20Label: '7%', prob30Label: '10%', prob50Label: '16%', isNew2021: false, center: [23.60361, 120.56897] },
+  { id: 'F15', faultNo: 15, nameZh: '梅山斷層', nameEn: 'Meishan Fault', region: 'south', counties: ['yun', 'cyq'], countiesZh: '雲林縣・嘉義縣', faultTypeZh: '右移斷層', lengthKm: 25.2, mw: 6.6, slipRateMmYr: 2.51, recurrenceYr: 350, probModel: 'BPT', prob20: 1, prob30: 1, prob50: 0.8, prob20Label: '1%', prob30Label: '1%', prob50Label: '<1%', isNew2021: false, center: [23.57433, 120.49894] },
+  { id: 'F16', faultNo: 16, nameZh: '大尖山斷層', nameEn: 'Tachienshan Fault', region: 'south', counties: ['nan', 'yun', 'cyq'], countiesZh: '南投縣・雲林縣・嘉義縣', faultTypeZh: '逆移斷層', lengthKm: 25.0, mw: 7.0, slipRateMmYr: 4.66, recurrenceYr: null, probModel: 'Poisson', prob20: 7, prob30: 10, prob50: 16, prob20Label: '7%', prob30Label: '10%', prob50Label: '16%', isNew2021: false, center: [23.57498, 120.59142] },
+  { id: 'F17', faultNo: 17, nameZh: '木屐寮斷層', nameEn: 'Muchiliao Fault', region: 'south', counties: ['tnn'], countiesZh: '台南市', faultTypeZh: '逆移斷層', lengthKm: 7.0, mw: 6.9, slipRateMmYr: 5.75, recurrenceYr: 210, probModel: 'BPT', prob20: 16, prob30: 23, prob50: 35, prob20Label: '16%', prob30Label: '23%', prob50Label: '35%', isNew2021: false, center: [23.33655, 120.44636] },
+  { id: 'F18', faultNo: 18, nameZh: '六甲斷層', nameEn: 'Liuchia Fault', region: 'south', counties: ['tnn'], countiesZh: '台南市', faultTypeZh: '逆移斷層', lengthKm: 21.0, mw: 6.9, slipRateMmYr: 5.75, recurrenceYr: 210, probModel: 'BPT', prob20: 16, prob30: 23, prob50: 35, prob20Label: '16%', prob30Label: '23%', prob50Label: '35%', isNew2021: false, center: [23.28321, 120.39513] },
+  { id: 'F19', faultNo: 19, nameZh: '觸口斷層', nameEn: 'Chukou Fault', region: 'south', counties: ['cyq', 'tnn'], countiesZh: '嘉義縣・台南市', faultTypeZh: '逆移斷層', lengthKm: 28.0, mw: 7.0, slipRateMmYr: 14.0, recurrenceYr: null, probModel: 'Poisson', prob20: 7, prob30: 10, prob50: 16, prob20Label: '7%', prob30Label: '10%', prob50Label: '16%', isNew2021: false, center: [23.37655, 120.56537] },
+  { id: 'F20', faultNo: 20, nameZh: '口宵里斷層', nameEn: 'Kouhsiaoli Fault', region: 'south', counties: ['tnn'], countiesZh: '台南市', faultTypeZh: '逆移斷層', lengthKm: 21.0, mw: null, slipRateMmYr: null, recurrenceYr: null, probModel: 'unmodeled', prob20: null, prob30: null, prob50: null, prob20Label: '待納入', prob30Label: '待納入', prob50Label: '待納入', isNew2021: true, center: [23.0738, 120.4174] },
+  { id: 'F21', faultNo: 21, nameZh: '新化斷層', nameEn: 'Hsinhua Fault', region: 'south', counties: ['tnn'], countiesZh: '台南市', faultTypeZh: '右移斷層', lengthKm: 14.8, mw: 6.4, slipRateMmYr: 2.65, recurrenceYr: 260, probModel: 'BPT', prob20: 4, prob30: 6, prob50: 10, prob20Label: '4%', prob30Label: '6%', prob50Label: '10%', isNew2021: false, center: [23.05668, 120.33224] },
+  { id: 'F22', faultNo: 22, nameZh: '後甲里斷層', nameEn: 'Houchiali Fault', region: 'south', counties: ['tnn'], countiesZh: '台南市', faultTypeZh: '逆移斷層', lengthKm: 12.2, mw: 6.1, slipRateMmYr: 7.07, recurrenceYr: 90, probModel: 'Poisson', prob20: 1, prob30: 1, prob50: 0.5, prob20Label: '1%', prob30Label: '1%', prob50Label: '<1%', isNew2021: false, center: [22.97448, 120.24542] },
+  { id: 'F23', faultNo: 23, nameZh: '左鎮斷層', nameEn: 'Tsochen Fault', region: 'south', counties: ['tnn'], countiesZh: '台南市', faultTypeZh: '左移斷層', lengthKm: 10.0, mw: null, slipRateMmYr: null, recurrenceYr: null, probModel: 'unmodeled', prob20: null, prob30: null, prob50: null, prob20Label: '未單獨建模', prob30Label: '未單獨建模', prob50Label: '未單獨建模', isNew2021: false, center: [23.04402, 120.42859] },
+  { id: 'F24', faultNo: 24, nameZh: '小崗山斷層', nameEn: 'Hsiaokangshan Fault', region: 'south', counties: ['khh'], countiesZh: '高雄市', faultTypeZh: '逆移斷層', lengthKm: 11.1, mw: 6.3, slipRateMmYr: 1.78, recurrenceYr: 420, probModel: 'Poisson', prob20: 5, prob30: 7, prob50: 11, prob20Label: '5%', prob30Label: '7%', prob50Label: '11%', isNew2021: false, center: [22.86838, 120.33193] },
+  { id: 'F25', faultNo: 25, nameZh: '車瓜林斷層', nameEn: 'Chekualin Fault', region: 'south', counties: ['khh'], countiesZh: '高雄市', faultTypeZh: '逆移斷層', lengthKm: 25.0, mw: null, slipRateMmYr: null, recurrenceYr: null, probModel: 'unmodeled', prob20: null, prob30: null, prob50: null, prob20Label: '待納入', prob30Label: '待納入', prob50Label: '待納入', isNew2021: true, center: [22.83882, 120.42571] },
+  { id: 'F26', faultNo: 26, nameZh: '旗山斷層', nameEn: 'Chishan Fault', region: 'south', counties: ['khh'], countiesZh: '高雄市', faultTypeZh: '逆移斷層兼具左移分量', lengthKm: 40.0, mw: 6.7, slipRateMmYr: 1.1, recurrenceYr: 880, probModel: 'Poisson', prob20: 2, prob30: 3, prob50: 6, prob20Label: '2%', prob30Label: '3%', prob50Label: '6%', isNew2021: false, center: [22.83622, 120.43379] },
+  { id: 'F27', faultNo: 27, nameZh: '潮州斷層', nameEn: 'Chaochou Fault', region: 'south', counties: ['khh', 'pif'], countiesZh: '高雄市・屏東縣', faultTypeZh: '左移斷層兼具逆移性質', lengthKm: 99.3, mw: 7.1, slipRateMmYr: 0.98, recurrenceYr: 1650, probModel: 'Poisson', prob20: 2, prob30: 4, prob50: 1, prob20Label: '2%', prob30Label: '4%', prob50Label: '1%', isNew2021: false, center: [22.67394, 120.61097] },
+  { id: 'F28', faultNo: 28, nameZh: '恆春斷層', nameEn: 'Hengchun Fault', region: 'south', counties: ['pif'], countiesZh: '屏東縣', faultTypeZh: '逆移斷層兼具左移性質', lengthKm: 41.9, mw: 6.9, slipRateMmYr: 6.15, recurrenceYr: 200, probModel: 'Poisson', prob20: 6, prob30: 9, prob50: 10, prob20Label: '6%', prob30Label: '9%', prob50Label: '10%', isNew2021: false, center: [22.05889, 120.73168] },
+  { id: 'F29', faultNo: 29, nameZh: '米崙斷層', nameEn: 'Milun Fault', region: 'east', counties: ['hua'], countiesZh: '花蓮縣', faultTypeZh: '左移斷層兼具逆移性質', lengthKm: 32.6, mw: 6.6, slipRateMmYr: 10.15, recurrenceYr: 80, probModel: 'BPT', prob20: 57, prob30: 72, prob50: 88, prob20Label: '57%', prob30Label: '72%', prob50Label: '88%', isNew2021: false, center: [23.99175, 121.6106] },
+  { id: 'F30', faultNo: 30, nameZh: '嶺頂斷層', nameEn: 'Lingting Fault', region: 'east', counties: ['hua'], countiesZh: '花蓮縣', faultTypeZh: '逆移斷層兼具左移性質', lengthKm: 30.0, mw: 7.5, slipRateMmYr: 11.35, recurrenceYr: 200, probModel: 'BPT', prob20: 25, prob30: 34, prob50: 28, prob20Label: '25%', prob30Label: '34%', prob50Label: '28%', isNew2021: false, center: [23.74203, 121.48833] },
+  { id: 'F31', faultNo: 31, nameZh: '瑞穗斷層', nameEn: 'Juisui Fault', region: 'east', counties: ['hua'], countiesZh: '花蓮縣', faultTypeZh: '逆移斷層兼具左移分量', lengthKm: 35.0, mw: 7.5, slipRateMmYr: 11.35, recurrenceYr: 200, probModel: 'BPT', prob20: 25, prob30: 34, prob50: 28, prob20Label: '25%', prob30Label: '34%', prob50Label: '28%', isNew2021: false, center: [23.56643, 121.40016] },
+  { id: 'F32', faultNo: 32, nameZh: '奇美斷層', nameEn: 'Chimei Fault', region: 'east', counties: ['hua'], countiesZh: '花蓮縣', faultTypeZh: '逆移斷層', lengthKm: 22.0, mw: 7.5, slipRateMmYr: 11.35, recurrenceYr: 200, probModel: 'BPT', prob20: 25, prob30: 34, prob50: 28, prob20Label: '25%', prob30Label: '34%', prob50Label: '28%', isNew2021: false, center: [23.53806, 121.47703] },
+  { id: 'F33', faultNo: 33, nameZh: '玉里斷層', nameEn: 'Yuli Fault', region: 'east', counties: ['hua'], countiesZh: '花蓮縣', faultTypeZh: '左移斷層兼具逆移分量', lengthKm: 26.0, mw: 7.5, slipRateMmYr: 11.35, recurrenceYr: 200, probModel: 'BPT', prob20: 25, prob30: 34, prob50: 28, prob20Label: '25%', prob30Label: '34%', prob50Label: '28%', isNew2021: false, center: [23.36387, 121.32623] },
+  { id: 'F34', faultNo: 34, nameZh: '池上斷層', nameEn: 'Chihshang Fault', region: 'east', counties: ['hua', 'ttt'], countiesZh: '花蓮縣・台東縣', faultTypeZh: '逆移斷層兼具左移性質', lengthKm: 33.0, mw: 7.5, slipRateMmYr: 11.35, recurrenceYr: 200, probModel: 'BPT', prob20: 25, prob30: 34, prob50: 28, prob20Label: '25%', prob30Label: '34%', prob50Label: '28%', isNew2021: false, center: [23.2084, 121.27154] },
+  { id: 'F35', faultNo: 35, nameZh: '鹿野斷層', nameEn: 'Luyeh Fault', region: 'east', counties: ['ttt'], countiesZh: '台東縣', faultTypeZh: '逆移斷層', lengthKm: 19.6, mw: 6.2, slipRateMmYr: 5.28, recurrenceYr: 130, probModel: 'Poisson', prob20: 2, prob30: 4, prob50: 0.5, prob20Label: '2%', prob30Label: '4%', prob50Label: '<1%', isNew2021: false, center: [22.87622, 121.10205] },
+  { id: 'F36', faultNo: 36, nameZh: '利吉斷層', nameEn: 'Lichi Fault', region: 'east', counties: ['ttt'], countiesZh: '台東縣', faultTypeZh: '逆移斷層', lengthKm: 15.5, mw: 7.5, slipRateMmYr: 11.35, recurrenceYr: 200, probModel: 'BPT', prob20: 25, prob30: 34, prob50: 28, prob20Label: '25%', prob30Label: '34%', prob50Label: '28%', isNew2021: false, center: [22.80269, 121.12227] },
+];
+
+export function getFaultHorizonProb(fault, horizon = 50) {
+  if (!fault) return null;
+  if (horizon === 20) return fault.prob20;
+  if (horizon === 30) return fault.prob30;
+  return fault.prob50;
+}
+
+export function getFaultHorizonLabel(fault, horizon = 50) {
+  if (!fault) return '—';
+  if (horizon === 20) return fault.prob20Label || (fault.prob20 != null ? `${fault.prob20}%` : '—');
+  if (horizon === 30) return fault.prob30Label || (fault.prob30 != null ? `${fault.prob30}%` : '—');
+  return fault.prob50Label || (fault.prob50 != null ? `${fault.prob50}%` : '—');
+}
+
+export function getFaultProbColor(prob) {
+  if (prob === null || prob === undefined || !Number.isFinite(Number(prob))) return '#64748b';
+  const v = Number(prob);
+  if (v >= 30) return '#7f1d1d';
+  if (v >= 15) return '#c026d3';
+  if (v >= 5) return '#e11d48';
+  if (v >= 1) return '#ea580c';
+  return '#d97706';
+}
+
+export function getSeismicHazardColor(prob50) {
+  const v = Number(prob50);
+  if (!Number.isFinite(v)) return '#e2e8f0';
+  if (v >= 45) return '#dc2626';
+  if (v >= 35) return '#ea580c';
+  if (v >= 25) return '#f59e0b';
+  if (v >= 15) return '#fde047';
+  if (v >= 8) return '#fef9c3';
+  return '#f1f5f9';
+}
+
+export function findNearestActiveFaults(lat, lng, limit = 3) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+  return TW_ACTIVE_FAULTS_INDEX
+    .map((f) => ({
+      ...f,
+      distKm: haversineKm([lat, lng], f.center),
+    }))
+    .sort((a, b) => a.distKm - b.distKm)
+    .slice(0, limit);
+}

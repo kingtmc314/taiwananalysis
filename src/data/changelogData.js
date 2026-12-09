@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v2.9.5';
+export const APP_VERSION = 'v2.10.0';
 export const APP_RELEASE_DATE = '2026-12-09';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v2.10.0',
+    date: '2026-12-09',
+    title_zh: 'TW InfoMap Pro v2.10.0 — 台灣 1:25 萬地質圖、36 條活動斷層 (2025統一標準) 與 TEM 未來地震發生機率',
+    title_en: 'TW InfoMap Pro v2.10.0 — 1:250K Geological Map, 36 Active Faults (2025 Unified Standard) & TEM PSHA2020 Earthquake Probabilities',
+    highlights_zh: [
+      '新增「台灣 1:25 萬地質圖（岩性與地層）」圖層：採經濟部地質調查及礦業管理中心（GSMMA）官方地層幾何，整合沖積層、紅土台地、上新／更新世、中新世、古近紀板岩、大南澳變質雜岩、火山岩與混同層外來岩塊等 8 大地質分區，支援地圖點擊檢視岩性年代與場址液化放大效應，及分區互動篩選。',
+      '全面收錄官方「台灣 36 條活動斷層」（依 GSMMA 2025 年 10 月最新修訂：統一稱呼活動斷層，不再區分第一類／第二類；完整含 2021 新增初鄉、口宵里、車瓜林斷層與三義斷層分支），支援確認／推測／掩覆線型區分與點擊查看長度、性質、滑移速率、再現週期與歷史地震。',
+      '整合「台灣地震模型 TEM PSHA2020」官方未來 20 年／30 年／50 年發震機率：提供各斷層破裂機率分級著色與動態時間視窗切換（含米崙斷層 88%、中洲構造 39%、初鄉 37%、木屐寮－六甲 35%、花東縱谷 28% 及 8 組複合斷層聯合破裂情境），並同步納入全臺與北／中／南／東四區強震機率及 22 縣市未來 50 年遭遇震度六弱機率潛勢圖與最近活動斷層距離檢索。',
+    ],
+    highlights_en: [
+      'Added GSMMA 1:250,000 Taiwan Geological Map overlay grouped into 8 lithology/epoch classes with interactive filtering, stratum popup inspection, and seismic site-amplification / liquefaction context.',
+      'Mapped all 36 official GSMMA active faults reflecting the Oct 2025 unified policy revision (removing Cat 1/Cat 2 split; including 2021 additions Chushiang, Kouhsiaoli, Chekualin and Sanyi branch), complete with physical slip rates, characteristic Mw, and recurrence intervals.',
+      'Integrated official TEM PSHA2020 20/30/50-year fault rupture probabilities, regional M≥6.5/6.7/7.0 probabilities (North/Central/South/East Taiwan), blind/offshore structures, 8 multi-fault rupture pairs, 22-county 50-year CWB Intensity 6-weak hazard overlay, and nearest-fault lookup for POIs and live earthquakes.',
+    ],
+  },
   {
     version: 'v2.9.5',
     date: '2026-12-09',

@@ -383,6 +383,98 @@ def main():
             f"{bus_stops_total:,} outbound stops, {len(expected_packs)} regional packs"
         )
 
+    # ── 6. Verify Taiwan Active Faults (36 GSMMA) & 1:250K Geology GeoJSON ──
+    faults_path = os.path.join(DATA_DIR, "tw-faults.geojson")
+    if not os.path.exists(faults_path):
+        errors.append("Missing public/data/tw-faults.geojson")
+    else:
+        f_size = os.path.getsize(faults_path)
+        if f_size >= 250_000:
+            errors.append(f"tw-faults.geojson exceeds 250 KB limit: {f_size} bytes")
+        with open(faults_path, "r", encoding="utf-8") as fh:
+            f_data = json.load(fh)
+        f_feats = f_data.get("features") or []
+        if len(f_feats) != 36:
+            errors.append(f"Expected 36 active faults in tw-faults.geojson, got {len(f_feats)}")
+        seen_nos = set()
+        bad_faults = []
+        for feat in f_feats:
+            p = feat.get("properties") or {}
+            g = feat.get("geometry") or {}
+            fno = p.get("faultNo")
+            seen_nos.add(fno)
+            if g.get("type") != "MultiLineString" or not g.get("coordinates"):
+                bad_faults.append((fno, "expected non-empty MultiLineString"))
+                continue
+            for seg in g["coordinates"]:
+                for pt in seg:
+                    if not (isinstance(pt, list) and len(pt) >= 2 and 118.0 <= pt[0] <= 123.0 and 21.5 <= pt[1] <= 26.5):
+                        bad_faults.append((fno, f"coord out of bounds {pt}"))
+                        break
+            ctr = p.get("center")
+            bnd = p.get("bounds")
+            if not (isinstance(ctr, list) and len(ctr) == 2 and 21.5 <= ctr[0] <= 26.5 and 118.0 <= ctr[1] <= 123.0):
+                bad_faults.append((fno, f"bad center {ctr}"))
+            if not (
+                isinstance(bnd, list)
+                and len(bnd) == 2
+                and all(isinstance(b, list) and len(b) == 2 for b in bnd)
+                and 21.5 <= bnd[0][0] <= bnd[1][0] <= 26.5
+                and 118.0 <= bnd[0][1] <= bnd[1][1] <= 123.0
+            ):
+                bad_faults.append((fno, f"bad bounds {bnd}"))
+            if fno in (20, 23, 25) and p.get("prob50") is not None:
+                bad_faults.append((fno, f"unmodeled fault should have prob50=None, got {p.get('prob50')}"))
+        if seen_nos != set(range(1, 37)):
+            errors.append(f"Fault numbers mismatch 1..36: missing={sorted(set(range(1, 37)) - seen_nos)}")
+        if bad_faults:
+            errors.append(f"Invalid active fault features: {bad_faults[:5]}")
+        print(f"[Faults] Verified {len(f_feats)} official GSMMA faults (#1..#36, {f_size:,} bytes)")
+
+    geology_path = os.path.join(DATA_DIR, "tw-geology.geojson")
+    if not os.path.exists(geology_path):
+        errors.append("Missing public/data/tw-geology.geojson")
+    else:
+        g_size = os.path.getsize(geology_path)
+        if g_size >= 700_000:
+            errors.append(f"tw-geology.geojson exceeds 700 KB limit: {g_size} bytes")
+        with open(geology_path, "r", encoding="utf-8") as gh:
+            g_raw = gh.read()
+        if "\ue006" in g_raw:
+            errors.append("tw-geology.geojson contains private-use char \\ue006")
+        g_data = json.loads(g_raw)
+        g_feats = g_data.get("features") or []
+        if len(g_feats) < 800:
+            errors.append(f"Expected >= 800 geology strata polygons, got {len(g_feats)}")
+        expected_grps = {
+            "alluvium", "terrace", "pliocene_pleistocene", "miocene_sed",
+            "paleogene_slate", "metamorphic", "volcanic", "ophiolite",
+        }
+        seen_grps = set()
+        bad_geo = []
+        for idx, feat in enumerate(g_feats):
+            p = feat.get("properties") or {}
+            g = feat.get("geometry") or {}
+            grp_id = p.get("grp")
+            seen_grps.add(grp_id)
+            gtype = g.get("type")
+            coords = g.get("coordinates") or []
+            polys = [coords] if gtype == "Polygon" else coords if gtype == "MultiPolygon" else []
+            if not polys:
+                bad_geo.append((idx, f"unsupported geom {gtype}"))
+                continue
+            for poly in polys:
+                for ring in poly:
+                    for pt in ring:
+                        if not (isinstance(pt, list) and len(pt) >= 2 and 118.0 <= pt[0] <= 123.0 and 21.5 <= pt[1] <= 26.5):
+                            bad_geo.append((idx, f"coord out of bounds {pt}"))
+                            break
+        if seen_grps != expected_grps:
+            errors.append(f"Geology groups mismatch: missing={sorted(expected_grps - seen_grps)} extra={sorted(seen_grps - expected_grps)}")
+        if bad_geo:
+            errors.append(f"Invalid geology polygons: {bad_geo[:5]}")
+        print(f"[Geology] Verified {len(g_feats):,} Stratum25 polygons across {len(seen_grps)} rock groups ({g_size:,} bytes)")
+
     if errors:
         print("\nVERIFICATION FAILED:")
         for e in errors:

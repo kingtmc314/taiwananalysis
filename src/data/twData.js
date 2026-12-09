@@ -671,6 +671,7 @@ export const METRICS = [
   { id: 'liveRainfall', group: 'realtime', zh: '即時降雨量 (mm)', en: 'Live Rainfall (mm)', unit: 'mm', decimals: 1, higherIsBetter: false },
   { id: 'liveAqi', group: 'realtime', zh: '空氣品質 (US AQI)', en: 'Air Quality (US AQI)', unit: '', decimals: 0, higherIsBetter: false },
   { id: 'liveEqCount', group: 'realtime', zh: '近期周邊地震次數', en: 'Recent Earthquakes', unit: '次', decimals: 0, higherIsBetter: false },
+  { id: 'seismicProb50', group: 'realtime', zh: '未來50年震度6弱機率 (%)', en: '50-Yr Intensity 6- Prob (%)', unit: '%', decimals: 0, higherIsBetter: false },
 
   // Demographics
   { id: 'population', group: 'demographics', zh: '設籍人口數', en: 'Population', unit: '人', decimals: 0, higherIsBetter: null },
@@ -729,6 +730,7 @@ export function computeRegionStats(counties) {
       liveAqi: simpleAvg('liveAqi'),
       liveRainfall: simpleAvg('liveRainfall'),
       liveEqCount: members.reduce((s, c) => s + (c.liveEqCount || 0), 0),
+      seismicProb50: simpleAvg('seismicProb50'),
     };
   });
 }

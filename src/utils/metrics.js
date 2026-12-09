@@ -145,7 +145,10 @@ export function getChoroplethColor(value, min, max, metricId) {
   const span = max - min || 1;
   const t = Math.max(0, Math.min(1, (value - min) / span));
   const rampKey =
-    metricId === 'liveTemp' || metricId === 'liveEqCount' || metricId === 'housingPriceWan'
+    metricId === 'liveTemp' ||
+    metricId === 'liveEqCount' ||
+    metricId === 'housingPriceWan' ||
+    metricId === 'seismicProb50'
       ? 'warm'
       : metricId === 'greenSpacePct' || metricId === 'homeOwnershipPct'
         ? 'emerald'
