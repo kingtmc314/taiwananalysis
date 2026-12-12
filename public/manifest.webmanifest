@@ -1,13 +1,13 @@
 {
-  "name": "台灣全能地理與實時監察平台 · TW InfoMap Pro",
-  "short_name": "TW InfoMap",
-  "description": "台灣 22 縣市全能互動地圖、即時鐵路/公車/乘換案內、國道 ETC、83,000+ 商場酒店美食便利加油充電站與防災監察（跨裝置適用）。",
+  "name": "台脈通 TW Pulse · 台灣即時交通・地理・防災平台",
+  "short_name": "台脈通",
+  "description": "整合五大主題、64 項地圖圖層、全台 44 條軌道纜車與 2,667 條公車、國道 ETC、36 條官方活動斷層與 TEM 發震機率、1:25 萬地質圖、83,000+ 生活地標與 22 縣市氣象防災監察，全面支援桌機、平板與手機。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f4f6f9",
-  "theme_color": "#0b5cab",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0c6478",
   "icons": [
     {
       "src": "./icon-192.png",

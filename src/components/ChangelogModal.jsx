@@ -25,11 +25,11 @@ export default function ChangelogModal({
         <div className="changelog-header">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#0b5cab' }}>
-                TW InfoMap Pro · {APP_VERSION} ({APP_RELEASE_DATE})
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#0c6478' }}>
+                {isZh ? '台脈通 TW Pulse' : 'TW Pulse'} · {APP_VERSION} ({APP_RELEASE_DATE})
               </div>
               <h2 style={{ margin: '2px 0 0', fontSize: 17, fontWeight: 800 }}>
-                {isZh ? '版本更新、圖層說明與開放資料來源' : 'Release Notes, Guide & Open Data Sources'}
+                {isZh ? '版本更新、五大領域說明與開放資料來源' : 'Release Notes, 5-Domain Guide & Data Sources'}
               </h2>
             </div>
             <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '4px 6px' }}>
@@ -72,9 +72,9 @@ export default function ChangelogModal({
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <span
                     style={{
-                      background: '#eff6ff',
-                      color: '#0b5cab',
-                      border: '1px solid #bfdbfe',
+                      background: '#ecfeff',
+                      color: '#0c6478',
+                      border: '1px solid #99f6e4',
                       padding: '2px 9px',
                       borderRadius: 999,
                       fontSize: 11.5,
@@ -99,23 +99,23 @@ export default function ChangelogModal({
           {tab === 'guide' && (
             <div className="changelog-timeline-card" style={{ fontSize: 12.5, lineHeight: 1.7, color: 'var(--text-secondary)' }}>
               <h3 style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-primary)' }}>
-                {isZh ? '雙階段地圖互動與多運具查詢' : '2-Stage Map Cards & Multimodal Tools'}
+                {isZh ? '台脈通五大領域架構與跨裝置互動指引' : 'TW Pulse 5-Domain Workflow & Cross-Device Guide'}
               </h3>
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 <li>
                   {isZh
-                    ? '乾淨開局：初次進入地圖不預載雜亂圖層，可於左側「情境模式」一鍵開啟防災天氣、雙鐵捷運、國道路況或觀光夜市，亦可一鍵「清空圖層」。'
-                    : 'Clean Start: Map opens with zero clutter; enable layers via Scenario Presets or clear all in 1 tap.'}
+                    ? '清爽單行頂欄：整合「互動地圖」、「即時服務」與「數據中心」三大模式，可隨時點擊左上角選單鈕收合左側欄，享受全螢幕空間瀏覽。'
+                    : 'Single-Row Chrome: Switch between Interactive Map, Live Service Hub, and Insights Studio; collapse the left explorer panel anytime on desktop.'}
                 </li>
                 <li>
                   {isZh
-                    ? '雙階段卡片：點擊任何地標、震央、車站或 YouBike 站點，會先彈出精簡資訊氣泡；按下「詳情 ›」才會展開側邊完整抽屜面板。'
-                    : '2-Stage UX: Tapping any pin opens a compact Leaflet popup first; click "Details ›" to open the full detail drawer.'}
+                    ? '五大領域 64 圖層與 15 大看板：所有交通軌道、公車國道、36 條活動斷層、地質圖、商圈美食、醫療教育一應俱全，並支援桌機／平板／手機一鍵開啟。'
+                    : '5 Domains & 15 Live Services: Access all 64 map overlays, multimodal routing, 36 active faults, geology, and civic hubs via the Visual Service Hub.'}
                 </li>
                 <li>
                   {isZh
-                    ? '手機友善：頂部 KPI 列保留最核心 5 項實時指標，底部 5 鍵導覽列可一鍵切換「地圖 / 圖層 / 新聞 / 路線 / 分析」。'
-                    : 'Mobile Ready: Core 5 KPI chips and 5-tab bottom navigation bar for fast thumb switching.'}
+                    ? '雙階段地圖卡片與智慧圖例：點擊地圖地標或斷層先顯示精簡氣泡，點按「詳情 ›」才開啟抽屜；手機版底部五鍵可快速切換地圖、圖層、服務、警報與分析。'
+                    : '2-Stage Cards & Mobile Ready: Tapping map features opens compact popups first; mobile bottom 5-tab navigation reaches every feature effortlessly.'}
                 </li>
               </ul>
             </div>

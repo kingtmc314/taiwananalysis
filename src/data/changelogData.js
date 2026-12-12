@@ -1,7 +1,25 @@
-export const APP_VERSION = 'v2.10.0';
-export const APP_RELEASE_DATE = '2026-12-09';
+export const APP_VERSION = 'v3.0.0';
+export const APP_RELEASE_DATE = '2026-12-12';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v3.0.0',
+    date: '2026-12-12',
+    title_zh: '台脈通 TW Pulse v3.0.0 — 全新視覺重塑・五大領域統一架構・全平台無阻瀏覽體驗',
+    title_en: 'TW Pulse v3.0.0 — Complete Redesign, 5-Domain Architecture & Seamless Cross-Device Experience',
+    highlights_zh: [
+      '品牌與視覺全面升級為「台脈通 TW Pulse」：採用太平洋深藍綠與潔淨透亮玻璃介面，去除過去多層堆疊頂部欄位與常駐紅色警示條干擾，整合為極簡「單行 56px 頂部導航列」（互動地圖 / 即時服務 / 數據中心）讓地圖視野即時釋放超過 100px。',
+      '五大領域 64 項圖層完整保留並徹底重整：將全數 64 項圖層、15 大即時功能看板與 8 種情境模式納入統一目錄（1. 交通出行、2. 氣象防災、3. 商圈美食、4. 觀光自然、5. 醫療民生），並全面換上流暢開關與左側「圖層 / 探索 / 服務」三分頁設計。',
+      '新增可視化「即時服務中心 (Service Hub)」與統合「數據分析工作室 (Insights Studio)」：桌機、平板與手機皆可一鍵開啟分類服務牆；將縣市總覽（新增未來50年震度6弱機率排序欄）、跨區比較與宜居配對整合於同一工作室並無縫切換。',
+      '全裝置（桌機／平板／手機直橫向）極致調校：左側欄支援桌機收合且地圖自動重算圖磚無黑邊、手機地圖浮動工具列與條件條嚴格單行滑動不折行、地圖圖例支援收折並與底部抽屜智慧避讓，並全面統一全站台灣繁體中文介面用語。',
+    ],
+    highlights_en: [
+      'Rebranded to 台脈通 TW Pulse with a Pacific Teal + Glass UI, replacing stacked header bars and persistent red alert banners with a single crisp 56px top navigation bar (Interactive Map / Live Services / Insights Studio).',
+      'Reorganized all 64 preserved overlays, 15 specialized dashboards, and 8 scenario presets into a unified 5-Domain taxonomy (Mobility, Hazards & Weather, Living, Explore, Civic & Medical) with tactile toggle switches and a clean 3-tab explorer panel.',
+      'Added a visual categorized Live Service Hub modal/sheet and unified the 3 analytics views (Overview with new 50-Yr Intensity 6-Weak column, County Comparison, and Livability Finder) into one cohesive Insights Studio.',
+      'Engineered zero-obstruction cross-device layouts across Desktop (collapsible sidebar with ResizeObserver tile sync), Tablet (brand-preserving responsive bar + side-by-side floating inspector), and Mobile Portrait/Landscape (5-tab bottom bar, single-row map HUDs, collapsible legend).',
+    ],
+  },
   {
     version: 'v2.10.0',
     date: '2026-12-09',
@@ -118,7 +136,7 @@ export const CHANGELOG_RELEASES = [
     title_zh: 'TW InfoMap Pro v2.8.0 — 跨裝置全平台自適應・PWA 安裝・一鍵同步分享連結',
     title_en: 'TW InfoMap Pro v2.8.0 — Full Cross-Device Adaptation, Installable PWA & Instant View Sync Links',
     highlights_zh: [
-      '五大裝置自適應排版全面升級：支援桌面寬螢幕、平板直／橫向（821–1080px 側欄自動收納＋右側浮動雙欄視圖讓地圖與詳情同步顯示）、手機直向（全系列 12 種抽屜皆備「🗺️ 睇地圖」縮放把手）、手機橫向（自動轉為右側半欄＋精簡頂底導航列，橫屏瀏覽不遮地圖）。',
+      '五大裝置自適應排版全面升級：支援桌面寬螢幕、平板直／橫向（821–1080px 側欄自動收納＋右側浮動雙欄視圖讓地圖與詳情同步顯示）、手機直向（全系列抽屜皆備「收合地圖」縮放把手）、手機橫向（自動轉為右側半欄＋精簡頂底導航列，橫屏瀏覽不遮地圖）。',
       '原生態 PWA 跨平台支援：新增 Web App Manifest 與 iOS/Android/桌面高解析圖示（apple-touch-icon & maskable），iPhone／iPad Safari、Android Chrome 與桌機皆可「加入主畫面」全螢幕 App 啟動，並完整適配劉海／動態島 Safe-Area、觸控熱區與防誤觸回彈捲動。',
       '一鍵跨裝置分享同步連結（頂部「跨裝置」按鈕）：自動封裝當前經緯度、縮放、開啟圖層、底圖、語系與車站／轉乘面板狀態至網址（#lat/lng/z/layers），支援手機系統原生分享與桌機剪貼簿複製；語系與底圖偏好亦會記憶於本機瀏覽器。',
       '一併修復手機版區域總覽面板在預設狀態下隱藏內容之顯示問題，以及多裝置彈窗自動避讓距離。',

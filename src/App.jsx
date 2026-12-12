@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Compass, Layers, Map as MapIcon, Newspaper } from 'lucide-react';
+import { BarChart3, Bell, Layers, LayoutGrid, Map as MapIcon } from 'lucide-react';
 import AirportDrawer from './components/AirportDrawer';
-import AnalyticsView from './components/AnalyticsView';
 import BusRoutesDrawer from './components/BusRoutesDrawer';
 import ChangelogModal from './components/ChangelogModal';
 import CityAlertsDrawer from './components/CityAlertsDrawer';
-import ComparisonView from './components/ComparisonView';
 import HighwaysDrawer from './components/HighwaysDrawer';
+import InsightsStudioView from './components/InsightsStudioView';
 import InspectorDrawer from './components/InspectorDrawer';
 import JourneyPlannerDrawer from './components/JourneyPlannerDrawer';
 import LeftControlPanel from './components/LeftControlPanel';
@@ -15,7 +14,7 @@ import PoiDetailDrawer from './components/PoiDetailDrawer';
 import RailInterchangeDrawer from './components/RailInterchangeDrawer';
 import RailLiveDrawer from './components/RailLiveDrawer';
 import RouteSearchDrawer from './components/RouteSearchDrawer';
-import SmartFinderView from './components/SmartFinderView';
+import ServiceHubModal from './components/ServiceHubModal';
 import TWMapCanvas from './components/TWMapCanvas';
 import TopBar from './components/TopBar';
 import TrainDetailDrawer from './components/TrainDetailDrawer';
@@ -158,7 +157,7 @@ export default function App() {
   const [ferryRoutesData, setFerryRoutesData] = useState(null);
   const [eventsData, setEventsData] = useState(null);
   const [poiPacks, setPoiPacks] = useState({});
-  const [leftHub, setLeftHub] = useState('transport');
+  const [leftHub, setLeftHub] = useState('mobility');
   const [selectedRegionId, setSelectedRegionId] = useState(null);
   const [selectedHighwayRoute, setSelectedHighwayRoute] = useState('all');
   const [etcGantriesData, setEtcGantriesData] = useState(null);
@@ -178,6 +177,9 @@ export default function App() {
   const [activeMetric, setActiveMetric] = useState('none'); // Clean-start invariant: 'none'
   const [basemap, setBasemap] = useState(() => initUrl.basemap || initPrefs.basemap || 'nlsc_emap');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
+  const [serviceHubOpen, setServiceHubOpen] = useState(false);
+  const sidebarSearchInputRef = useRef(null);
 
   // Clean-start invariant: ALL map overlays default to false unless explicitly supplied via shared URL hash
   const [overlays, setOverlays] = useState(() => {
@@ -212,7 +214,7 @@ export default function App() {
   const [selectedRailStation, setSelectedRailStation] = useState(null);
   const [selectedPoi, setSelectedPoi] = useState(null);
   const [poiExpanded, setPoiExpanded] = useState(false); // 2-stage invariant: opens drawer ONLY after clicking "詳情 ›"
-  const [activeDrawer, setActiveDrawer] = useState(null); // null | 'alerts' | 'highways' | 'interchange' | 'train' | 'bus' | 'weather' | 'airport' | 'route' | 'journey' | 'nearby'
+  const [activeDrawer, setActiveDrawer] = useState(null); // null | 'alerts' | 'highways' | 'interchange' | 'train' | 'bus' | 'weather' | 'airport' | 'route' | 'journey' | 'nearby' | 'seismic'
   const [selectedInterchangeHubId, setSelectedInterchangeHubId] = useState('hub_taipei');
   const [selectedTrainRef, setSelectedTrainRef] = useState(null);
   const [trainReturnState, setTrainReturnState] = useState(null);
@@ -230,6 +232,7 @@ export default function App() {
   const [geologyGeo, setGeologyGeo] = useState(null);
   const [faultsGeo, setFaultsGeo] = useState(null);
   const [seismicDrawerTab, setSeismicDrawerTab] = useState('faults');
+  const [seismicTabTick, setSeismicTabTick] = useState(0);
   const [seismicHorizon, setSeismicHorizon] = useState(50);
   const [selectedFaultId, setSelectedFaultId] = useState(null);
   const [faultFocusTick, setFaultFocusTick] = useState(0);
@@ -305,7 +308,7 @@ export default function App() {
     if (overlays.ports || overlays.live_vehicles || activeDrawer === 'ports' || highlightedFerryId) {
       loadOnce('ferries', './data/tw-ferry-routes.json?v=2', setFerryRoutesData);
     }
-    if (overlays.events || activeDrawer === 'events' || leftHub === 'places') {
+    if (overlays.events || activeDrawer === 'events' || leftHub === 'explore' || leftHub === 'living' || leftHub === 'places') {
       loadOnce('events', './data/tw-events.json?v=2', setEventsData);
     }
     if (overlays.etc_gantries || activeDrawer === 'highways') {
@@ -383,7 +386,7 @@ export default function App() {
         setPoiPacks((p) => ({ ...p, fitness: d }))
       );
     }
-    if (overlays.schools || leftHub === 'schools' || railDrawerOpen) {
+    if (overlays.schools || leftHub === 'civic' || leftHub === 'schools' || railDrawerOpen) {
       loadOnce('pack_schools', './data/tw-schools.json?v=3', (d) =>
         setPoiPacks((p) => ({ ...p, schools: d }))
       );
@@ -633,12 +636,6 @@ export default function App() {
     setFocusedBusStopIdx(null);
   }, []);
 
-  const handleOpenBusDrawer = useCallback(() => {
-    closeAllDrawers();
-    ensureBusIndex();
-    setActiveDrawer('bus');
-  }, [closeAllDrawers, ensureBusIndex]);
-
   const handleSelectBusRoute = useCallback(
     (routeMeta) => {
       if (!routeMeta) return;
@@ -701,12 +698,12 @@ export default function App() {
       next.radar = true;
       next.weather_cams = true;
       next.live_news = true;
-      setLeftHub('news');
+      setLeftHub('hazards');
     } else if (scenarioId === 'seismic') {
       next.active_faults = true;
       next.geology = true;
       next.earthquakes = true;
-      setLeftHub('news');
+      setLeftHub('hazards');
     } else if (scenarioId === 'transit') {
       next.thsr = true;
       next.tra = true;
@@ -715,14 +712,14 @@ export default function App() {
       next.scenic_rail = true;
       next.cable_car = true;
       next.live_vehicles = true;
-      setLeftHub('transport');
+      setLeftHub('mobility');
     } else if (scenarioId === 'highways') {
       next.highways = true;
       next.etc_gantries = true;
       next.traffic_incidents = true;
       next.traffic_cctv = true;
       next.energy_hubs = true;
-      setLeftHub('transport');
+      setLeftHub('mobility');
     } else if (scenarioId === 'explore') {
       next.national_parks = true;
       next.trails = true;
@@ -731,7 +728,7 @@ export default function App() {
       next.attractions = true;
       next.scenic_rail = true;
       next.cable_car = true;
-      setLeftHub('places');
+      setLeftHub('explore');
     } else if (scenarioId === 'lifestyle') {
       next.malls = true;
       next.hotels = true;
@@ -739,30 +736,16 @@ export default function App() {
       next.restaurants = true;
       next.petrol_stations = true;
       next.ev_chargers = true;
-      setLeftHub('places');
+      setLeftHub('living');
     } else if (scenarioId === 'civic') {
       next.hospitals = true;
       next.aed = true;
       next.schools = true;
       next.universities = true;
-      setLeftHub('medical');
+      setLeftHub('civic');
     }
     setOverlays(next);
   }, []);
-
-  const handleOpenHighwaysDrawer = useCallback(
-    (tab = 'corridors') => {
-      closeAllDrawers();
-      setHighwaysDrawerTab(tab === 'etc' ? 'etc' : 'corridors');
-      setOverlays((p) => ({
-        ...p,
-        highways: true,
-        ...(tab === 'etc' ? { etc_gantries: true } : {}),
-      }));
-      setActiveDrawer('highways');
-    },
-    [closeAllDrawers]
-  );
 
   const handleOpenInterchangeDrawer = useCallback(
     (hubId) => {
@@ -787,6 +770,7 @@ export default function App() {
       closeAllDrawers();
       const targetTab = tab || 'faults';
       setSeismicDrawerTab(targetTab);
+      setSeismicTabTick((t) => t + 1);
       setOverlays((p) => ({
         ...p,
         active_faults: true,
@@ -1066,24 +1050,83 @@ export default function App() {
     }
   }, []);
 
-  const handleQuickAction = useCallback((key) => {
-    setActiveView('map');
-    if (key === 'aqi') {
-      setOverlays((p) => ({ ...p, aqi: true }));
-    } else if (key === 'youbike') {
-      setOverlays((p) => ({ ...p, youbike: true }));
-      setFocusTarget({ lat: 25.042, lng: 121.535, zoom: 14, t: Date.now() });
-    } else if (key === 'carparks') {
-      setOverlays((p) => ({ ...p, carparks: true }));
-      setFocusTarget({ lat: 25.042, lng: 121.535, zoom: 13, t: Date.now() });
-    } else if (key === 'reservoirs') {
-      setOverlays((p) => ({ ...p, reservoirs: true }));
-      setFocusTarget({ reset: true, t: Date.now() });
-    } else if (key === 'energy') {
-      setOverlays((p) => ({ ...p, energy_hubs: true }));
-      setFocusTarget({ reset: true, t: Date.now() });
-    }
-  }, []);
+  const handleOpenServiceAction = useCallback(
+    (serviceId) => {
+      setServiceHubOpen(false);
+      setSidebarOpen(false);
+      setActiveView('map');
+      if (serviceId === 'nearby') {
+        handleLocateMe();
+        return;
+      }
+      closeAllDrawers();
+      if (serviceId === 'journey') {
+        setActiveDrawer('journey');
+      } else if (serviceId === 'interchange') {
+        setOverlays((p) => ({
+          ...p,
+          thsr: true,
+          tra: true,
+          mrt: true,
+          lrt: true,
+          scenic_rail: true,
+          cable_car: true,
+        }));
+        setActiveDrawer('interchange');
+      } else if (serviceId === 'bus') {
+        setOverlays((p) => ({ ...p, bus_stops: true }));
+        ensureBusIndex();
+        setActiveDrawer('bus');
+      } else if (serviceId === 'highways') {
+        setOverlays((p) => ({ ...p, highways: true }));
+        setHighwaysDrawerTab('corridors');
+        setActiveDrawer('highways');
+      } else if (serviceId === 'etc') {
+        setOverlays((p) => ({ ...p, highways: true, etc_gantries: true }));
+        setHighwaysDrawerTab('etc');
+        setActiveDrawer('highways');
+      } else if (serviceId === 'airport') {
+        setOverlays((p) => ({ ...p, airports: true }));
+        setFocusTarget({ lat: 25.0777, lng: 121.2328, zoom: 12, t: Date.now() });
+        setActiveDrawer('airport');
+      } else if (serviceId === 'ports') {
+        setOverlays((p) => ({ ...p, ports: true, live_vehicles: true }));
+        setActiveDrawer('ports');
+      } else if (serviceId === 'route') {
+        ensureBusIndex();
+        setActiveDrawer('route');
+      } else if (serviceId === 'alerts_eq') {
+        setOverlays((p) => ({ ...p, earthquakes: true }));
+        setAlertsTab('eq');
+        setActiveDrawer('alerts');
+      } else if (serviceId === 'alerts_ncdr') {
+        setAlertsTab('ncdr');
+        setActiveDrawer('alerts');
+      } else if (serviceId === 'alerts_news') {
+        setAlertsTab('news');
+        setActiveDrawer('alerts');
+      } else if (serviceId === 'seismic') {
+        handleOpenSeismicDrawer('faults');
+      } else if (serviceId === 'seismic_prob') {
+        handleOpenSeismicDrawer('probability');
+      } else if (serviceId === 'seismic_geo') {
+        handleOpenSeismicDrawer('geology');
+      } else if (serviceId === 'weather') {
+        setWeatherCountyId('tpe');
+        setActiveDrawer('weather');
+      } else if (serviceId === 'events') {
+        setOverlays((p) => ({ ...p, events: true, night_markets: true }));
+        setActiveDrawer('events');
+      } else if (serviceId === 'running') {
+        setOverlays((p) => ({ ...p, trails: true }));
+        setActiveDrawer('running');
+      } else if (serviceId === 'medical') {
+        setOverlays((p) => ({ ...p, hospitals: true, aed: true }));
+        setActiveDrawer('medical');
+      }
+    },
+    [closeAllDrawers, ensureBusIndex, handleLocateMe, handleOpenSeismicDrawer]
+  );
 
   const selectedCounty = selectedCountyId
     ? enrichedCounties.find((c) => c.id === selectedCountyId)
@@ -1179,7 +1222,7 @@ export default function App() {
     if (isTouchDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: lang === 'zh' ? '台灣全能地理與實時監察平台 · 同步視角' : 'TW InfoMap Pro Sync View',
+          title: lang === 'zh' ? '台脈通 TW Pulse · 同步視角' : 'TW Pulse Sync View',
           text: lang === 'zh' ? '在手機／平板／電腦開啟相同的台灣地圖視角與圖層：' : 'Open this exact map view across devices:',
           url,
         });
@@ -1218,74 +1261,40 @@ export default function App() {
         lang={lang}
         setLang={setLang}
         activeView={activeView}
-        setActiveView={setActiveView}
-        activeDrawer={activeDrawer}
-        overlays={overlays}
-        setOverlays={setOverlays}
+        setActiveView={(v) => {
+          setServiceHubOpen(false);
+          setActiveView(v);
+        }}
         liveData={liveData}
         cityLive={cityLive}
         earthquakes={earthquakes}
-        flightsData={flightsData}
-        eventsData={eventsData}
-        ferryRoutesData={ferryRoutesData}
         loadingLive={loadingLive}
         hasUnreadVersion={hasUnreadVersion}
         activeLayerCount={activeLayerCount}
+        serviceHubOpen={serviceHubOpen}
+        onToggleServiceHub={() => {
+          setSidebarOpen(false);
+          setServiceHubOpen((v) => !v);
+        }}
+        onCloseServiceHub={() => setServiceHubOpen(false)}
+        desktopSidebarCollapsed={desktopSidebarCollapsed}
+        onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onRefreshLive={() => refreshAllLive(true)}
         onShareView={handleShareView}
         onOpenChangelog={handleOpenChangelog}
-        onOpenRouteSearch={() => {
-          closeAllDrawers();
-          setActiveDrawer('route');
-        }}
-        onOpenJourneyPlanner={() => {
-          closeAllDrawers();
-          setActiveDrawer('journey');
-        }}
-        onLocateMe={handleLocateMe}
-        onOpenAirportDrawer={() => {
-          closeAllDrawers();
-          setOverlays((p) => ({ ...p, airports: true }));
-          setActiveDrawer('airport');
-        }}
-        onOpenHighwaysDrawer={(tab = 'corridors') => handleOpenHighwaysDrawer(tab)}
-        onOpenEtcDrawer={() => handleOpenHighwaysDrawer('etc')}
-        onOpenInterchangeDrawer={handleOpenInterchangeDrawer}
-        onOpenBusDrawer={handleOpenBusDrawer}
-        busIndex={busIndex}
-        onOpenPortsDrawer={() => {
-          closeAllDrawers();
-          setOverlays((p) => ({ ...p, ports: true }));
-          setActiveDrawer('ports');
-        }}
-        onOpenRunningDrawer={() => {
-          closeAllDrawers();
-          setOverlays((p) => ({ ...p, trails: true, national_parks: true }));
-          setActiveDrawer('running');
-        }}
-        onOpenEventsDrawer={() => {
-          closeAllDrawers();
-          setOverlays((p) => ({ ...p, events: true }));
-          setActiveDrawer('events');
-        }}
-        onOpenMedicalDrawer={() => {
-          closeAllDrawers();
-          setOverlays((p) => ({ ...p, hospitals: true }));
-          setActiveDrawer('medical');
-        }}
         onOpenWeatherDrawer={(cid = 'tpe') => {
+          setServiceHubOpen(false);
           closeAllDrawers();
           if (typeof cid === 'string') setWeatherCountyId(cid);
           setActiveDrawer('weather');
         }}
         onOpenAlertsDrawer={(tab = 'news') => {
+          setServiceHubOpen(false);
           closeAllDrawers();
           setAlertsTab(tab);
           setActiveDrawer('alerts');
         }}
-        onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
-        onQuickAction={handleQuickAction}
       />
 
       {activeView === 'map' && (
@@ -1321,38 +1330,14 @@ export default function App() {
               handleSelectRailStation(c, true);
             }}
             onSelectBusRoute={handleSelectBusRoute}
-            onOpenJourneyPlanner={() => {
-              closeAllDrawers();
-              setActiveDrawer('journey');
-            }}
-            onOpenWeatherDrawer={() => {
-              closeAllDrawers();
-              setActiveDrawer('weather');
-            }}
-            onOpenEtcDrawer={() => handleOpenHighwaysDrawer('etc')}
-            onOpenInterchangeDrawer={handleOpenInterchangeDrawer}
-            onOpenBusDrawer={handleOpenBusDrawer}
-            onOpenEventsDrawer={() => {
-              closeAllDrawers();
-              setOverlays((p) => ({ ...p, events: true }));
-              setActiveDrawer('events');
-            }}
-            onOpenRunningDrawer={() => {
-              closeAllDrawers();
-              setOverlays((p) => ({ ...p, trails: true, national_parks: true }));
-              setActiveDrawer('running');
-            }}
-            onOpenMedicalDrawer={() => {
-              closeAllDrawers();
-              setOverlays((p) => ({ ...p, hospitals: true }));
-              setActiveDrawer('medical');
-            }}
-            onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
             onSelectFaultFromSearch={(fault) =>
               handleOpenSeismicDrawer('faults', { faultId: fault?.id, focus: true })
             }
+            onOpenServiceAction={handleOpenServiceAction}
+            desktopCollapsed={desktopSidebarCollapsed}
             sidebarOpen={sidebarOpen}
             onCloseSidebar={() => setSidebarOpen(false)}
+            searchInputRef={sidebarSearchInputRef}
           />
 
           <TWMapCanvas
@@ -1452,6 +1437,20 @@ export default function App() {
             onSelectGeology={handleMapSelectGeology}
             onExpandGeology={handleMapExpandGeology}
             onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
+            desktopSidebarCollapsed={desktopSidebarCollapsed}
+            onExpandDesktopSidebar={() => setDesktopSidebarCollapsed(false)}
+            onOpenMobileSearch={() => {
+              setSidebarOpen(true);
+              setTimeout(() => sidebarSearchInputRef.current?.focus(), 220);
+            }}
+            hasActiveSheet={Boolean(
+              activeDrawer ||
+                poiExpanded ||
+                selectedRailStation ||
+                selectedPoi ||
+                selectedCounty ||
+                selectedRegion
+            )}
           />
 
           {/* Side Drawers (2-stage UX: POI/Station drawers open ONLY when poiExpanded === true) */}
@@ -1575,6 +1574,7 @@ export default function App() {
             <SeismicGeologyDrawer
               lang={lang}
               initialTab={seismicDrawerTab}
+              tabTick={seismicTabTick}
               faultsGeo={faultsGeo}
               geologyGeo={geologyGeo}
               overlays={overlays}
@@ -1871,9 +1871,13 @@ export default function App() {
         </main>
       )}
 
-      {activeView === 'compare' && (
-        <ComparisonView
+      {['analytics', 'compare', 'finder'].includes(activeView) && !serviceHubOpen && (
+        <InsightsStudioView
           lang={lang}
+          activeTab={activeView}
+          onChangeTab={(nextTab) => setActiveView(nextTab)}
+          onBackToMap={() => setActiveView('map')}
+          regions={enrichedRegions}
           enrichedCounties={enrichedCounties}
           compareIds={compareIds}
           setCompareIds={setCompareIds}
@@ -1884,41 +1888,32 @@ export default function App() {
         />
       )}
 
-      {activeView === 'finder' && (
-        <SmartFinderView
-          lang={lang}
-          enrichedCounties={enrichedCounties}
-          onInspectOnMap={(cid) => {
-            setActiveView('map');
-            handleSelectCounty(cid);
-          }}
-          onCompareTop={(ids) => {
-            setCompareIds(ids);
-            setActiveView('compare');
-          }}
-        />
-      )}
-
-      {activeView === 'analytics' && (
-        <AnalyticsView
-          lang={lang}
-          regions={enrichedRegions}
-          enrichedCounties={enrichedCounties}
-          onInspectOnMap={(cid) => {
-            setActiveView('map');
-            handleSelectCounty(cid);
-          }}
-        />
-      )}
+      <ServiceHubModal
+        lang={lang}
+        isOpen={serviceHubOpen}
+        onClose={() => setServiceHubOpen(false)}
+        liveData={liveData}
+        cityLive={cityLive}
+        earthquakes={earthquakes}
+        flightsData={flightsData}
+        eventsData={eventsData}
+        ferryRoutesData={ferryRoutesData}
+        busIndex={busIndex}
+        activeScenario={activeScenario}
+        onSelectScenario={handleSelectScenario}
+        onClearAllLayers={handleClearAllLayers}
+        onSelectService={handleOpenServiceAction}
+      />
 
       {/* Mobile Bottom 5-Tab Navigation Bar */}
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button
           type="button"
-          className={`mobile-nav-btn ${activeView === 'map' && !sidebarOpen && activeDrawer !== 'alerts' && activeDrawer !== 'route' && activeDrawer !== 'journey' ? 'active' : ''}`}
+          className={`mobile-nav-btn ${activeView === 'map' && !sidebarOpen && !serviceHubOpen && activeDrawer !== 'alerts' ? 'active' : ''}`}
           onClick={() => {
-            setActiveView('map');
+            setServiceHubOpen(false);
             setSidebarOpen(false);
+            setActiveView('map');
             closeAllDrawers();
           }}
         >
@@ -1928,8 +1923,9 @@ export default function App() {
 
         <button
           type="button"
-          className={`mobile-nav-btn ${activeView === 'map' && sidebarOpen ? 'active' : ''}`}
+          className={`mobile-nav-btn ${activeView === 'map' && sidebarOpen && !serviceHubOpen ? 'active' : ''}`}
           onClick={() => {
+            setServiceHubOpen(false);
             setActiveView('map');
             setSidebarOpen((v) => !v);
           }}
@@ -1941,54 +1937,53 @@ export default function App() {
 
         <button
           type="button"
-          className={`mobile-nav-btn ${activeView === 'map' && activeDrawer === 'alerts' ? 'active' : ''}`}
+          className={`mobile-nav-btn ${serviceHubOpen ? 'active' : ''}`}
           onClick={() => {
-            setActiveView('map');
             setSidebarOpen(false);
+            setServiceHubOpen((v) => !v);
+          }}
+        >
+          <LayoutGrid size={18} />
+          <span>{lang === 'zh' ? '服務' : 'Services'}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-nav-btn ${activeView === 'map' && !serviceHubOpen && activeDrawer === 'alerts' ? 'active' : ''}`}
+          onClick={() => {
+            setServiceHubOpen(false);
+            setSidebarOpen(false);
+            setActiveView('map');
             closeAllDrawers();
             setAlertsTab('news');
             setActiveDrawer('alerts');
           }}
         >
-          <Newspaper size={18} />
-          <span>{lang === 'zh' ? '新聞' : 'News'}</span>
-          {(cityLive?.liveNews?.length || 0) > 0 && (
-            <span className="mobile-nav-badge" style={{ background: '#4f46e5' }}>
-              {cityLive.liveNews.length}
+          <Bell size={18} />
+          <span>{lang === 'zh' ? '警報' : 'Alerts'}</span>
+          {(cityLive?.weatherWarnings?.length || 0) +
+            (cityLive?.ncdrAlerts?.filter((a) => !a.dismissed)?.length || 0) >
+            0 && (
+            <span className="mobile-nav-badge" style={{ background: '#dc2626' }}>
+              {(cityLive?.weatherWarnings?.length || 0) +
+                (cityLive?.ncdrAlerts?.filter((a) => !a.dismissed)?.length || 0)}
             </span>
           )}
         </button>
 
         <button
           type="button"
-          className={`mobile-nav-btn ${activeView === 'map' && (activeDrawer === 'journey' || activeDrawer === 'route') ? 'active' : ''}`}
+          className={`mobile-nav-btn ${!serviceHubOpen && ['analytics', 'compare', 'finder'].includes(activeView) ? 'active' : ''}`}
           onClick={() => {
-            setActiveView('map');
+            setServiceHubOpen(false);
             setSidebarOpen(false);
-            closeAllDrawers();
-            setActiveDrawer('journey');
-          }}
-        >
-          <Compass size={18} />
-          <span>{lang === 'zh' ? '乘換' : 'Norikae'}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`mobile-nav-btn ${['analytics', 'compare', 'finder'].includes(activeView) ? 'active' : ''}`}
-          onClick={() => {
-            setSidebarOpen(false);
-            setActiveView(
-              activeView === 'analytics'
-                ? 'compare'
-                : activeView === 'compare'
-                  ? 'finder'
-                  : 'analytics'
-            );
+            if (!['analytics', 'compare', 'finder'].includes(activeView)) {
+              setActiveView('analytics');
+            }
           }}
         >
           <BarChart3 size={18} />
-          <span>{lang === 'zh' ? '分析' : 'Stats'}</span>
+          <span>{lang === 'zh' ? '分析' : 'Insights'}</span>
         </button>
       </nav>
 

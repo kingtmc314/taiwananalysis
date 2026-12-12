@@ -93,14 +93,21 @@ export default function AnalyticsView({
               <th onClick={() => toggleSort('population')} style={{ cursor: 'pointer' }}>人口 <ArrowUpDown size={11} /></th>
               <th onClick={() => toggleSort('housingPriceWan')} style={{ cursor: 'pointer' }}>房價(萬/坪) <ArrowUpDown size={11} /></th>
               <th onClick={() => toggleSort('medianIncome')} style={{ cursor: 'pointer' }}>戶所得(千) <ArrowUpDown size={11} /></th>
-              <th onClick={() => toggleSort('transitScore')} style={{ cursor: 'pointer' }}>交通指數 <ArrowUpDown size={11} /></th>
-              <th onClick={() => toggleSort('elderlyPct')} style={{ cursor: 'pointer' }}>高齡% <ArrowUpDown size={11} /></th>
+              <th onClick={() => toggleSort('transitScore')} style={{ cursor: 'pointer' }}>{isZh ? '交通指數' : 'Transit'} <ArrowUpDown size={11} /></th>
+              <th onClick={() => toggleSort('seismicProb50')} style={{ cursor: 'pointer' }}>{isZh ? '50年震度6弱' : '50y Int6 Prob'} <ArrowUpDown size={11} /></th>
+              <th onClick={() => toggleSort('elderlyPct')} style={{ cursor: 'pointer' }}>{isZh ? '高齡%' : 'Elderly%'} <ArrowUpDown size={11} /></th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {sorted.map((c) => {
               const reg = REGIONS.find((r) => r.id === c.regionId);
+              const probColor =
+                c.seismicProb50 >= 45
+                  ? '#b91c1c'
+                  : c.seismicProb50 >= 25
+                    ? '#d97706'
+                    : '#475569';
               return (
                 <tr key={c.id}>
                   <td style={{ fontWeight: 700 }}>
@@ -113,6 +120,9 @@ export default function AnalyticsView({
                   <td className="num">{c.housingPriceWan}</td>
                   <td className="num">{c.medianIncome.toLocaleString()}</td>
                   <td className="num">{c.transitScore}</td>
+                  <td className="num" style={{ fontWeight: 700, color: probColor }}>
+                    {c.seismicProb50 != null ? `${c.seismicProb50}%` : '—'}
+                  </td>
                   <td className="num">{c.elderlyPct}%</td>
                   <td>
                     <button type="button" className="btn btn-sm" onClick={() => onInspectOnMap?.(c.id)}>

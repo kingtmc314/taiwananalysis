@@ -120,7 +120,7 @@ export default function HighwaysDrawer({
                 borderColor: sheetPeek ? '#0f172a' : '#93c5fd',
               }}
             >
-              {sheetPeek ? (isZh ? '展開 ▴' : 'Expand ▴') : (isZh ? '🗺️ 縮細睇地圖' : '🗺️ Map')}
+              {sheetPeek ? (isZh ? '展開 ▴' : 'Expand ▴') : (isZh ? '收合地圖' : '🗺️ Map')}
             </button>
             <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
               <X size={14} />

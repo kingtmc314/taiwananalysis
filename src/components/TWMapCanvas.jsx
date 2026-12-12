@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
+  ChevronDown,
+  ChevronUp,
   Compass,
   Crosshair,
   Maximize2,
   Navigation,
+  PanelLeftOpen,
   Radar,
   Ruler,
+  Search,
 } from 'lucide-react';
 import {
   COUNTY_BY_ID,
@@ -292,6 +296,10 @@ export default function TWMapCanvas({
   onSelectGeology,
   onExpandGeology,
   onOpenSeismicDrawer,
+  desktopSidebarCollapsed = false,
+  onExpandDesktopSidebar,
+  onOpenMobileSearch,
+  hasActiveSheet = 'none',
 }) {
   const isZh = lang === 'zh';
   const mapElRef = useRef(null);
@@ -310,6 +318,9 @@ export default function TWMapCanvas({
   const [viewportTick, setViewportTick] = useState(0);
   const [vehicleTick, setVehicleTick] = useState(() => Date.now());
   const [railSysTab, setRailSysTab] = useState(null);
+  const [legendExpanded, setLegendExpanded] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 740 : true
+  );
 
   const countyById = useMemo(
     () => Object.fromEntries((enrichedCounties || []).map((c) => [c.id, c])),
@@ -3000,19 +3011,51 @@ export default function TWMapCanvas({
     overlays.cable_car ||
     Boolean(highlightedLineCode);
 
+  const sheetStageClass =
+    hasActiveSheet === 'expanded'
+      ? 'has-mobile-sheet'
+      : hasActiveSheet === 'peek'
+        ? 'has-mobile-sheet-peek'
+        : '';
+
   return (
-    <div className="map-stage">
+    <div className={`map-stage ${sheetStageClass}`}>
       <div ref={mapElRef} className="leaflet-container" />
 
-      {/* Top-Left Floating Toolbar (Mobile keeps ONLY Locate, Journey, Reset) */}
+      {/* Clean Single-Row Floating Map Action Bar */}
       <div className="map-toolbar-top">
+        {desktopSidebarCollapsed && onExpandDesktopSidebar && (
+          <button
+            type="button"
+            className="btn btn-sm hud-card desktop-only-tool"
+            onClick={onExpandDesktopSidebar}
+            title={isZh ? '展開左側圖層面板' : 'Show Explorer Panel'}
+            style={{ color: 'var(--accent-primary)', fontWeight: 700 }}
+          >
+            <PanelLeftOpen size={14} />
+            <span>{isZh ? '圖層選單' : 'Layers'}</span>
+          </button>
+        )}
+
+        {onOpenMobileSearch && (
+          <button
+            type="button"
+            className="btn btn-sm hud-card mobile-only-tool"
+            onClick={onOpenMobileSearch}
+            title={isZh ? '搜尋地標、車站與圖層' : 'Search Taiwan & Layers'}
+          >
+            <Search size={14} color="var(--accent-primary)" />
+            <span>{isZh ? '搜尋' : 'Search'}</span>
+          </button>
+        )}
+
         <button
           type="button"
           className="btn btn-sm hud-card"
           onClick={onLocateMe}
           title={isZh ? '定位目前座標並探索附近' : 'Locate Me & Nearby'}
         >
-          <Crosshair size={14} color="#0b5cab" />
+          <Crosshair size={14} color="var(--accent-primary)" />
           <span>{isZh ? '定位' : 'Locate'}</span>
         </button>
 
@@ -3020,10 +3063,10 @@ export default function TWMapCanvas({
           type="button"
           className="btn btn-sm hud-card"
           onClick={onOpenJourneyPlanner}
-          title={isZh ? '高鐵/台鐵/捷運/自駕車程規劃' : 'Journey Planner'}
+          title={isZh ? '高鐵/台鐵/捷運/自駕乘換規劃' : 'Journey Planner'}
         >
           <Navigation size={14} color="#ea580c" />
-          <span>{isZh ? '車程' : 'Route'}</span>
+          <span>{isZh ? '乘換' : 'Route'}</span>
         </button>
 
         <button
@@ -3306,11 +3349,11 @@ export default function TWMapCanvas({
             </div>
           )}
           {(overlays.active_faults || overlays.seismic_hazard || overlays.geology) && (
-            <div className="trunk-selector-bar hud-card" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <div className="trunk-selector-bar hud-card" style={{ gap: 6 }}>
               {(overlays.active_faults || overlays.seismic_hazard) && (
                 <>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#7f1d1d', whiteSpace: 'nowrap' }}>
-                    {isZh ? '⛰️ 發震機率年限' : '⛰️ Horizon'}
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#7f1d1d', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {isZh ? '⛰️ 機率年限' : '⛰️ Horizon'}
                   </span>
                   {[20, 30, 50].map((yr) => {
                     const active = (seismicHorizon || 50) === yr;
@@ -3323,6 +3366,8 @@ export default function TWMapCanvas({
                         style={{
                           padding: '3px 8px',
                           fontSize: 11,
+                          flexShrink: 0,
+                          whiteSpace: 'nowrap',
                           ...(active ? { background: '#b91c1c', borderColor: '#991b1b', color: '#fff' } : {}),
                         }}
                       >
@@ -3337,7 +3382,15 @@ export default function TWMapCanvas({
                   type="button"
                   className="pill-btn active"
                   onClick={() => onChangeGeologyGroupFilter?.('all')}
-                  style={{ padding: '3px 8px', fontSize: 11, background: '#1e293b', borderColor: '#0f172a', color: '#fff' }}
+                  style={{
+                    padding: '3px 8px',
+                    fontSize: 11,
+                    background: '#1e293b',
+                    borderColor: '#0f172a',
+                    color: '#fff',
+                    flexShrink: 0,
+                    whiteSpace: 'nowrap',
+                  }}
                 >
                   {isZh ? '🪨 顯示全部岩層 ✕' : '🪨 All Strata ✕'}
                 </button>
@@ -3354,7 +3407,16 @@ export default function TWMapCanvas({
                       : 'faults'
                   )
                 }
-                style={{ padding: '3px 9px', fontSize: 11, fontWeight: 600, color: '#991b1b', borderColor: '#fecaca', background: '#fff5f5' }}
+                style={{
+                  padding: '3px 9px',
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: '#991b1b',
+                  borderColor: '#fecaca',
+                  background: '#fff5f5',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                }}
               >
                 {isZh ? '🏔️ 地質斷層儀表板 ›' : '🏔️ Geology & Faults ›'}
               </button>
@@ -3390,97 +3452,122 @@ export default function TWMapCanvas({
         </div>
       )}
 
-      {/* Choropleth Legend (Only rendered when a county metric is active so clean scale bar stays visible) */}
-      {activeMetricMeta && (
-        <div className="map-legend hud-card">
-          <div className="legend-title">{isZh ? activeMetricMeta.zh : activeMetricMeta.en}</div>
-          <div className="legend-ramp">
-            {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-              <span
-                key={t}
-                style={{
-                  background: getChoroplethColor(
-                    metricStats.min + t * (metricStats.max - metricStats.min),
-                    metricStats.min,
-                    metricStats.max,
-                    activeMetric
-                  ),
-                }}
-              />
-            ))}
-          </div>
-          <div className="legend-labels num">
-            <span>{formatMetricValue(activeMetricMeta, metricStats.min, lang)}</span>
-            <span>{formatMetricValue(activeMetricMeta, metricStats.max, lang)}</span>
-          </div>
-        </div>
-      )}
-      {!activeMetricMeta && (overlays.seismic_hazard || overlays.active_faults || overlays.geology) && (
-        <div className="map-legend hud-card" style={{ maxWidth: 235 }}>
-          {overlays.seismic_hazard && (
-            <div style={{ marginBottom: overlays.active_faults || overlays.geology ? 8 : 0 }}>
-              <div className="legend-title" style={{ marginBottom: 4 }}>
-                {isZh ? '⚠️ 未來50年震度6弱機率 (TEM)' : '⚠️ 50-Yr Intensity 6-Weak Prob'}
-              </div>
-              <div className="legend-ramp">
-                <span style={{ background: '#f1f5f9' }} />
-                <span style={{ background: '#fef9c3' }} />
-                <span style={{ background: '#fde047' }} />
-                <span style={{ background: '#f59e0b' }} />
-                <span style={{ background: '#ea580c' }} />
-                <span style={{ background: '#dc2626' }} />
-              </div>
-              <div className="legend-labels num">
-                <span>&lt;8%</span>
-                <span>15–34%</span>
-                <span>≥45%</span>
-              </div>
-            </div>
-          )}
-          {overlays.active_faults && (
-            <div style={{ marginBottom: overlays.geology ? 8 : 0 }}>
-              <div className="legend-title" style={{ marginBottom: 4 }}>
-                {isZh ? `⛰️ 活動斷層 (${seismicHorizon || 50}年發震機率)` : `⛰️ Active Faults (${seismicHorizon || 50}y)`}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, fontSize: 10 }}>
-                {[
-                  { c: '#7f1d1d', l: '≥30%' },
-                  { c: '#c026d3', l: '15–29%' },
-                  { c: '#e11d48', l: '5–14%' },
-                  { c: '#ea580c', l: '1–4%' },
-                  { c: '#d97706', l: '<1%' },
-                  { c: '#64748b', l: isZh ? '待納入' : 'TBD' },
-                ].map((item) => (
-                  <span key={item.l} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#334155', fontWeight: 600 }}>
-                    <span style={{ width: 10, height: 3, borderRadius: 2, background: item.c, display: 'inline-block' }} />
-                    {item.l}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-          {overlays.geology && (
-            <div>
-              <div className="legend-title" style={{ marginBottom: 4 }}>
-                {isZh ? '🪨 台灣地質分區 (1:25萬)' : '🪨 Taiwan Geology (1:250K)'}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 6px', fontSize: 10 }}>
-                {[
-                  { c: '#fef08a', l: isZh ? '現代沖積層' : 'Alluvium' },
-                  { c: '#fdba74', l: isZh ? '台地堆積' : 'Terrace' },
-                  { c: '#fcd34d', l: isZh ? '上新更新世' : 'Plio-Pleist.' },
-                  { c: '#86efac', l: isZh ? '中新世岩層' : 'Miocene' },
-                  { c: '#67e8f9', l: isZh ? '古近紀板岩' : 'Slate' },
-                  { c: '#c4b5fd', l: isZh ? '大南澳變質' : 'Metamorphic' },
-                  { c: '#fda4af', l: isZh ? '火山岩類' : 'Volcanic' },
-                  { c: '#94a3b8', l: isZh ? '蛇綠/混同岩' : 'Ophiolite' },
-                ].map((g) => (
-                  <span key={g.l} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#334155', whiteSpace: 'nowrap' }}>
-                    <span style={{ width: 9, height: 9, borderRadius: 2, background: g.c, border: '1px solid rgba(15,23,42,0.2)', flexShrink: 0 }} />
-                    {g.l}
-                  </span>
-                ))}
-              </div>
+      {/* Unified Collapsible Bottom-Left Map Legend */}
+      {(activeMetricMeta || overlays.seismic_hazard || overlays.active_faults || overlays.geology) && (
+        <div className={`map-legend hud-card ${legendExpanded ? '' : 'is-collapsed'}`}>
+          <button
+            type="button"
+            className="map-legend-toggle"
+            onClick={() => setLegendExpanded((v) => !v)}
+            aria-expanded={legendExpanded}
+          >
+            <span>
+              {legendExpanded
+                ? isZh
+                  ? '圖例說明'
+                  : 'Legend'
+                : isZh
+                  ? '圖例'
+                  : 'Legend'}
+            </span>
+            {legendExpanded ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+          </button>
+
+          {legendExpanded && (
+            <div style={{ marginTop: 6 }}>
+              {activeMetricMeta && (
+                <div style={{ marginBottom: overlays.seismic_hazard || overlays.active_faults || overlays.geology ? 8 : 0 }}>
+                  <div className="legend-title">{isZh ? activeMetricMeta.zh : activeMetricMeta.en}</div>
+                  <div className="legend-ramp">
+                    {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+                      <span
+                        key={t}
+                        style={{
+                          background: getChoroplethColor(
+                            metricStats.min + t * (metricStats.max - metricStats.min),
+                            metricStats.min,
+                            metricStats.max,
+                            activeMetric
+                          ),
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <div className="legend-labels num">
+                    <span>{formatMetricValue(activeMetricMeta, metricStats.min, lang)}</span>
+                    <span>{formatMetricValue(activeMetricMeta, metricStats.max, lang)}</span>
+                  </div>
+                </div>
+              )}
+
+              {!activeMetricMeta && overlays.seismic_hazard && (
+                <div style={{ marginBottom: overlays.active_faults || overlays.geology ? 8 : 0 }}>
+                  <div className="legend-title" style={{ marginBottom: 4 }}>
+                    {isZh ? '⚠️ 未來50年震度6弱機率 (TEM)' : '⚠️ 50-Yr Intensity 6-Weak Prob'}
+                  </div>
+                  <div className="legend-ramp">
+                    <span style={{ background: '#f1f5f9' }} />
+                    <span style={{ background: '#fef9c3' }} />
+                    <span style={{ background: '#fde047' }} />
+                    <span style={{ background: '#f59e0b' }} />
+                    <span style={{ background: '#ea580c' }} />
+                    <span style={{ background: '#dc2626' }} />
+                  </div>
+                  <div className="legend-labels num">
+                    <span>&lt;8%</span>
+                    <span>15–34%</span>
+                    <span>≥45%</span>
+                  </div>
+                </div>
+              )}
+
+              {!activeMetricMeta && overlays.active_faults && (
+                <div style={{ marginBottom: overlays.geology ? 8 : 0 }}>
+                  <div className="legend-title" style={{ marginBottom: 4 }}>
+                    {isZh ? `⛰️ 活動斷層 (${seismicHorizon || 50}年發震機率)` : `⛰️ Active Faults (${seismicHorizon || 50}y)`}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, fontSize: 10 }}>
+                    {[
+                      { c: '#7f1d1d', l: '≥30%' },
+                      { c: '#c026d3', l: '15–29%' },
+                      { c: '#e11d48', l: '5–14%' },
+                      { c: '#ea580c', l: '1–4%' },
+                      { c: '#d97706', l: '<1%' },
+                      { c: '#64748b', l: isZh ? '待納入' : 'TBD' },
+                    ].map((item) => (
+                      <span key={item.l} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#334155', fontWeight: 600 }}>
+                        <span style={{ width: 10, height: 3, borderRadius: 2, background: item.c, display: 'inline-block' }} />
+                        {item.l}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {!activeMetricMeta && overlays.geology && (
+                <div>
+                  <div className="legend-title" style={{ marginBottom: 4 }}>
+                    {isZh ? '🪨 台灣地質分區 (1:25萬)' : '🪨 Taiwan Geology (1:250K)'}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 6px', fontSize: 10 }}>
+                    {[
+                      { c: '#fef08a', l: isZh ? '現代沖積層' : 'Alluvium' },
+                      { c: '#fdba74', l: isZh ? '台地堆積' : 'Terrace' },
+                      { c: '#fcd34d', l: isZh ? '上新更新世' : 'Plio-Pleist.' },
+                      { c: '#86efac', l: isZh ? '中新世岩層' : 'Miocene' },
+                      { c: '#67e8f9', l: isZh ? '古近紀板岩' : 'Slate' },
+                      { c: '#c4b5fd', l: isZh ? '大南澳變質' : 'Metamorphic' },
+                      { c: '#fda4af', l: isZh ? '火山岩類' : 'Volcanic' },
+                      { c: '#94a3b8', l: isZh ? '蛇綠/混同岩' : 'Ophiolite' },
+                    ].map((g) => (
+                      <span key={g.l} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#334155', whiteSpace: 'nowrap' }}>
+                        <span style={{ width: 9, height: 9, borderRadius: 2, background: g.c, border: '1px solid rgba(15,23,42,0.2)', flexShrink: 0 }} />
+                        {g.l}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

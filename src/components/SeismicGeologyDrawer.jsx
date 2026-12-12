@@ -31,6 +31,7 @@ import {
 export default function SeismicGeologyDrawer({
   lang,
   initialTab = 'faults',
+  tabTick = 0,
   faultsGeo,
   geologyGeo,
   overlays,
@@ -56,7 +57,7 @@ export default function SeismicGeologyDrawer({
 
   useEffect(() => {
     if (initialTab) setTab(initialTab);
-  }, [initialTab]);
+  }, [initialTab, tabTick]);
 
   // Merge richGeoJSON properties with static 36-fault index so details always render smoothly
   const faultsList = useMemo(() => {
@@ -148,7 +149,7 @@ export default function SeismicGeologyDrawer({
                 borderColor: sheetPeek ? '#0f172a' : '#93c5fd',
               }}
             >
-              {sheetPeek ? (isZh ? '展開 ▴' : 'Expand ▴') : (isZh ? '🗺️ 縮細睇地圖' : '🗺️ Map')}
+              {sheetPeek ? (isZh ? '展開 ▴' : 'Expand ▴') : (isZh ? '收合地圖' : '🗺️ Map')}
             </button>
             <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
               <X size={14} />

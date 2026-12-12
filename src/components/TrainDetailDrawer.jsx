@@ -111,7 +111,7 @@ export default function TrainDetailDrawer({
                 borderColor: sheetPeek ? '#0f172a' : '#93c5fd',
               }}
             >
-              {sheetPeek ? (isZh ? '展開 ▴' : 'Expand ▴') : isZh ? '🗺️ 縮細睇地圖' : '🗺️ Map'}
+              {sheetPeek ? (isZh ? '展開 ▴' : 'Expand ▴') : isZh ? '收合地圖' : '🗺️ Map'}
             </button>
             <button
               type="button"

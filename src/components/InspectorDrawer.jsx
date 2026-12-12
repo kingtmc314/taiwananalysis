@@ -55,7 +55,7 @@ export default function InspectorDrawer({
             </span>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               <button type="button" className="btn btn-sm mobile-peek-btn" onClick={() => setSheetPeek((v) => !v)}>
-                {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '🗺️ 睇地圖' : 'Map')}
+                {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '收合地圖' : 'Map')}
               </button>
               <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }} aria-label={isZh ? '關閉' : 'Close'}>
                 <X size={14} />
@@ -164,7 +164,7 @@ export default function InspectorDrawer({
           </span>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <button type="button" className="btn btn-sm mobile-peek-btn" onClick={() => setSheetPeek((v) => !v)}>
-              {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '🗺️ 睇地圖' : 'Map')}
+              {sheetPeek ? (isZh ? '展開' : 'Expand') : (isZh ? '收合地圖' : 'Map')}
             </button>
             <button type="button" className="btn btn-sm" onClick={onClose} style={{ padding: '2px 5px' }}>
               <X size={14} />
