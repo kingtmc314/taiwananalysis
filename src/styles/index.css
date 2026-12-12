@@ -4811,6 +4811,13 @@ a {
 @media (min-width: 741px) and (max-width: 1099px) {
   .workspace:has(.inspector) .map-toolbar-top {
     max-width: calc(100% - 404px);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .workspace:has(.inspector) .map-toolbar-top::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -4852,14 +4859,16 @@ a {
   .topbar-actions {
     gap: 4px;
     min-width: 0;
-    flex-shrink: 1;
+    flex-shrink: 0;
   }
 
   .topbar-actions .btn-sm {
     padding: 3px 6px;
     height: 28px;
+    min-width: 28px;
     font-size: 11px;
     gap: 3px;
+    flex-shrink: 0;
   }
 
   .topbar-alert-pill {
@@ -4867,6 +4876,7 @@ a {
     padding: 0 7px;
     font-size: 11px;
     gap: 4px;
+    flex-shrink: 0;
   }
 
   .topbar-alert-dot {
@@ -4883,10 +4893,6 @@ a {
   .ver-badge-btn {
     padding: 3px 6px !important;
     font-size: 10.5px !important;
-  }
-
-  .topbar-actions .btn-sm:has(svg + span:not(.ver-unread-dot)) svg {
-    display: none;
   }
 }
 
