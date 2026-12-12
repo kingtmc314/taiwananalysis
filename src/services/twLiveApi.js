@@ -28,14 +28,19 @@ export async function fetchTwCityLive(force = false) {
     }
   };
 
+  const isGitHubPages =
+    typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io');
+
   // Tier 1: Vercel serverless live endpoint; Tier 2: GitHub Actions refreshed static snapshot
-  try {
-    const apiData = await tryFetch(force ? `/api/tw-live?t=${Date.now()}` : '/api/tw-live');
-    if (apiData && (apiData.liveNews?.length || apiData.earthquakes?.length)) {
-      return { ...apiData, apiSource: 'vercel-live' };
+  if (!isGitHubPages) {
+    try {
+      const apiData = await tryFetch(force ? `/api/tw-live?t=${Date.now()}` : '/api/tw-live');
+      if (apiData && (apiData.liveNews?.length || apiData.earthquakes?.length)) {
+        return { ...apiData, apiSource: 'vercel-live' };
+      }
+    } catch {
+      // Fallback to static snapshot (GitHub Pages / local Vite)
     }
-  } catch {
-    // Fallback to static snapshot (GitHub Pages / local Vite)
   }
 
   try {
