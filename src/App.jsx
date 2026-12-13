@@ -24,6 +24,7 @@ import SmartRunningDrawer from './components/SmartRunningDrawer';
 import MedicalWaitDrawer from './components/MedicalWaitDrawer';
 import PortsFerryDrawer from './components/PortsFerryDrawer';
 import SeismicGeologyDrawer from './components/SeismicGeologyDrawer';
+import FutureInfraDrawer from './components/FutureInfraDrawer';
 import { APP_VERSION } from './data/changelogData';
 import { COUNTIES, COUNTY_BY_ID, REGIONS, computeRegionStats } from './data/twData';
 import { COUNTY_SEISMIC_HAZARD } from './data/twSeismicHazardData';
@@ -62,7 +63,7 @@ import {
 } from './utils/urlSync';
 
 const DEFAULT_OVERLAYS = {
-  // 交通 Transit (17)
+  // 交通 Transit (23)
   thsr: false,
   tra: false,
   mrt: false,
@@ -70,6 +71,10 @@ const DEFAULT_OVERLAYS = {
   scenic_rail: false,
   cable_car: false,
   live_vehicles: false,
+  rail_construction: false,
+  rail_planned: false,
+  road_construction: false,
+  road_planned: false,
   highways: false,
   etc_gantries: false,
   traffic_incidents: false,
@@ -238,6 +243,11 @@ export default function App() {
   const [faultFocusTick, setFaultFocusTick] = useState(0);
   const [selectedGeologyFeature, setSelectedGeologyFeature] = useState(null);
   const [geologyGroupFilter, setGeologyGroupFilter] = useState('all');
+  const [futureInfraData, setFutureInfraData] = useState(null);
+  const [futureInfraDrawerTab, setFutureInfraDrawerTab] = useState('all');
+  const [futureInfraTabTick, setFutureInfraTabTick] = useState(0);
+  const [selectedFutureInfraId, setSelectedFutureInfraId] = useState(null);
+  const [futureInfraFocusTick, setFutureInfraFocusTick] = useState(0);
 
   // All-Taiwan Bus State (lazy-loaded only on explicit open/search)
   const [busIndex, setBusIndex] = useState(null);
@@ -283,6 +293,20 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  const ensureFutureInfra = useCallback(() => {
+    if (fetchedPacksRef.current.has('futureInfra')) return;
+    fetchedPacksRef.current.add('futureInfra');
+    fetch('./data/tw-future-infra.json?v=1')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setFutureInfraData(d);
+        else fetchedPacksRef.current.delete('futureInfra');
+      })
+      .catch(() => {
+        fetchedPacksRef.current.delete('futureInfra');
+      });
+  }, []);
+
   // Lazy-load heavy POI / Nature / Trail / Ferry / Event packs on demand
   useEffect(() => {
     const loadOnce = (key, url, setter) => {
@@ -313,6 +337,15 @@ export default function App() {
     }
     if (overlays.etc_gantries || activeDrawer === 'highways') {
       loadOnce('etcGantries', './data/tw-etc-gantries.json?v=1', setEtcGantriesData);
+    }
+    if (
+      overlays.rail_construction ||
+      overlays.rail_planned ||
+      overlays.road_construction ||
+      overlays.road_planned ||
+      activeDrawer === 'future_infra'
+    ) {
+      loadOnce('futureInfra', './data/tw-future-infra.json?v=1', setFutureInfraData);
     }
     if (overlays.geology || activeDrawer === 'seismic') {
       loadOnce('geology', './data/tw-geology.geojson?v=1', setGeologyGeo);
@@ -684,6 +717,7 @@ export default function App() {
     setSelectedFaultId(null);
     setSelectedGeologyFeature(null);
     setGeologyGroupFilter('all');
+    setSelectedFutureInfraId(null);
     handleClearBusRoute();
   }, [handleClearBusRoute]);
 
@@ -817,6 +851,66 @@ export default function App() {
     },
     [handleOpenSeismicDrawer]
   );
+
+  const handleOpenFutureInfraDrawer = useCallback(
+    (tab = 'all', opts = {}) => {
+      closeAllDrawers();
+      ensureFutureInfra();
+      const targetTab = tab || 'all';
+      setFutureInfraDrawerTab(targetTab);
+      setFutureInfraTabTick((t) => t + 1);
+      setOverlays((p) => {
+        const anyOn = p.rail_construction || p.rail_planned || p.road_construction || p.road_planned;
+        if (opts?.project?.cat) {
+          return { ...p, [opts.project.cat]: true };
+        }
+        if (anyOn) return p;
+        return {
+          ...p,
+          rail_construction: true,
+          rail_planned: true,
+          road_construction: true,
+          road_planned: true,
+        };
+      });
+      if (opts?.project?.id) {
+        setSelectedFutureInfraId(opts.project.id);
+        if (opts?.focus !== false) setFutureInfraFocusTick((t) => t + 1);
+      }
+      setActiveDrawer('future_infra');
+    },
+    [closeAllDrawers, ensureFutureInfra]
+  );
+
+  const handleSelectFutureInfraFromDrawer = useCallback((proj) => {
+    if (!proj?.id) return;
+    if (proj.cat) {
+      setOverlays((p) => (p[proj.cat] ? p : { ...p, [proj.cat]: true }));
+    }
+    setSelectedFutureInfraId(proj.id);
+    setFutureInfraFocusTick((t) => t + 1);
+  }, []);
+
+  const handleMapSelectFutureInfra = useCallback((proj) => {
+    setSelectedFutureInfraId(proj?.id || null);
+  }, []);
+
+  const handleMapExpandFutureInfra = useCallback(
+    (proj) => {
+      handleOpenFutureInfraDrawer(proj?.cat || 'all', { project: proj, focus: false });
+    },
+    [handleOpenFutureInfraDrawer]
+  );
+
+  const handleToggleAllFutureInfra = useCallback((enable) => {
+    setOverlays((p) => ({
+      ...p,
+      rail_construction: enable,
+      rail_planned: enable,
+      road_construction: enable,
+      road_planned: enable,
+    }));
+  }, []);
 
   const handleSelectRegion = useCallback((regionId) => {
     const reg = REGIONS.find((r) => r.id === regionId);
@@ -1073,6 +1167,8 @@ export default function App() {
           cable_car: true,
         }));
         setActiveDrawer('interchange');
+      } else if (serviceId === 'future_infra') {
+        handleOpenFutureInfraDrawer('all');
       } else if (serviceId === 'bus') {
         setOverlays((p) => ({ ...p, bus_stops: true }));
         ensureBusIndex();
@@ -1125,7 +1221,7 @@ export default function App() {
         setActiveDrawer('medical');
       }
     },
-    [closeAllDrawers, ensureBusIndex, handleLocateMe, handleOpenSeismicDrawer]
+    [closeAllDrawers, ensureBusIndex, handleLocateMe, handleOpenSeismicDrawer, handleOpenFutureInfraDrawer]
   );
 
   const selectedCounty = selectedCountyId
@@ -1304,6 +1400,8 @@ export default function App() {
             railTracks={railTracks}
             busIndex={busIndex}
             onEnsureBusIndex={ensureBusIndex}
+            futureInfraData={futureInfraData}
+            onEnsureFutureInfra={ensureFutureInfra}
             poiPacks={poiPacks}
             eventsData={eventsData}
             regionFilter={regionFilter}
@@ -1332,6 +1430,9 @@ export default function App() {
             onSelectBusRoute={handleSelectBusRoute}
             onSelectFaultFromSearch={(fault) =>
               handleOpenSeismicDrawer('faults', { faultId: fault?.id, focus: true })
+            }
+            onSelectFutureInfraFromSearch={(proj) =>
+              handleOpenFutureInfraDrawer(proj?.cat || 'all', { project: proj, focus: true })
             }
             onOpenServiceAction={handleOpenServiceAction}
             desktopCollapsed={desktopSidebarCollapsed}
@@ -1419,6 +1520,7 @@ export default function App() {
               setSelectedFaultId(null);
               setSelectedGeologyFeature(null);
               setGeologyGroupFilter('all');
+              setSelectedFutureInfraId(null);
               handleClearBusRoute();
               setFocusTarget({ reset: true, t: Date.now() });
             }}
@@ -1437,6 +1539,12 @@ export default function App() {
             onSelectGeology={handleMapSelectGeology}
             onExpandGeology={handleMapExpandGeology}
             onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
+            futureInfraData={futureInfraData}
+            selectedFutureInfraId={selectedFutureInfraId}
+            futureInfraFocusTick={futureInfraFocusTick}
+            onSelectFutureInfra={handleMapSelectFutureInfra}
+            onExpandFutureInfra={handleMapExpandFutureInfra}
+            onOpenFutureInfraDrawer={(tab) => handleOpenFutureInfraDrawer(tab || 'all')}
             desktopSidebarCollapsed={desktopSidebarCollapsed}
             onExpandDesktopSidebar={() => setDesktopSidebarCollapsed(false)}
             onOpenMobileSearch={() => {
@@ -1595,6 +1703,21 @@ export default function App() {
                   setFocusTarget({ lat: c.center[0], lng: c.center[1], zoom: 10, t: Date.now() });
                 }
               }}
+              onClose={() => setActiveDrawer(null)}
+            />
+          )}
+
+          {!poiExpanded && activeDrawer === 'future_infra' && (
+            <FutureInfraDrawer
+              lang={lang}
+              initialTab={futureInfraDrawerTab}
+              tabTick={futureInfraTabTick}
+              futureInfraData={futureInfraData}
+              overlays={overlays}
+              onToggleOverlay={(k) => setOverlays((p) => ({ ...p, [k]: !p[k] }))}
+              onToggleAllFutureInfra={handleToggleAllFutureInfra}
+              selectedProjectId={selectedFutureInfraId}
+              onSelectProject={handleSelectFutureInfraFromDrawer}
               onClose={() => setActiveDrawer(null)}
             />
           )}

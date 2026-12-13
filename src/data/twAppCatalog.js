@@ -1,5 +1,5 @@
-// Single Source of Truth for 台脈通 TW Pulse (v3.0.0)
-// Unified 5-Domain Catalog covering all 64 GeoJSON/Live Overlays, 15 Specialized Services, 8 Scenarios & 5 Basemaps
+// Single Source of Truth for 台脈通 TW Pulse (v3.1.0)
+// Unified 5-Domain Catalog covering all 68 GeoJSON/Live Overlays, 16 Specialized Services, 8 Scenarios & 5 Basemaps
 
 export const APP_BRAND = {
   zh: '台脈通',
@@ -20,8 +20,8 @@ export const APP_DOMAINS = [
     shortEn: 'Transit',
     color: '#0c6478',
     bg: '#ecfeff',
-    descZh: '雙鐵四捷、觀光林鐵纜車、2,667線公車、國道 ETC、機場港口與共享運具',
-    descEn: 'THSR, TRA, Metro, LRT, Buses, Freeways, ETC, Airports & Ferries',
+    descZh: '雙鐵四捷、觀光林鐵纜車、興建與規劃中鐵路道路、2,667線公車、國道 ETC、機場港口',
+    descEn: 'THSR, TRA, Metro, LRT, Planned/Construction Rail & Roads, Buses, Freeways, ETC & Ports',
     groups: [
       {
         id: 'rail',
@@ -36,6 +36,18 @@ export const APP_DOMAINS = [
           { key: 'scenic_rail', zh: '觀光鐵道 (阿里山林鐵/糖鐵五分車/台車)', en: 'Scenic, Forest & Sugar Rail (13)', short: '觀光鐵道', dot: '#b91c1c' },
           { key: 'cable_car', zh: '高空纜車 (貓空/日月潭/九族/烏來/遠雄)', en: 'Cable Cars & Gondolas (5)', short: '空中纜車', dot: '#7c3aed' },
           { key: 'live_vehicles', zh: '實時動態列車與渡輪圖示', en: 'Live Moving Trains & Ferries', short: '動態列車', dot: '#0f172a', live: true },
+        ],
+      },
+      {
+        id: 'future_infra',
+        zh: '興建中・規劃中鐵路與道路 (4類)',
+        en: 'Future Rail & Roads (4 Cats)',
+        defaultOpen: true,
+        items: [
+          { key: 'rail_construction', zh: '興建中鐵路 (萬大/環狀/基捷/桃捷/中捷藍/高捷黃等 21 案)', en: 'Rail Under Construction (21)', short: '興建鐵路', dot: '#8c98a8', dashed: true, dashHeavy: true },
+          { key: 'rail_planned', zh: '規劃中鐵路 (高鐵延宜蘭屏東/民汐/中南高捷運等 41 案)', en: 'Planned Railways & MRT (41)', short: '規劃鐵路', dot: '#a8b3c2', dashed: true },
+          { key: 'road_construction', zh: '興建中道路 (國1甲/高屏二快/淡北/台61/東豐快+全台施工)', en: 'Roads Under Construction (18+)', short: '興建道路', dot: '#98a1ae', dashed: true, dashHeavy: true },
+          { key: 'road_planned', zh: '規劃中道路 (國7/楊頭高架/國5蘇花安/花東快/屏南快+計畫道)', en: 'Planned Roads & Freeways (24+)', short: '規劃道路', dot: '#b2bac6', dashed: true },
         ],
       },
       {
@@ -302,6 +314,17 @@ export const SERVICE_HUB_ITEMS = [
     descEn: '43 rail interchange hubs with platform, direction & rolling schedules',
     iconKey: 'train',
     color: '#1d4ed8',
+  },
+  {
+    id: 'future_infra',
+    domain: 'mobility',
+    zh: '興建中・規劃中鐵路與道路',
+    en: 'Future Rail & Roads (4 Cats)',
+    descZh: '分 4 大類（興建/規劃鐵路與道路）全數淺灰色虛線呈現，涵蓋 104 重大建設計畫與全台路網',
+    descEn: '4-category light-gray dashed overlays covering 104 major rail/road projects & OSM corridors',
+    iconKey: 'construction',
+    color: '#475569',
+    featured: true,
   },
   {
     id: 'bus',

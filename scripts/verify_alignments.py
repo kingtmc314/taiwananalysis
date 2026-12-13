@@ -475,6 +475,42 @@ def main():
             errors.append(f"Invalid geology polygons: {bad_geo[:5]}")
         print(f"[Geology] Verified {len(g_feats):,} Stratum25 polygons across {len(seen_grps)} rock groups ({g_size:,} bytes)")
 
+    # 8. Verify 4-Category Future Rail & Road Dataset (tw-future-infra.json)
+    future_path = os.path.join(DATA_DIR, "tw-future-infra.json")
+    if not os.path.exists(future_path):
+        errors.append("Missing public/data/tw-future-infra.json")
+    else:
+        fi_size = os.path.getsize(future_path)
+        if fi_size >= 900_000:
+            errors.append(f"tw-future-infra.json exceeds 900 KB limit: {fi_size} bytes")
+        fi_data = json.load(open(future_path, "r", encoding="utf-8"))
+        fi_cats = fi_data.get("categories") or {}
+        expected_fi_cats = ("rail_construction", "rail_planned", "road_construction", "road_planned")
+        fi_summary = []
+        for ck in expected_fi_cats:
+            arr = fi_cats.get(ck)
+            if not isinstance(arr, list) or len(arr) < 10:
+                errors.append(f"tw-future-infra.json:{ck} missing or too few entries ({len(arr) if isinstance(arr, list) else 0})")
+                continue
+            maj_cnt = sum(1 for x in arr if x.get("tier") == "major")
+            if maj_cnt < 10:
+                errors.append(f"tw-future-infra.json:{ck} expected >= 10 major projects, got {maj_cnt}")
+            for proj in arr:
+                lines = proj.get("lines") or []
+                if not lines:
+                    errors.append(f"tw-future-infra.json:{ck}:{proj.get('id')} has empty lines")
+                    break
+                for ln in lines:
+                    if len(ln) < 2:
+                        errors.append(f"tw-future-infra.json:{ck}:{proj.get('id')} has <2-point line")
+                        break
+                    for pt in ln:
+                        if not (isinstance(pt, list) and len(pt) == 2 and in_tw_bounds(pt[0], pt[1])):
+                            errors.append(f"tw-future-infra.json:{ck}:{proj.get('id')} coord out of bounds: {pt}")
+                            break
+            fi_summary.append(f"{ck}={maj_cnt}maj/{len(arr)}tot")
+        print(f"[FutureInfra] Verified 4 categories ({', '.join(fi_summary)}, {fi_size:,} bytes)")
+
     if errors:
         print("\nVERIFICATION FAILED:")
         for e in errors:

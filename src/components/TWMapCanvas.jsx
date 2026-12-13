@@ -79,6 +79,10 @@ import {
   getSeismicHazardColor,
 } from '../data/twSeismicHazardData';
 import { buildPoiPopupSummaryHtml } from '../utils/poiFormatters';
+import {
+  FUTURE_INFRA_CATEGORIES,
+  findFutureInfraById,
+} from '../data/twFutureInfraData';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -296,6 +300,12 @@ export default function TWMapCanvas({
   onSelectGeology,
   onExpandGeology,
   onOpenSeismicDrawer,
+  futureInfraData = null,
+  selectedFutureInfraId = null,
+  futureInfraFocusTick = 0,
+  onSelectFutureInfra,
+  onExpandFutureInfra,
+  onOpenFutureInfraDrawer,
   desktopSidebarCollapsed = false,
   onExpandDesktopSidebar,
   onOpenMobileSearch,
@@ -356,6 +366,9 @@ export default function TWMapCanvas({
     onSelectGeology,
     onExpandGeology,
     onOpenSeismicDrawer,
+    onSelectFutureInfra,
+    onExpandFutureInfra,
+    onOpenFutureInfraDrawer,
   };
   const railLiveRef = useRef({});
   railLiveRef.current = { railSchedule, traLiveBoard, metroLiveBoards };
@@ -379,6 +392,9 @@ export default function TWMapCanvas({
   const selectedFaultBadgeRef = useRef(null);
   const faultsGeoRef = useRef(null);
   faultsGeoRef.current = faultsGeo;
+  const futureInfraLayersRef = useRef({});
+  const futureInfraDataRef = useRef(null);
+  futureInfraDataRef.current = futureInfraData;
 
   // Immediate synchronous ref helpers with stable [] deps prevent effect rebuilds from closing opened popups
   const triggerSelectRail = useCallback((stn) => {
@@ -406,6 +422,11 @@ export default function TWMapCanvas({
     callbacksRef.current.onSelectGeology?.(geoProps, false);
   }, []);
 
+  const triggerSelectFutureInfra = useCallback((proj) => {
+    activeDetailCallbackRef.current = () => callbacksRef.current.onExpandFutureInfra?.(proj);
+    callbacksRef.current.onSelectFutureInfra?.(proj, false);
+  }, []);
+
   useEffect(() => {
     if (selectedStnCode) {
       activeDetailCallbackRef.current = () => callbacksRef.current.onExpandRailStation?.(selectedRailStation);
@@ -414,10 +435,14 @@ export default function TWMapCanvas({
     } else if (selectedFaultId) {
       const match = (faultsGeoRef.current?.features || []).find((f) => f?.properties?.id === selectedFaultId)?.properties;
       activeDetailCallbackRef.current = () => callbacksRef.current.onExpandFault?.(match || { id: selectedFaultId });
+    } else if (selectedFutureInfraId) {
+      const match = findFutureInfraById(futureInfraDataRef.current, selectedFutureInfraId);
+      activeDetailCallbackRef.current = () =>
+        callbacksRef.current.onExpandFutureInfra?.(match || { id: selectedFutureInfraId });
     } else if (!popupOpenRef.current) {
       activeDetailCallbackRef.current = null;
     }
-  }, [selectedStnCode, selectedRailStation, selectedPoi, selectedFaultId]);
+  }, [selectedStnCode, selectedRailStation, selectedPoi, selectedFaultId, selectedFutureInfraId]);
 
   // 1. Initialize Leaflet Map once (SVG renderer ensures root <svg> pointer-events:none prevents full-screen canvas blocking)
   useEffect(() => {
@@ -445,6 +470,7 @@ export default function TWMapCanvas({
     map.createPane('faultPane').style.zIndex = 418;
     map.createPane('trailPane').style.zIndex = 425;
     map.createPane('ferryPane').style.zIndex = 430;
+    map.createPane('futureInfraPane').style.zIndex = 435;
     map.createPane('railTrackPane').style.zIndex = 440;
     map.createPane('busRoutePane').style.zIndex = 450;
     map.createPane('journeyPane').style.zIndex = 455;
@@ -470,6 +496,8 @@ export default function TWMapCanvas({
       'etcGantries',
       'trails',
       'ferries',
+      'futureInfra',
+      'futureInfraLocal',
       'railTracks',
       'railStations',
       'interchangeHalo',
@@ -1187,6 +1215,219 @@ export default function TWMapCanvas({
       map.fitBounds(L.latLngBounds(b[0], b[1]), { padding: [56, 56], maxZoom: 12 });
     }
   }, [faultFocusTick, selectedFaultId, faultsGeo]);
+
+  // 5g. Under-Construction & Planned Railways/Roads (4 Categories, ALL Light-Gray Dashed Lines — Major Corridors)
+  useEffect(() => {
+    const grp = layerRefs.current.futureInfra;
+    if (!grp) return;
+    grp.clearLayers();
+    futureInfraLayersRef.current = {};
+    const cats = futureInfraData?.categories;
+    if (!cats) return;
+
+    FUTURE_INFRA_CATEGORIES.forEach((catMeta) => {
+      if (!overlays[catMeta.id]) return;
+      const items = cats[catMeta.id] || [];
+      items.forEach((proj) => {
+        if (proj.tier !== 'major' || !Array.isArray(proj.lines) || !proj.lines.length) return;
+
+        const popupHtml = `<div style="min-width:232px;font-family:Inter,'Noto Sans TC',sans-serif;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+            <span style="display:inline-block;width:18px;height:0;border-top:${catMeta.stage === 'construction' ? 3 : 2.4}px dashed ${catMeta.color};"></span>
+            <span style="font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:999px;background:#f1f5f9;color:#475569;">${escapeHtml(catMeta.zh)}</span>
+            <span style="font-size:10.5px;font-weight:700;color:#64748b;">${escapeHtml(proj.subtypeZh || '')} · ${proj.lengthKm} km</span>
+          </div>
+          <div style="font-size:14px;font-weight:900;color:#0f172a;line-height:1.3;">${escapeHtml(proj.zh)}</div>
+          <div style="font-size:11px;color:#475569;margin-top:3px;"><b>範圍：</b>${escapeHtml(proj.countiesZh)} · <b>目標：</b>${escapeHtml(proj.targetYear)}</div>
+          <div style="font-size:11px;color:#334155;margin-top:2px;"><b>進度：</b>${escapeHtml(proj.statusZh)}</div>
+          <div style="font-size:10.5px;color:#475569;margin-top:3px;line-height:1.4;">${escapeHtml(proj.summaryZh)}</div>
+          <div style="font-size:10px;color:#64748b;margin-top:4px;">主辦：${escapeHtml(proj.agencyZh)}</div>
+        </div>`;
+
+        const casings = [];
+        const strokes = [];
+
+        proj.lines.forEach((line) => {
+          if (!Array.isArray(line) || line.length < 2) return;
+          const casing = L.polyline(line, {
+            pane: 'futureInfraPane',
+            interactive: false,
+            smoothFactor: 0.3,
+            color: catMeta.casingColor,
+            weight: catMeta.weight + 2.2,
+            opacity: 0.9,
+            lineCap: 'round',
+            lineJoin: 'round',
+          }).addTo(grp);
+          casings.push(casing);
+
+          const stroke = L.polyline(line, {
+            pane: 'futureInfraPane',
+            interactive: false,
+            smoothFactor: 0.3,
+            color: catMeta.color,
+            weight: catMeta.weight,
+            opacity: catMeta.opacity,
+            dashArray: catMeta.dashArray,
+            lineCap: 'butt',
+            lineJoin: 'round',
+          }).addTo(grp);
+          strokes.push(stroke);
+
+          const hit = L.polyline(line, {
+            pane: 'futureInfraPane',
+            smoothFactor: 0.5,
+            color: '#000000',
+            weight: 13,
+            opacity: 0.001,
+          }).addTo(grp);
+          hit.bindPopup(popupHtml);
+          hit.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            triggerSelectFutureInfra(proj);
+          });
+        });
+
+        futureInfraLayersRef.current[proj.id] = {
+          casings,
+          strokes,
+          catMeta,
+          proj,
+        };
+      });
+    });
+  }, [
+    overlays.rail_construction,
+    overlays.rail_planned,
+    overlays.road_construction,
+    overlays.road_planned,
+    futureInfraData,
+    triggerSelectFutureInfra,
+  ]);
+
+  // 5h. Viewport-Culled Local OSM Construction & Planned Roads/Rails at Zoom >= 12 (Light-Gray Dashed Lines)
+  useEffect(() => {
+    const grp = layerRefs.current.futureInfraLocal;
+    const map = mapRef.current;
+    if (!grp || !map) return;
+    grp.clearLayers();
+    const cats = futureInfraData?.categories;
+    if (!cats || zoomLevel < 12) return;
+    const anyOn =
+      overlays.rail_construction ||
+      overlays.rail_planned ||
+      overlays.road_construction ||
+      overlays.road_planned;
+    if (!anyOn) return;
+
+    const padBounds = map.getBounds().pad(0.25);
+    const minLat = padBounds.getSouth();
+    const maxLat = padBounds.getNorth();
+    const minLng = padBounds.getWest();
+    const maxLng = padBounds.getEast();
+
+    FUTURE_INFRA_CATEGORIES.forEach((catMeta) => {
+      if (!overlays[catMeta.id]) return;
+      const items = cats[catMeta.id] || [];
+      items.forEach((proj) => {
+        if (proj.tier !== 'local' || !Array.isArray(proj.lines) || !proj.lines.length) return;
+        const bb = proj.bbox;
+        if (bb && (bb[2] < minLat || bb[0] > maxLat || bb[3] < minLng || bb[1] > maxLng)) {
+          return;
+        }
+        const popupHtml = `<div style="min-width:215px;font-family:Inter,'Noto Sans TC',sans-serif;">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
+            <span style="display:inline-block;width:16px;height:0;border-top:2px dashed ${catMeta.color};"></span>
+            <span style="font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:999px;background:#f1f5f9;color:#475569;">${escapeHtml(catMeta.zh)}</span>
+          </div>
+          <div style="font-size:13px;font-weight:800;color:#0f172a;">${escapeHtml(proj.zh)}</div>
+          <div style="font-size:10.5px;color:#475569;margin-top:3px;line-height:1.4;">${escapeHtml(proj.summaryZh)}</div>
+        </div>`;
+
+        proj.lines.forEach((line) => {
+          if (!Array.isArray(line) || line.length < 2) return;
+          const p0 = line[0];
+          const pLast = line[line.length - 1];
+          const segMinLat = Math.min(p0[0], pLast[0]);
+          const segMaxLat = Math.max(p0[0], pLast[0]);
+          const segMinLng = Math.min(p0[1], pLast[1]);
+          const segMaxLng = Math.max(p0[1], pLast[1]);
+          if (segMaxLat < minLat || segMinLat > maxLat || segMaxLng < minLng || segMinLng > maxLng) {
+            return;
+          }
+          const pl = L.polyline(line, {
+            pane: 'futureInfraPane',
+            smoothFactor: 0.4,
+            color: catMeta.color,
+            weight: catMeta.localWeight,
+            opacity: 0.84,
+            dashArray: catMeta.dashArray,
+            lineCap: 'butt',
+          }).addTo(grp);
+          pl.bindPopup(popupHtml);
+          pl.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            triggerSelectFutureInfra(proj);
+          });
+        });
+      });
+    });
+  }, [
+    overlays.rail_construction,
+    overlays.rail_planned,
+    overlays.road_construction,
+    overlays.road_planned,
+    futureInfraData,
+    zoomLevel,
+    viewportTick,
+    triggerSelectFutureInfra,
+  ]);
+
+  // 5i. Non-destructive highlight & smooth camera fitBounds for selected future rail/road project
+  useEffect(() => {
+    const entries = Object.entries(futureInfraLayersRef.current || {});
+    entries.forEach(([pid, obj]) => {
+      const isSel = pid === selectedFutureInfraId;
+      const cm = obj.catMeta;
+      obj.casings?.forEach((c) => {
+        c.setStyle({
+          weight: isSel ? cm.weight + 4.4 : cm.weight + 2.2,
+          color: isSel ? 'rgba(226, 232, 240, 0.96)' : cm.casingColor,
+        });
+        if (isSel) c.bringToFront();
+      });
+      obj.strokes?.forEach((s) => {
+        s.setStyle({
+          color: isSel ? cm.selectedColor : cm.color,
+          weight: isSel ? cm.weight + 1.5 : cm.weight,
+          opacity: isSel ? 1 : cm.opacity,
+        });
+        if (isSel) s.bringToFront();
+      });
+    });
+  }, [
+    selectedFutureInfraId,
+    overlays.rail_construction,
+    overlays.rail_planned,
+    overlays.road_construction,
+    overlays.road_planned,
+    futureInfraData,
+  ]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !futureInfraFocusTick || !selectedFutureInfraId || !futureInfraData) return;
+    const proj = findFutureInfraById(futureInfraData, selectedFutureInfraId);
+    if (!proj) return;
+    if (Array.isArray(proj.bbox) && proj.bbox.length === 4) {
+      map.fitBounds(
+        L.latLngBounds([proj.bbox[0], proj.bbox[1]], [proj.bbox[2], proj.bbox[3]]),
+        { padding: [58, 58], maxZoom: 14 }
+      );
+    } else if (Array.isArray(proj.center) && proj.center.length === 2) {
+      map.setView(proj.center, 12);
+    }
+  }, [futureInfraFocusTick, selectedFutureInfraId, futureInfraData]);
 
   // 6. CWA Live Rainfall Radar Image Overlay
   useEffect(() => {
@@ -3011,6 +3252,12 @@ export default function TWMapCanvas({
     overlays.cable_car ||
     Boolean(highlightedLineCode);
 
+  const anyFutureInfraVisible =
+    overlays.rail_construction ||
+    overlays.rail_planned ||
+    overlays.road_construction ||
+    overlays.road_planned;
+
   const sheetStageClass =
     hasActiveSheet === 'expanded'
       ? 'has-mobile-sheet'
@@ -3119,8 +3366,8 @@ export default function TWMapCanvas({
         </button>
       </div>
 
-      {/* Stacked Sleek On-Map Rail Selector, Highway Bar, ETC Strip & Active Bus HUD */}
-      {(anyRailVisible || overlays.highways || overlays.etc_gantries || activeBusRoute || overlays.active_faults || overlays.seismic_hazard || overlays.geology) && (
+      {/* Stacked Sleek On-Map Rail Selector, Highway Bar, ETC Strip, Future Infra Bar & Active Bus HUD */}
+      {(anyRailVisible || anyFutureInfraVisible || overlays.highways || overlays.etc_gantries || activeBusRoute || overlays.active_faults || overlays.seismic_hazard || overlays.geology) && (
         <div className="map-selector-stack">
           {anyRailVisible && (
             <>
@@ -3422,6 +3669,59 @@ export default function TWMapCanvas({
               </button>
             </div>
           )}
+
+          {anyFutureInfraVisible && (
+            <div className="trunk-selector-bar hud-card" style={{ gap: 5 }}>
+              <span style={{ fontSize: 10.5, fontWeight: 800, color: '#475569', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                {isZh ? '淺灰虛線 4類' : 'Future 4-Cat'}
+              </span>
+              {FUTURE_INFRA_CATEGORIES.map((cat) => {
+                const active = Boolean(overlays[cat.id]);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className="mtr-line-btn"
+                    onClick={() => onToggleOverlay?.(cat.id)}
+                    style={{
+                      background: active ? '#475569' : '#ffffff',
+                      color: active ? '#ffffff' : '#334155',
+                      borderColor: active ? '#475569' : '#cbd5e1',
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 12,
+                        height: 0,
+                        borderTop: `${cat.stage === 'construction' ? 2.6 : 2}px dashed ${active ? '#e2e8f0' : cat.color}`,
+                        display: 'inline-block',
+                      }}
+                    />
+                    <span>{isZh ? cat.zh : cat.shortEn}</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={() => onOpenFutureInfraDrawer?.('all')}
+                style={{
+                  padding: '3px 9px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#334155',
+                  borderColor: '#cbd5e1',
+                  background: '#f8fafc',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {isZh ? '總覽清單 ›' : 'Projects ›'}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -3453,7 +3753,7 @@ export default function TWMapCanvas({
       )}
 
       {/* Unified Collapsible Bottom-Left Map Legend */}
-      {(activeMetricMeta || overlays.seismic_hazard || overlays.active_faults || overlays.geology) && (
+      {(activeMetricMeta || overlays.seismic_hazard || overlays.active_faults || overlays.geology || anyFutureInfraVisible) && (
         <div className={`map-legend hud-card ${legendExpanded ? '' : 'is-collapsed'}`}>
           <button
             type="button"
@@ -3476,7 +3776,7 @@ export default function TWMapCanvas({
           {legendExpanded && (
             <div style={{ marginTop: 6 }}>
               {activeMetricMeta && (
-                <div style={{ marginBottom: overlays.seismic_hazard || overlays.active_faults || overlays.geology ? 8 : 0 }}>
+                <div style={{ marginBottom: overlays.seismic_hazard || overlays.active_faults || overlays.geology || anyFutureInfraVisible ? 8 : 0 }}>
                   <div className="legend-title">{isZh ? activeMetricMeta.zh : activeMetricMeta.en}</div>
                   <div className="legend-ramp">
                     {[0, 0.25, 0.5, 0.75, 1].map((t) => (
@@ -3501,7 +3801,7 @@ export default function TWMapCanvas({
               )}
 
               {!activeMetricMeta && overlays.seismic_hazard && (
-                <div style={{ marginBottom: overlays.active_faults || overlays.geology ? 8 : 0 }}>
+                <div style={{ marginBottom: overlays.active_faults || overlays.geology || anyFutureInfraVisible ? 8 : 0 }}>
                   <div className="legend-title" style={{ marginBottom: 4 }}>
                     {isZh ? '⚠️ 未來50年震度6弱機率 (TEM)' : '⚠️ 50-Yr Intensity 6-Weak Prob'}
                   </div>
@@ -3522,7 +3822,7 @@ export default function TWMapCanvas({
               )}
 
               {!activeMetricMeta && overlays.active_faults && (
-                <div style={{ marginBottom: overlays.geology ? 8 : 0 }}>
+                <div style={{ marginBottom: overlays.geology || anyFutureInfraVisible ? 8 : 0 }}>
                   <div className="legend-title" style={{ marginBottom: 4 }}>
                     {isZh ? `⛰️ 活動斷層 (${seismicHorizon || 50}年發震機率)` : `⛰️ Active Faults (${seismicHorizon || 50}y)`}
                   </div>
@@ -3545,7 +3845,7 @@ export default function TWMapCanvas({
               )}
 
               {!activeMetricMeta && overlays.geology && (
-                <div>
+                <div style={{ marginBottom: anyFutureInfraVisible ? 8 : 0 }}>
                   <div className="legend-title" style={{ marginBottom: 4 }}>
                     {isZh ? '🪨 台灣地質分區 (1:25萬)' : '🪨 Taiwan Geology (1:250K)'}
                   </div>
@@ -3563,6 +3863,30 @@ export default function TWMapCanvas({
                       <span key={g.l} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#334155', whiteSpace: 'nowrap' }}>
                         <span style={{ width: 9, height: 9, borderRadius: 2, background: g.c, border: '1px solid rgba(15,23,42,0.2)', flexShrink: 0 }} />
                         {g.l}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {anyFutureInfraVisible && (
+                <div>
+                  <div className="legend-title" style={{ marginBottom: 4 }}>
+                    {isZh ? '興建中・規劃中鐵路與道路 (淺灰虛線)' : 'Future Rail & Roads (Light-Gray Dashed)'}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 8px', fontSize: 10 }}>
+                    {FUTURE_INFRA_CATEGORIES.filter((cat) => overlays[cat.id]).map((cat) => (
+                      <span key={cat.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#334155', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <span
+                          style={{
+                            width: 16,
+                            height: 0,
+                            borderTop: `${cat.stage === 'construction' ? 2.8 : 2}px dashed ${cat.color}`,
+                            display: 'inline-block',
+                            flexShrink: 0,
+                          }}
+                        />
+                        {isZh ? cat.zh : cat.shortEn}
                       </span>
                     ))}
                   </div>

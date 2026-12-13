@@ -5,6 +5,7 @@ import {
   Calendar,
   CloudSun,
   Compass,
+  Construction,
   CreditCard,
   Crosshair,
   Footprints,
@@ -29,6 +30,7 @@ const SERVICE_ICONS = {
   train: TrainFront,
   bus: Bus,
   compass: Compass,
+  construction: Construction,
   creditCard: CreditCard,
   plane: Plane,
   ship: Ship,
@@ -89,6 +91,7 @@ export default function ServiceHubModal({
     () => ({
       journey: isZh ? '早 / 樂 / 安' : 'Fast / Easy',
       interchange: `${RAIL_INTERCHANGE_HUBS.length} ${isZh ? '樞紐' : 'Hubs'}`,
+      future_infra: isZh ? '4 類・104 案' : '4 Cats · 104',
       bus: `${busRouteCount.toLocaleString()} ${isZh ? '路線' : 'Routes'}`,
       highways: '54 LIVE',
       etc: '326',
@@ -134,7 +137,7 @@ export default function ServiceHubModal({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent-primary)' }}>
-                {isZh ? '台脈通 TW Pulse · 15 大即時功能中心' : 'TW Pulse · Live Services Directory'}
+                {isZh ? `台脈通 TW Pulse · ${SERVICE_HUB_ITEMS.length} 大即時功能中心` : 'TW Pulse · Live Services Directory'}
               </div>
               <h2 style={{ margin: '2px 0 0', fontSize: 18, fontWeight: 800 }}>
                 {isZh ? '選擇即時服務與分析看板' : 'Launch Live Service or Dashboard'}
@@ -153,7 +156,7 @@ export default function ServiceHubModal({
                 className="search-input"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={isZh ? '篩選功能（例如：乘換、公車、斷層、地震、醫院…）' : 'Filter services (rail, bus, fault, weather, medical…)'}
+                placeholder={isZh ? '篩選功能（例如：乘換、興建中、公車、斷層、醫院…）' : 'Filter services (rail, construction, bus, fault, medical…)'}
                 style={{ paddingTop: 7, paddingBottom: 7, fontSize: 12.5 }}
               />
             </div>
@@ -164,7 +167,7 @@ export default function ServiceHubModal({
                 className={`pill-btn ${activeDomain === 'all' ? 'active' : ''}`}
                 onClick={() => setActiveDomain('all')}
               >
-                {isZh ? '全部 (15)' : 'All (15)'}
+                {isZh ? `全部 (${SERVICE_HUB_ITEMS.length})` : `All (${SERVICE_HUB_ITEMS.length})`}
               </button>
               {APP_DOMAINS.filter((d) => SERVICE_HUB_ITEMS.some((i) => i.domain === d.id)).map((dom) => (
                 <button

@@ -158,6 +158,28 @@ export function searchLocalTaiwanCatalog(query, extra = {}) {
     }
   });
 
+  if (Array.isArray(extra.futureInfraProjects) && extra.futureInfraProjects.length) {
+    extra.futureInfraProjects.forEach((p) => {
+      if (!p?.zh) return;
+      if (
+        `${p.zh} ${p.en || ''} ${p.countiesZh || ''} ${p.subtypeZh || ''} ${p.statusZh || ''} ${p.agencyZh || ''}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        results.push({
+          type: 'future_infra',
+          id: p.id,
+          zh: p.zh,
+          en: p.en || p.zh,
+          sub: `${p.subtypeZh || ''} · ${p.lengthKm} km · ${p.targetYear || ''}`,
+          lat: p.center?.[0],
+          lng: p.center?.[1],
+          data: p,
+        });
+      }
+    });
+  }
+
   if (Array.isArray(extra.busRoutes) && extra.busRoutes.length) {
     const matchedBuses = [];
     for (let i = 0; i < extra.busRoutes.length; i++) {

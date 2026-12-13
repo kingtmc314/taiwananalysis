@@ -1039,13 +1039,14 @@ await check('Rolling 2-day official schedule snapshots, 22 TyMetro stations & tw
   const nxt = JSON.parse(fs.readFileSync(nextPath, 'utf8'));
   const man = JSON.parse(fs.readFileSync(manPath, 'utf8'));
 
-  assert.equal(cur.date, '2026-12-09', 'tw-rail-schedule.json date === 2026-12-09');
-  assert.equal(cur.nextDate, '2026-12-10', 'tw-rail-schedule.json nextDate === 2026-12-10');
+  const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+  assert.match(cur.date, isoRe, 'tw-rail-schedule.json has valid ISO date');
+  assert.match(cur.nextDate, isoRe, 'tw-rail-schedule.json has valid ISO nextDate');
   assert.equal(Object.keys(cur.tyMrt?.stations || {}).length, 22, 'tw-rail-schedule.json has 22 tyMrt stations');
-  assert.equal(nxt.date, '2026-12-10', 'tw-rail-schedule-next.json date === 2026-12-10');
+  assert.equal(nxt.date, cur.nextDate, 'tw-rail-schedule-next.json date matches cur.nextDate');
   assert.ok(cur.thsr.length >= 120 && cur.tra.length >= 700, 'Today THSR & TRA counts complete');
   assert.ok(nxt.thsr.length >= 120 && nxt.tra.length >= 700, 'Tomorrow THSR & TRA counts complete');
-  assert.equal(man.taipeiDate, '2026-12-09', 'Manifest taipeiDate === 2026-12-09');
+  assert.equal(man.taipeiDate, cur.date, 'Manifest taipeiDate matches schedule cur.date');
   assert.equal(man.datasets?.railSchedule?.tyMrtStations, 22, 'Manifest reports 22 tyMrtStations');
 });
 

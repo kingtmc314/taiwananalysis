@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v3.0.0';
-export const APP_RELEASE_DATE = '2026-12-12';
+export const APP_VERSION = 'v3.1.0';
+export const APP_RELEASE_DATE = '2026-12-13';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v3.1.0',
+    date: '2026-12-13',
+    title_zh: '台脈通 TW Pulse v3.1.0 — 全台興建中・規劃中鐵路與道路 4 大類淺灰虛線圖層 (68 圖層)',
+    title_en: 'TW Pulse v3.1.0 — 4-Category Under-Construction & Planned Taiwan Railways & Roads (Light-Gray Dashed)',
+    highlights_zh: [
+      '全新納入全台興建中與規劃中鐵路、道路並嚴格區分為 4 大獨立圖層（總圖層升級至 68 項），全數依設計規範採清晰「淺灰色虛線」疊加顯示（長虛線＝興建中、細虛線＝規劃中）：① 興建中鐵路（21 項重大軌道工程）、② 規劃中鐵路（41 項重大高鐵/捷運/輕軌/台鐵規劃）、③ 興建中道路（18 項國道/快道/橋梁＋20 縣市施工路網）、④ 規劃中道路（24 項國道/快道/外環/跨海大橋＋18 縣市計畫道路）。',
+      '融合 OpenStreetMap 2026-12 全台 4,039 筆實測路網與交通部鐵道局、高公局、公路局及各縣市捷運工程局截至 2026 年底最新進度，涵蓋萬大線、環狀線南北東環、汐東線、基隆捷運、三鶯延伸八德、桃捷綠/棕線、中捷藍線、高捷黃線/小港林園/岡山路竹、高鐵延伸宜蘭與屏東、國道1甲、國道7號、楊頭高架、高屏二快、淡北道路、國5銜接蘇花改、蘇花安、花東快、屏南快、馬祖大橋及放大 z≥12 自動顯現之地方施工／都市計畫道路。',
+      '新增「興建中・規劃中鐵路與道路」專屬側邊總覽抽屜、地圖單行 4 類快速切換列、底部淺灰虛線圖例與全域關鍵字即時搜尋，點擊任一虛線路廊即顯示 2 階段進度摘要與「詳情 ›」導覽。',
+    ],
+    highlights_en: [
+      'Added all under-construction and planned Taiwan railways and roads strictly organized into 4 independent overlays (68 overlays total), all rendered as clean light-gray dashed lines (long dash = under construction, fine dash = planned): Rail Under Construction (21), Planned Railways & MRT (41), Roads Under Construction (18+ major & 20 county local clusters), and Planned Roads & Freeways (24+ major & 18 county urban plan clusters).',
+      'Combined 4,039 OpenStreetMap Taiwan (Dec 2026) construction/proposed ways with official Dec 2026 MOTC & Metro Bureau corridors including Wanda/Circular/Xidong/Keelung/Taoyuan/Taichung Blue/Kaohsiung Yellow MRTs, THSR Yilan & Pingtung, Freeway 1A/7, Yangmei-Toufen Elevated, Kaohsiung-Pingtung 2nd Expwy, Danbei Rd, N5-Suhua, Suhua-An, Hualien-Taitung & Pingnan Expwys, Matsu Bridge, plus viewport-culled local roads at z≥12.',
+      'Added a dedicated 4-category FutureInfraDrawer, floating on-map 4-category toggle bar, collapsible light-gray dashed legend, global search integration, and 2-stage corridor popups.',
+    ],
+  },
   {
     version: 'v3.0.0',
     date: '2026-12-12',

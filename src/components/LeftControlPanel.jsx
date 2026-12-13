@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CloudSun,
   Compass,
+  Construction,
   CreditCard,
   Crosshair,
   Footprints,
@@ -31,6 +32,7 @@ import {
 } from 'lucide-react';
 import { COUNTIES, COUNTY_BY_ID, METRICS, REGIONS, URBAN_HUBS } from '../data/twData';
 import { RAIL_SYSTEMS } from '../data/twRailData';
+import { flattenFutureInfraItems } from '../data/twFutureInfraData';
 import {
   APP_DOMAINS,
   BASEMAP_OPTIONS,
@@ -39,6 +41,8 @@ import {
   SERVICE_HUB_ITEMS,
 } from '../data/twAppCatalog';
 import { geocodeTaiwanQuery, searchLocalTaiwanCatalog } from '../services/twLiveApi';
+
+const TOTAL_OVERLAY_COUNT = Object.keys(OVERLAY_META_BY_KEY).length;
 
 const SCENARIO_ICONS = {
   map: MapIcon,
@@ -56,6 +60,7 @@ const SERVICE_ICONS = {
   train: TrainFront,
   bus: Bus,
   compass: Compass,
+  construction: Construction,
   creditCard: CreditCard,
   plane: Plane,
   ship: Ship,
@@ -81,6 +86,8 @@ export default function LeftControlPanel({
   railTracks,
   busIndex,
   onEnsureBusIndex,
+  futureInfraData,
+  onEnsureFutureInfra,
   poiPacks,
   eventsData,
   regionFilter,
@@ -105,6 +112,7 @@ export default function LeftControlPanel({
   onSelectRailStation,
   onSelectBusRoute,
   onSelectFaultFromSearch,
+  onSelectFutureInfraFromSearch,
   onOpenServiceAction,
   desktopCollapsed = false,
   sidebarOpen = false,
@@ -129,15 +137,21 @@ export default function LeftControlPanel({
   const [schoolSearch, setSchoolSearch] = useState('');
   const [geoLevel, setGeoLevel] = useState('region'); // 'region' | 'county' | 'hub'
 
+  const futureInfraMajorList = useMemo(
+    () => flattenFutureInfraItems(futureInfraData, { includeLocal: false }),
+    [futureInfraData]
+  );
+
   const localResults = useMemo(
     () =>
       searchLocalTaiwanCatalog(query, {
         railStations: railTracks?.stations,
         busRoutes: busIndex?.routes,
+        futureInfraProjects: futureInfraMajorList,
         poiPacks,
         events: eventsData?.events,
       }),
-    [query, railTracks, busIndex, poiPacks, eventsData]
+    [query, railTracks, busIndex, futureInfraMajorList, poiPacks, eventsData]
   );
 
   const filteredSchools = useMemo(() => {
@@ -205,6 +219,8 @@ export default function LeftControlPanel({
     } else if (item.type === 'fault') {
       setOverlays((p) => ({ ...p, active_faults: true }));
       onSelectFaultFromSearch?.(item.data || item);
+    } else if (item.type === 'future_infra') {
+      onSelectFutureInfraFromSearch?.(item.data || item);
     } else if (item.type === 'highway') {
       setOverlays((p) => ({ ...p, highways: true }));
       onFocusLocation?.(item.lat, item.lng, 11, 'highways', item.data);
@@ -260,16 +276,20 @@ export default function LeftControlPanel({
               type="text"
               className="search-input"
               value={query}
-              onFocus={() => onEnsureBusIndex?.()}
+              onFocus={() => {
+                onEnsureBusIndex?.();
+                onEnsureFutureInfra?.();
+              }}
               onChange={(e) => {
                 onEnsureBusIndex?.();
+                onEnsureFutureInfra?.();
                 setQuery(e.target.value);
                 if (!e.target.value.trim()) setGeoResults([]);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleNominatimSearch();
               }}
-              placeholder={isZh ? '搜尋縣市、十分、307公車、初鄉斷層…' : 'Search city, station, bus, fault…'}
+              placeholder={isZh ? '搜尋縣市、車站、萬大線、國道7號、斷層…' : 'Search city, station, bus, planned road/rail…'}
             />
           </div>
 
@@ -308,7 +328,11 @@ export default function LeftControlPanel({
                           ? isZh
                             ? '活動斷層'
                             : 'Fault'
-                          : r.type}
+                          : r.type === 'future_infra'
+                            ? isZh
+                              ? '未來建設'
+                              : 'Future'
+                            : r.type}
                   </span>
                 </button>
               ))}
@@ -373,7 +397,7 @@ export default function LeftControlPanel({
           </div>
         </div>
 
-        {/* Tab 1: Layers (Scenarios + Active Tray + 5 Domains & 64 Overlays) */}
+        {/* Tab 1: Layers (Scenarios + Active Tray + 5 Domains & 68 Overlays) */}
         {panelTab === 'layers' && (
           <div className="sidebar-scroll-body">
             {/* Active Dismissible Layers Tray + Quick Clear */}
@@ -416,14 +440,26 @@ export default function LeftControlPanel({
                         onClick={() => toggleOverlay(k)}
                         title={isZh ? '點擊關閉此圖層' : 'Click to turn off'}
                       >
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            background: meta?.dot || 'var(--accent-primary)',
-                          }}
-                        />
+                        {meta?.dashed ? (
+                          <span
+                            style={{
+                              width: 12,
+                              height: 0,
+                              borderTop: `2px dashed ${meta.dot || '#94a3b8'}`,
+                              display: 'inline-block',
+                              flexShrink: 0,
+                            }}
+                          />
+                        ) : (
+                          <span
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: '50%',
+                              background: meta?.dot || 'var(--accent-primary)',
+                            }}
+                          />
+                        )}
                         <span>{meta?.short || k}</span>
                         <X size={10} />
                       </button>
@@ -490,7 +526,7 @@ export default function LeftControlPanel({
             {/* 5-Domain Map Overlay Switcher */}
             <div className="sidebar-section" style={{ borderBottom: 'none' }}>
               <div className="section-title">
-                <span>{isZh ? '五大領域地圖圖層 (64)' : '5-Domain Overlays (64)'}</span>
+                <span>{isZh ? `五大領域地圖圖層 (${TOTAL_OVERLAY_COUNT})` : `5-Domain Overlays (${TOTAL_OVERLAY_COUNT})`}</span>
               </div>
 
               <div className="domain-tabs-grid">
@@ -583,15 +619,27 @@ export default function LeftControlPanel({
                           {grp.items.map((item) => (
                             <label key={item.key} className="toggle-row">
                               <span className="toggle-left" style={{ minWidth: 0, flex: 1 }}>
-                                <span
-                                  style={{
-                                    width: 8,
-                                    height: 8,
-                                    borderRadius: '50%',
-                                    background: item.dot,
-                                    flexShrink: 0,
-                                  }}
-                                />
+                                {item.dashed ? (
+                                  <span
+                                    style={{
+                                      width: 16,
+                                      height: 0,
+                                      borderTop: `${item.dashHeavy ? 3 : 2.2}px dashed ${item.dot}`,
+                                      display: 'inline-block',
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                ) : (
+                                  <span
+                                    style={{
+                                      width: 8,
+                                      height: 8,
+                                      borderRadius: '50%',
+                                      background: item.dot,
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                )}
                                 <span style={{ lineHeight: 1.35 }}>{isZh ? item.zh : item.en}</span>
                                 {item.live && <span className="live-tag">LIVE</span>}
                               </span>
