@@ -110,39 +110,41 @@ export default function FutureInfraDrawer({
           </div>
         </div>
 
-        {/* 5 Filter Tabs (All + 4 Strict Categories) */}
-        <div style={{ display: 'flex', gap: 4, marginTop: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className={`pill-btn ${tab === 'all' ? 'active' : ''}`}
-            onClick={() => setTab('all')}
-            style={{ fontSize: 11, padding: '3px 9px', fontWeight: 700 }}
-          >
-            {isZh ? `全部 (${totals.majorProjects || 104})` : `All (${totals.majorProjects || 104})`}
-          </button>
-          {FUTURE_INFRA_CATEGORIES.map((cat) => {
-            const cnt = stats[cat.id]?.majorCount ?? '';
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                className={`pill-btn ${tab === cat.id ? 'active' : ''}`}
-                onClick={() => setTab(cat.id)}
-                style={{ fontSize: 11, padding: '3px 8px', fontWeight: 700 }}
-              >
-                <span
-                  style={{
-                    width: 12,
-                    height: 0,
-                    borderTop: `2.5px dashed ${tab === cat.id ? '#ffffff' : cat.color}`,
-                    display: 'inline-block',
-                  }}
-                />
-                <span>{isZh ? `${cat.zh}${cnt !== '' ? ` (${cnt})` : ''}` : cat.shortEn}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* 5 Filter Tabs (All + 4 Strict Categories — hidden when collapsed in sheetPeek) */}
+        {!sheetPeek && (
+          <div style={{ display: 'flex', gap: 4, marginTop: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`pill-btn ${tab === 'all' ? 'active' : ''}`}
+              onClick={() => setTab('all')}
+              style={{ fontSize: 11, padding: '3px 9px', fontWeight: 700 }}
+            >
+              {isZh ? `全部 (${totals.majorProjects || 104})` : `All (${totals.majorProjects || 104})`}
+            </button>
+            {FUTURE_INFRA_CATEGORIES.map((cat) => {
+              const cnt = stats[cat.id]?.majorCount ?? '';
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={`pill-btn ${tab === cat.id ? 'active' : ''}`}
+                  onClick={() => setTab(cat.id)}
+                  style={{ fontSize: 11, padding: '3px 8px', fontWeight: 700 }}
+                >
+                  <span
+                    style={{
+                      width: 12,
+                      height: 0,
+                      borderTop: `2.5px dashed ${tab === cat.id ? '#ffffff' : cat.color}`,
+                      display: 'inline-block',
+                    }}
+                  />
+                  <span>{isZh ? `${cat.zh}${cnt !== '' ? ` (${cnt})` : ''}` : cat.shortEn}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {!sheetPeek && (
