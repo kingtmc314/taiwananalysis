@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-25T21:22:28Z",
+  "generatedAt": "2026-12-26T06:00:27Z",
   "taipeiDate": "2026-12-26",
-  "taipeiTime": "05:22:28",
+  "taipeiTime": "14:00:27",
   "datasets": {
     "railSchedule": {
       "file": "tw-rail-schedule.json",
@@ -28,7 +28,7 @@
     },
     "cityLive": {
       "file": "tw-city-live.json",
-      "updatedAt": "2026-12-25T21:21:14Z",
+      "updatedAt": "2026-12-26T06:00:24Z",
       "earthquakes": 15,
       "warnings": 4,
       "ncdrAlerts": 40,
@@ -36,7 +36,7 @@
     },
     "flightsLive": {
       "file": "tw-flights-live.json",
-      "updatedAt": "2026-12-25T21:21:15Z",
+      "updatedAt": "2026-12-26T06:00:27Z",
       "arrivals": 240,
       "departures": 240
     }
