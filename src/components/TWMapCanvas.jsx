@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
+  Box,
   ChevronDown,
   ChevronUp,
   Compass,
   Crosshair,
+  Map as MapIcon,
   Maximize2,
   Navigation,
   PanelLeftOpen,
@@ -310,6 +312,7 @@ export default function TWMapCanvas({
   onExpandDesktopSidebar,
   onOpenMobileSearch,
   hasActiveSheet = 'none',
+  onChangeMapMode,
 }) {
   const isZh = lang === 'zh';
   const mapElRef = useRef(null);
@@ -3282,6 +3285,31 @@ export default function TWMapCanvas({
             <PanelLeftOpen size={14} />
             <span>{isZh ? '圖層選單' : 'Layers'}</span>
           </button>
+        )}
+
+        {onChangeMapMode && (
+          <div className="map-mode-switch hud-card" role="group" aria-label={isZh ? '切換 2D 與 3D 地圖' : 'Map Dimension Switch'}>
+            <button
+              id="btn-mode-2d"
+              type="button"
+              className="map-mode-btn active"
+              aria-pressed="true"
+              title={isZh ? '目前為 2D 平面地圖 (Leaflet)' : '2D Map Active'}
+            >
+              <MapIcon size={13} />
+              <span>2D</span>
+            </button>
+            <button
+              id="btn-mode-3d"
+              type="button"
+              className="map-mode-btn"
+              onClick={() => onChangeMapMode('3d')}
+              title={isZh ? '切換至 3D 立體地形與建築視覺化地圖' : 'Switch to 3D Terrain & Buildings Map'}
+            >
+              <Box size={13} />
+              <span>{isZh ? '3D 立體' : '3D'}</span>
+            </button>
+          </div>
         )}
 
         {onOpenMobileSearch && (

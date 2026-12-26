@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   BarChart3,
+  Box,
   Bus,
   Calendar,
   ChevronDown,
@@ -40,6 +41,7 @@ import {
   SCENARIO_PRESETS,
   SERVICE_HUB_ITEMS,
 } from '../data/twAppCatalog';
+import { DEFAULT_MAP_3D_OPTIONS, MAP_3D_STYLES } from '../data/twMap3dConfig';
 import { geocodeTaiwanQuery, searchLocalTaiwanCatalog } from '../services/twLiveApi';
 
 const TOTAL_OVERLAY_COUNT = Object.keys(OVERLAY_META_BY_KEY).length;
@@ -98,6 +100,10 @@ export default function LeftControlPanel({
   setOverlays,
   basemap,
   setBasemap,
+  mapMode = '2d',
+  onChangeMapMode,
+  map3dOptions = DEFAULT_MAP_3D_OPTIONS,
+  onChangeMap3dOptions,
   selectedRailSystems,
   setSelectedRailSystems,
   schoolLevelFilter = 'all',
@@ -922,35 +928,117 @@ export default function LeftControlPanel({
 
             <div className="sidebar-section" style={{ borderBottom: 'none' }}>
               <div className="section-title">
-                <span>{isZh ? '台灣測繪底圖切換' : 'Taiwan Basemap'}</span>
+                <span>{isZh ? '地圖維度 (2D 平面 / 3D 立體)' : 'Map Dimension (2D / 3D)'}</span>
               </div>
-              <div className="basemap-grid">
-                {BASEMAP_OPTIONS.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    className={`seg-btn ${basemap === b.id ? 'active' : ''}`}
-                    style={{
-                      border: basemap === b.id ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-light)',
-                      background: basemap === b.id ? 'var(--bg-active)' : 'var(--bg-subtle)',
-                      padding: '8px 6px',
-                      textAlign: 'left',
-                    }}
-                    onClick={() => setBasemap(b.id)}
-                  >
-                    <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-primary)' }}>
-                      {isZh ? b.zh : b.en}
-                    </div>
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
-                      {b.descZh}
-                    </div>
-                  </button>
-                ))}
+              <div className="segmented-control" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginBottom: 10 }}>
+                <button
+                  type="button"
+                  className={`seg-btn ${mapMode === '2d' ? 'active' : ''}`}
+                  onClick={() => onChangeMapMode?.('2d')}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                >
+                  <MapIcon size={12} />
+                  <span>{isZh ? '2D 平面地圖' : '2D Flat Map'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${mapMode === '3d' ? 'active' : ''}`}
+                  onClick={() => onChangeMapMode?.('3d')}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                >
+                  <Box size={12} />
+                  <span>{isZh ? '3D 立體地圖' : '3D Terrain Map'}</span>
+                </button>
               </div>
-              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
-                <MapPin size={11} />
-                <span>{isZh ? '圖磚來源：內政部國土測繪中心 (NLSC) / OSM' : 'Tiles: NLSC Taiwan & OSM'}</span>
-              </div>
+
+              {mapMode === '3d' ? (
+                <>
+                  <div className="section-title" style={{ marginTop: 4 }}>
+                    <span>{isZh ? '3D 開源底圖風格選擇' : '3D Open-Source Style'}</span>
+                  </div>
+                  <div className="basemap-grid">
+                    {MAP_3D_STYLES.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        className={`seg-btn ${map3dOptions?.style3d === st.id ? 'active' : ''}`}
+                        style={{
+                          border:
+                            map3dOptions?.style3d === st.id
+                              ? '1.5px solid var(--accent-primary)'
+                              : '1px solid var(--border-light)',
+                          background: map3dOptions?.style3d === st.id ? 'var(--bg-active)' : 'var(--bg-subtle)',
+                          padding: '8px 6px',
+                          textAlign: 'left',
+                        }}
+                        onClick={() =>
+                          onChangeMap3dOptions?.((prev) => ({
+                            ...DEFAULT_MAP_3D_OPTIONS,
+                            ...(prev || {}),
+                            style3d: st.id,
+                          }))
+                        }
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span
+                            style={{
+                              width: 11,
+                              height: 11,
+                              borderRadius: 4,
+                              background: st.swatch,
+                              flexShrink: 0,
+                              border: '1px solid rgba(15,23,42,0.18)',
+                            }}
+                          />
+                          <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                            {isZh ? st.zh : st.en}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3, lineHeight: 1.3 }}>
+                          {isZh ? st.descZh : st.descEn}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <Box size={11} />
+                    <span>{isZh ? '引擎：MapLibre GL + AWS DEM 地形 + OpenFreeMap 3D 建築' : 'Engine: MapLibre GL + AWS DEM + OpenFreeMap'}</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="section-title" style={{ marginTop: 4 }}>
+                    <span>{isZh ? '台灣測繪底圖切換 (2D)' : 'Taiwan Basemap (2D)'}</span>
+                  </div>
+                  <div className="basemap-grid">
+                    {BASEMAP_OPTIONS.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        className={`seg-btn ${basemap === b.id ? 'active' : ''}`}
+                        style={{
+                          border: basemap === b.id ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-light)',
+                          background: basemap === b.id ? 'var(--bg-active)' : 'var(--bg-subtle)',
+                          padding: '8px 6px',
+                          textAlign: 'left',
+                        }}
+                        onClick={() => setBasemap(b.id)}
+                      >
+                        <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                          {isZh ? b.zh : b.en}
+                        </div>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
+                          {b.descZh}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <MapPin size={11} />
+                    <span>{isZh ? '圖磚來源：內政部國土測繪中心 (NLSC) / OSM' : 'Tiles: NLSC Taiwan & OSM'}</span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}

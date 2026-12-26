@@ -1,7 +1,23 @@
-export const APP_VERSION = 'v3.1.0';
-export const APP_RELEASE_DATE = '2026-12-13';
+export const APP_VERSION = 'v3.2.0';
+export const APP_RELEASE_DATE = '2026-12-26';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v3.2.0',
+    date: '2026-12-26',
+    title_zh: '台脈通 TW Pulse v3.2.0 — 全新開源 3D 立體地圖視覺化引擎（自由切換 2D/3D・真實台灣地形・3D 建築與數據柱體）',
+    title_en: 'TW Pulse v3.2.0 — Open-Source 3D Map Visualization Studio (2D/3D Switch, Real DEM Terrain, 3D Buildings & County Extrusions)',
+    highlights_zh: [
+      '全新整合免金鑰開源 WebGL 3D 地圖引擎（MapLibre GL JS + AWS Mapzen Terrarium 3D DEM 地形高程 + OpenFreeMap OpenMapTiles 3D 建築 + 內政部 NLSC 正射／電子／地形圖磚 + RainViewer 即時雷達），用戶可於頂部列、地圖工具列或探索面板隨時自由切換「2D 平面地圖」與「3D 立體地圖」，視野與圖層無縫同步並支援分享連結記憶。',
+      '提供完整可自訂的「3D 立體地圖設定面板」：內建 5 款開源 3D 底圖風格（3D 衛星實景、3D 開放城市、3D 國土電子、3D 地形暈渲、3D 暗夜雷達）、可調地形高度倍率（1.0×–3.2×）、3D 城市建築模型開關、22 縣市 3D 統計數據立體柱體（支援強震潛勢、人口密度、房價、所得、即時氣溫與 AQI）、大氣天空、3D 地球儀投影、相機傾角滑桿與 360° 環繞飛行。',
+      '內建 7 組台灣 3D 經典視角一鍵快飛（全台立體鳥瞰、台北 101 信義天際線、玉山主峰 3,952m、太魯閣峽谷花蓮斷層、日月潭中央山脈、高雄港灣 85 大樓、阿里山林鐵），並將既有 68 項交通、國道、斷層地質、未來建設、地震與生活圖層及 2 階段詳情彈窗完整同步至 3D 視圖（採動態延遲載入不影響 2D 首屏速度）。',
+    ],
+    highlights_en: [
+      'Integrated a zero-API-key open-source WebGL 3D map engine (MapLibre GL JS + AWS Mapzen Terrarium DEM + OpenFreeMap OpenMapTiles 3D buildings + NLSC WMTS + RainViewer live radar), allowing users to toggle freely between 2D Flat and 3D Interactive modes with synced viewports, layers, and shareable URL hashes.',
+      'Added a collapsible 3D Visualization Studio panel offering 5 open-source 3D styles (Satellite, Open City, NLSC Map, Relief Topo, Night Radar), adjustable terrain exaggeration (1.0x–3.2x), 3D buildings toggle, 22-county 3D data extrusion columns (seismic hazard, density, income, housing, live temp, AQI), sky atmosphere, Globe projection, pitch slider, and 360-degree auto-orbit.',
+      'Included 7 iconic Taiwan 3D fly-to presets (Taiwan Overview, Taipei 101, Yushan 3,952m, Taroko Gorge, Sun Moon Lake, Kaohsiung 85 Harbor, Alishan) with full overlay parity and 2-stage popups, lazy-loaded via code-splitting to keep 2D initial load fast.',
+    ],
+  },
   {
     version: 'v3.1.0',
     date: '2026-12-13',
@@ -378,5 +394,11 @@ export const DATA_SOURCES_CATALOG = [
     name_en: 'Geofabrik OpenStreetMap Taiwan Extract',
     desc_zh: '提供 54 條國道/快道/隧道/橋樑真實線形、23 條鐵路軌道暨 512 座高鐵/台鐵/捷運/輕軌站點、177 處保護區、29 條步道、13 條渡輪線及 22 縣市均衡 25,000+ 生活 POI。',
     desc_en: 'Supplies real-world OSM geometries for 54 highway corridors, 23 rail lines & 512 stations, 177 protected areas, 29 trails, 13 ferry routes, and 25,000+ county-balanced POIs.',
+  },
+  {
+    name_zh: 'MapLibre GL JS・AWS Terrarium DEM・OpenFreeMap・RainViewer',
+    name_en: 'MapLibre GL JS, AWS Terrarium DEM, OpenFreeMap & RainViewer',
+    desc_zh: '100% 免金鑰開源 3D 視覺化管線：提供 WebGL 3D 引擎、台灣中央山脈與玉山高解析 DEM 地形高程、OpenMapTiles 3D 建築物高度向量圖磚及開放式全球降雨雷達圖磚。',
+    desc_en: 'Zero-key open-source 3D mapping stack powering WebGL rendering, high-resolution Taiwan DEM terrain relief, 3D extruded OSM buildings, and CORS-enabled live weather radar tiles.',
   },
 ];

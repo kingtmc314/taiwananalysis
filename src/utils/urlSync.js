@@ -1,5 +1,8 @@
+import { VALID_3D_STYLES } from '../data/twMap3dConfig';
+
 export const VALID_BASEMAPS = ['nlsc_emap', 'nlsc_light', 'nlsc_topo', 'nlsc_sat', 'osm'];
 export const VALID_VIEWS = ['map', 'compare', 'finder', 'analytics'];
+export const VALID_MAP_MODES = ['2d', '3d'];
 export const PREFS_STORAGE_KEY = 'tw_infomap_prefs_v1';
 
 export function loadSavedPrefs() {
@@ -12,19 +15,27 @@ export function loadSavedPrefs() {
     if (typeof parsed?.basemap === 'string' && VALID_BASEMAPS.includes(parsed.basemap)) {
       res.basemap = parsed.basemap;
     }
+    if (typeof parsed?.mapMode === 'string' && VALID_MAP_MODES.includes(parsed.mapMode)) {
+      res.mapMode = parsed.mapMode;
+    }
+    if (typeof parsed?.style3d === 'string' && VALID_3D_STYLES.includes(parsed.style3d)) {
+      res.style3d = parsed.style3d;
+    }
     return res;
   } catch {
     return {};
   }
 }
 
-export function saveUserPrefs({ lang, basemap }) {
+export function saveUserPrefs({ lang, basemap, mapMode, style3d }) {
   try {
     const prev = loadSavedPrefs();
     const next = {
       ...prev,
       ...(lang === 'zh' || lang === 'en' ? { lang } : {}),
       ...(typeof basemap === 'string' && VALID_BASEMAPS.includes(basemap) ? { basemap } : {}),
+      ...(typeof mapMode === 'string' && VALID_MAP_MODES.includes(mapMode) ? { mapMode } : {}),
+      ...(typeof style3d === 'string' && VALID_3D_STYLES.includes(style3d) ? { style3d } : {}),
     };
     localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
   } catch {
@@ -38,6 +49,8 @@ export function parseUrlState(hashString, validOverlayKeys) {
     viewport: null,
     layers: [],
     basemap: null,
+    mapMode: null,
+    style3d: null,
     lang: null,
     view: null,
     stn: null,
@@ -51,6 +64,10 @@ export function parseUrlState(hashString, validOverlayKeys) {
     const lat = Number(params.get('lat'));
     const lng = Number(params.get('lng'));
     const z = Number(params.get('z'));
+    const pitchRaw = params.get('pitch');
+    const bearingRaw = params.get('bearing');
+    const pitch = pitchRaw !== null ? Number(pitchRaw) : null;
+    const bearing = bearingRaw !== null ? Number(bearingRaw) : null;
     const validViewport =
       Number.isFinite(lat) &&
       Number.isFinite(lng) &&
@@ -72,6 +89,12 @@ export function parseUrlState(hashString, validOverlayKeys) {
     const bm = params.get('bm');
     const basemap = bm && VALID_BASEMAPS.includes(bm) ? bm : null;
 
+    const modeParam = params.get('mode');
+    const mapMode = modeParam && VALID_MAP_MODES.includes(modeParam) ? modeParam : null;
+
+    const s3dParam = params.get('s3d');
+    const style3d = s3dParam && VALID_3D_STYLES.includes(s3dParam) ? s3dParam : null;
+
     const langParam = params.get('lang');
     const lang = langParam === 'zh' || langParam === 'en' ? langParam : null;
 
@@ -81,12 +104,24 @@ export function parseUrlState(hashString, validOverlayKeys) {
     const stn = params.get('stn')?.trim() || null;
     const hub = params.get('hub')?.trim() || null;
 
-    const hasHash = Boolean(validViewport || layers.length || basemap || lang || view || stn || hub);
+    const hasHash = Boolean(
+      validViewport || layers.length || basemap || mapMode || style3d || lang || view || stn || hub
+    );
     return {
       hasHash,
-      viewport: validViewport ? { lat, lng, zoom: Math.round(z) } : null,
+      viewport: validViewport
+        ? {
+            lat,
+            lng,
+            zoom: Math.round(z),
+            ...(Number.isFinite(pitch) && pitch >= 0 && pitch <= 78 ? { pitch } : {}),
+            ...(Number.isFinite(bearing) && bearing >= -180 && bearing <= 180 ? { bearing } : {}),
+          }
+        : null,
       layers,
       basemap,
+      mapMode,
+      style3d,
       lang,
       view,
       stn,
@@ -101,6 +136,8 @@ export function buildShareHash({
   viewport,
   overlays,
   basemap,
+  mapMode,
+  style3d,
   lang,
   activeView,
   selectedRailStation,
@@ -113,6 +150,12 @@ export function buildShareHash({
   if (activeView && activeView !== 'map' && VALID_VIEWS.includes(activeView)) {
     params.set('v', activeView);
   }
+  if (mapMode === '3d') {
+    params.set('mode', '3d');
+    if (style3d && VALID_3D_STYLES.includes(style3d) && style3d !== 'satellite_3d') {
+      params.set('s3d', style3d);
+    }
+  }
   if (
     viewport &&
     Number.isFinite(viewport.lat) &&
@@ -122,6 +165,12 @@ export function buildShareHash({
     params.set('lat', viewport.lat.toFixed(4));
     params.set('lng', viewport.lng.toFixed(4));
     params.set('z', String(Math.round(viewport.zoom)));
+    if (mapMode === '3d' && Number.isFinite(viewport.pitch)) {
+      params.set('pitch', String(Math.round(viewport.pitch)));
+    }
+    if (mapMode === '3d' && Number.isFinite(viewport.bearing)) {
+      params.set('bearing', String(Math.round(viewport.bearing)));
+    }
   }
 
   const activeLayers = Object.entries(overlays || {})

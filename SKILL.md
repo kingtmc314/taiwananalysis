@@ -7,7 +7,7 @@ description: Development, data-pipeline, transit-geometry, geocoding, and deploy
 
 ## 1. Repository & Live Deployments
 - **Workspace**: `/home/antigravity/kingtmc314/taiwananalysis`
-- **Stack**: React 19 + Vite + Leaflet (`leaflet`, no react-leaflet) + `lucide-react` + Chart.js + Python 3.12 data scripts.
+- **Stack**: React 19 + Vite + Leaflet (`leaflet`, 2D) + MapLibre GL JS (`maplibre-gl`, lazy-loaded 3D terrain/buildings/extrusion) + `lucide-react` + Chart.js + Python 3.12 data scripts.
 - **GitHub Pages**: `https://kingtmc314.github.io/taiwananalysis/`
 - **Hourly Auto-Refresh**: GitHub Actions `.github/workflows/refresh-data.yml` periodically commits refreshed `public/data/` snapshots to `main`. Run `git pull --rebase origin main && git push origin main` if a push is rejected.
 

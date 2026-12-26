@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Bell, Layers, LayoutGrid, Map as MapIcon } from 'lucide-react';
 import AirportDrawer from './components/AirportDrawer';
 import BusRoutesDrawer from './components/BusRoutesDrawer';
 import ChangelogModal from './components/ChangelogModal';
 import CityAlertsDrawer from './components/CityAlertsDrawer';
+import ErrorBoundary from './components/ErrorBoundary';
 import HighwaysDrawer from './components/HighwaysDrawer';
 import InsightsStudioView from './components/InsightsStudioView';
 import InspectorDrawer from './components/InspectorDrawer';
@@ -26,6 +27,9 @@ import PortsFerryDrawer from './components/PortsFerryDrawer';
 import SeismicGeologyDrawer from './components/SeismicGeologyDrawer';
 import FutureInfraDrawer from './components/FutureInfraDrawer';
 import { APP_VERSION } from './data/changelogData';
+import { DEFAULT_MAP_3D_OPTIONS } from './data/twMap3dConfig';
+
+const TWMap3DCanvas = lazy(() => import('./components/TWMap3DCanvas'));
 import { COUNTIES, COUNTY_BY_ID, REGIONS, computeRegionStats } from './data/twData';
 import { COUNTY_SEISMIC_HAZARD } from './data/twSeismicHazardData';
 import {
@@ -181,6 +185,15 @@ export default function App() {
   const shareToastTimerRef = useRef(null);
   const [activeMetric, setActiveMetric] = useState('none'); // Clean-start invariant: 'none'
   const [basemap, setBasemap] = useState(() => initUrl.basemap || initPrefs.basemap || 'nlsc_emap');
+  const [mapMode, setMapMode] = useState(() => initUrl.mapMode || initPrefs.mapMode || '2d'); // '2d' | '3d'
+  const [map3dOptions, setMap3dOptions] = useState(() => ({
+    ...DEFAULT_MAP_3D_OPTIONS,
+    ...(initUrl.style3d
+      ? { style3d: initUrl.style3d }
+      : initPrefs.style3d
+        ? { style3d: initPrefs.style3d }
+        : {}),
+  }));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
   const [serviceHubOpen, setServiceHubOpen] = useState(false);
@@ -1235,8 +1248,8 @@ export default function App() {
   const activeLayerCount = Object.values(overlays).filter(Boolean).length;
 
   useEffect(() => {
-    saveUserPrefs({ lang, basemap });
-  }, [lang, basemap]);
+    saveUserPrefs({ lang, basemap, mapMode, style3d: map3dOptions.style3d });
+  }, [lang, basemap, mapMode, map3dOptions.style3d]);
 
   useEffect(() => {
     if (deepLinkAppliedRef.current || !railTracks) return;
@@ -1282,6 +1295,8 @@ export default function App() {
       viewport: viewportRef.current,
       overlays,
       basemap,
+      mapMode,
+      style3d: map3dOptions.style3d,
       lang,
       activeView,
       selectedRailStation,
@@ -1342,6 +1357,8 @@ export default function App() {
   }, [
     overlays,
     basemap,
+    mapMode,
+    map3dOptions.style3d,
     lang,
     activeView,
     selectedRailStation,
@@ -1350,6 +1367,23 @@ export default function App() {
     selectedInterchangeHubId,
     showToastMsg,
   ]);
+
+  const handleChangeMapMode = useCallback(
+    (nextMode) => {
+      const normalized = nextMode === '3d' ? '3d' : '2d';
+      setMapMode(normalized);
+      showToastMsg(
+        normalized === '3d'
+          ? lang === 'zh'
+            ? '已切換至 3D 立體地圖（MapLibre GL + AWS 地形 + OpenFreeMap 建築）'
+            : 'Switched to 3D Interactive Map (MapLibre GL + AWS DEM + OpenFreeMap)'
+          : lang === 'zh'
+            ? '已切換回 2D 平面地圖 (Leaflet)'
+            : 'Switched back to 2D Map (Leaflet)'
+      );
+    },
+    [lang, showToastMsg]
+  );
 
   return (
     <div className="app-shell">
@@ -1361,6 +1395,8 @@ export default function App() {
           setServiceHubOpen(false);
           setActiveView(v);
         }}
+        mapMode={mapMode}
+        onChangeMapMode={handleChangeMapMode}
         liveData={liveData}
         cityLive={cityLive}
         earthquakes={earthquakes}
@@ -1412,6 +1448,10 @@ export default function App() {
             setOverlays={setOverlays}
             basemap={basemap}
             setBasemap={setBasemap}
+            mapMode={mapMode}
+            onChangeMapMode={handleChangeMapMode}
+            map3dOptions={map3dOptions}
+            onChangeMap3dOptions={setMap3dOptions}
             selectedRailSystems={selectedRailSystems}
             setSelectedRailSystems={setSelectedRailSystems}
             schoolLevelFilter={schoolLevelFilter}
@@ -1441,125 +1481,262 @@ export default function App() {
             searchInputRef={sidebarSearchInputRef}
           />
 
-          <TWMapCanvas
-            lang={lang}
-            countiesGeo={countiesGeo}
-            enrichedCounties={enrichedCounties}
-            highwaySegments={highwaySegments}
-            etcGantriesData={etcGantriesData}
-            etcGroupFilter={etcGroupFilter}
-            onSelectEtcGroup={setEtcGroupFilter}
-            railTracks={railTracks}
-            railSchedule={railSchedule}
-            traLiveBoard={traLiveBoard}
-            metroLiveBoards={metroLiveBoards}
-            protectedAreasGeo={protectedAreasGeo}
-            trailsData={trailsData}
-            ferryRoutesData={ferryRoutesData}
-            eventsData={eventsData}
-            poiPacks={poiPacks}
-            regionFilter={regionFilter}
-            activeMetric={activeMetric}
-            basemap={basemap}
-            overlays={overlays}
-            selectedRailSystems={selectedRailSystems}
-            selectedHighwayRoute={selectedHighwayRoute}
-            onSelectHighwayRoute={setSelectedHighwayRoute}
-            schoolLevelFilter={schoolLevelFilter}
-            highlightedTrailId={highlightedTrailId}
-            highlightedFerryId={highlightedFerryId}
-            liveData={liveData}
-            cityLive={cityLive}
-            earthquakes={earthquakes}
-            selectedCountyId={selectedCountyId}
-            selectedRailStation={selectedRailStation}
-            selectedPoi={selectedPoi}
-            focusTarget={focusTarget}
-            userLocation={userLocation}
-            activeJourneyOverlay={activeJourneyOverlay}
-            highlightedLineCode={highlightedLineCode}
-            activeInterchangeHub={activeInterchangeHub}
-            activeTrainDetail={activeTrainDetail}
-            activeBusRoute={activeBusRouteDetail}
-            activeBusDir={activeBusDir}
-            activeBusLiveData={activeBusLiveData}
-            focusedBusStopIdx={focusedBusStopIdx}
-            busFitTick={busFitTick}
-            onChangeBusDir={(d) => {
-              setFocusedBusStopIdx(null);
-              setActiveBusDir(d);
-            }}
-            onOpenBusDrawer={() => {
-              closeAllDrawers();
-              setActiveDrawer('bus');
-            }}
-            onClearBusRoute={handleClearBusRoute}
-            onSelectBusStop={(idx) => setFocusedBusStopIdx(idx)}
-            onSelectLine={handleSelectLine}
-            onSelectCounty={handleSelectCounty}
-            onSelectRailStation={handleSelectRailStation}
-            onExpandRailStation={handleExpandRailStation}
-            onSelectTrain={handleSelectLiveTrain}
-            onExpandTrain={(veh) => handleSelectLiveTrain(veh, true)}
-            onSelectPoi={handleSelectPoi}
-            onExpandPoi={handleExpandPoi}
-            onLocateMe={handleLocateMe}
-            onOpenJourneyPlanner={() => {
-              closeAllDrawers();
-              setActiveDrawer('journey');
-            }}
-            onToggleOverlay={(k) => setOverlays((p) => ({ ...p, [k]: !p[k] }))}
-            onResetView={() => {
-              setHighlightedLineCode(null);
-              setSelectedHighwayRoute('all');
-              setEtcGroupFilter('all');
-              setHighlightedTrailId(null);
-              setHighlightedFerryId(null);
-              setSelectedTrainRef(null);
-              setTrainReturnState(null);
-              setSelectedFaultId(null);
-              setSelectedGeologyFeature(null);
-              setGeologyGroupFilter('all');
-              setSelectedFutureInfraId(null);
-              handleClearBusRoute();
-              setFocusTarget({ reset: true, t: Date.now() });
-            }}
-            initialViewport={initialHydrationRef.current?.url?.viewport || null}
-            onViewportReport={handleViewportReport}
-            geologyGeo={geologyGeo}
-            faultsGeo={faultsGeo}
-            seismicHorizon={seismicHorizon}
-            onChangeSeismicHorizon={setSeismicHorizon}
-            selectedFaultId={selectedFaultId}
-            faultFocusTick={faultFocusTick}
-            onSelectFault={handleMapSelectFault}
-            onExpandFault={handleMapExpandFault}
-            geologyGroupFilter={geologyGroupFilter}
-            onChangeGeologyGroupFilter={setGeologyGroupFilter}
-            onSelectGeology={handleMapSelectGeology}
-            onExpandGeology={handleMapExpandGeology}
-            onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
-            futureInfraData={futureInfraData}
-            selectedFutureInfraId={selectedFutureInfraId}
-            futureInfraFocusTick={futureInfraFocusTick}
-            onSelectFutureInfra={handleMapSelectFutureInfra}
-            onExpandFutureInfra={handleMapExpandFutureInfra}
-            onOpenFutureInfraDrawer={(tab) => handleOpenFutureInfraDrawer(tab || 'all')}
-            desktopSidebarCollapsed={desktopSidebarCollapsed}
-            onExpandDesktopSidebar={() => setDesktopSidebarCollapsed(false)}
-            onOpenMobileSearch={() => {
-              setSidebarOpen(true);
-              setTimeout(() => sidebarSearchInputRef.current?.focus(), 220);
-            }}
-            hasActiveSheet={Boolean(
-              activeDrawer ||
-                poiExpanded ||
-                selectedRailStation ||
-                selectedPoi ||
-                selectedCounty ||
-                selectedRegion
-            )}
-          />
+          {mapMode === '3d' ? (
+            <ErrorBoundary>
+              <Suspense
+                fallback={
+                  <div className="map-stage map3d-fallback-stage">
+                    <div className="map3d-loading-pill hud-card" role="status">
+                      <span className="map3d-spinner" />
+                      <span>{lang === 'zh' ? '正在載入 3D WebGL 引擎…' : 'Loading 3D WebGL Engine…'}</span>
+                    </div>
+                  </div>
+                }
+              >
+                <TWMap3DCanvas
+                  lang={lang}
+                  countiesGeo={countiesGeo}
+                  enrichedCounties={enrichedCounties}
+                  highwaySegments={highwaySegments}
+                  etcGantriesData={etcGantriesData}
+                  etcGroupFilter={etcGroupFilter}
+                  onSelectEtcGroup={setEtcGroupFilter}
+                  railTracks={railTracks}
+                  railSchedule={railSchedule}
+                  traLiveBoard={traLiveBoard}
+                  metroLiveBoards={metroLiveBoards}
+                  protectedAreasGeo={protectedAreasGeo}
+                  trailsData={trailsData}
+                  ferryRoutesData={ferryRoutesData}
+                  eventsData={eventsData}
+                  poiPacks={poiPacks}
+                  regionFilter={regionFilter}
+                  activeMetric={activeMetric}
+                  overlays={overlays}
+                  selectedRailSystems={selectedRailSystems}
+                  selectedHighwayRoute={selectedHighwayRoute}
+                  onSelectHighwayRoute={setSelectedHighwayRoute}
+                  schoolLevelFilter={schoolLevelFilter}
+                  highlightedTrailId={highlightedTrailId}
+                  highlightedFerryId={highlightedFerryId}
+                  liveData={liveData}
+                  cityLive={cityLive}
+                  earthquakes={earthquakes}
+                  selectedCountyId={selectedCountyId}
+                  selectedRailStation={selectedRailStation}
+                  focusTarget={focusTarget}
+                  userLocation={userLocation}
+                  activeJourneyOverlay={activeJourneyOverlay}
+                  highlightedLineCode={highlightedLineCode}
+                  activeInterchangeHub={activeInterchangeHub}
+                  activeTrainDetail={activeTrainDetail}
+                  activeBusRoute={activeBusRouteDetail}
+                  activeBusDir={activeBusDir}
+                  activeBusLiveData={activeBusLiveData}
+                  focusedBusStopIdx={focusedBusStopIdx}
+                  busFitTick={busFitTick}
+                  onChangeBusDir={(d) => {
+                    setFocusedBusStopIdx(null);
+                    setActiveBusDir(d);
+                  }}
+                  onOpenBusDrawer={() => {
+                    closeAllDrawers();
+                    setActiveDrawer('bus');
+                  }}
+                  onClearBusRoute={handleClearBusRoute}
+                  onSelectBusStop={(idx) => setFocusedBusStopIdx(idx)}
+                  onSelectLine={handleSelectLine}
+                  onSelectCounty={handleSelectCounty}
+                  onSelectRailStation={handleSelectRailStation}
+                  onExpandRailStation={handleExpandRailStation}
+                  onSelectTrain={handleSelectLiveTrain}
+                  onExpandTrain={(veh) => handleSelectLiveTrain(veh, true)}
+                  onSelectPoi={handleSelectPoi}
+                  onExpandPoi={handleExpandPoi}
+                  onLocateMe={handleLocateMe}
+                  onOpenJourneyPlanner={() => {
+                    closeAllDrawers();
+                    setActiveDrawer('journey');
+                  }}
+                  onToggleOverlay={(k) => setOverlays((p) => ({ ...p, [k]: !p[k] }))}
+                  onResetView={() => {
+                    setHighlightedLineCode(null);
+                    setSelectedHighwayRoute('all');
+                    setEtcGroupFilter('all');
+                    setHighlightedTrailId(null);
+                    setHighlightedFerryId(null);
+                    setSelectedTrainRef(null);
+                    setTrainReturnState(null);
+                    setSelectedFaultId(null);
+                    setSelectedGeologyFeature(null);
+                    setGeologyGroupFilter('all');
+                    setSelectedFutureInfraId(null);
+                    handleClearBusRoute();
+                    setFocusTarget({ reset: true, t: Date.now() });
+                  }}
+                  initialViewport={viewportRef.current}
+                  onViewportReport={handleViewportReport}
+                  geologyGeo={geologyGeo}
+                  faultsGeo={faultsGeo}
+                  seismicHorizon={seismicHorizon}
+                  onChangeSeismicHorizon={setSeismicHorizon}
+                  selectedFaultId={selectedFaultId}
+                  faultFocusTick={faultFocusTick}
+                  onSelectFault={handleMapSelectFault}
+                  onExpandFault={handleMapExpandFault}
+                  geologyGroupFilter={geologyGroupFilter}
+                  onChangeGeologyGroupFilter={setGeologyGroupFilter}
+                  onSelectGeology={handleMapSelectGeology}
+                  onExpandGeology={handleMapExpandGeology}
+                  onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
+                  futureInfraData={futureInfraData}
+                  selectedFutureInfraId={selectedFutureInfraId}
+                  futureInfraFocusTick={futureInfraFocusTick}
+                  onSelectFutureInfra={handleMapSelectFutureInfra}
+                  onExpandFutureInfra={handleMapExpandFutureInfra}
+                  onOpenFutureInfraDrawer={(tab) => handleOpenFutureInfraDrawer(tab || 'all')}
+                  desktopSidebarCollapsed={desktopSidebarCollapsed}
+                  onExpandDesktopSidebar={() => setDesktopSidebarCollapsed(false)}
+                  onOpenMobileSearch={() => {
+                    setSidebarOpen(true);
+                    setTimeout(() => sidebarSearchInputRef.current?.focus(), 220);
+                  }}
+                  hasActiveSheet={Boolean(
+                    activeDrawer ||
+                      poiExpanded ||
+                      selectedRailStation ||
+                      selectedPoi ||
+                      selectedCounty ||
+                      selectedRegion
+                  )}
+                  onChangeMapMode={handleChangeMapMode}
+                  map3dOptions={map3dOptions}
+                  onChangeMap3dOptions={setMap3dOptions}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : (
+            <TWMapCanvas
+              lang={lang}
+              countiesGeo={countiesGeo}
+              enrichedCounties={enrichedCounties}
+              highwaySegments={highwaySegments}
+              etcGantriesData={etcGantriesData}
+              etcGroupFilter={etcGroupFilter}
+              onSelectEtcGroup={setEtcGroupFilter}
+              railTracks={railTracks}
+              railSchedule={railSchedule}
+              traLiveBoard={traLiveBoard}
+              metroLiveBoards={metroLiveBoards}
+              protectedAreasGeo={protectedAreasGeo}
+              trailsData={trailsData}
+              ferryRoutesData={ferryRoutesData}
+              eventsData={eventsData}
+              poiPacks={poiPacks}
+              regionFilter={regionFilter}
+              activeMetric={activeMetric}
+              basemap={basemap}
+              overlays={overlays}
+              selectedRailSystems={selectedRailSystems}
+              selectedHighwayRoute={selectedHighwayRoute}
+              onSelectHighwayRoute={setSelectedHighwayRoute}
+              schoolLevelFilter={schoolLevelFilter}
+              highlightedTrailId={highlightedTrailId}
+              highlightedFerryId={highlightedFerryId}
+              liveData={liveData}
+              cityLive={cityLive}
+              earthquakes={earthquakes}
+              selectedCountyId={selectedCountyId}
+              selectedRailStation={selectedRailStation}
+              selectedPoi={selectedPoi}
+              focusTarget={focusTarget}
+              userLocation={userLocation}
+              activeJourneyOverlay={activeJourneyOverlay}
+              highlightedLineCode={highlightedLineCode}
+              activeInterchangeHub={activeInterchangeHub}
+              activeTrainDetail={activeTrainDetail}
+              activeBusRoute={activeBusRouteDetail}
+              activeBusDir={activeBusDir}
+              activeBusLiveData={activeBusLiveData}
+              focusedBusStopIdx={focusedBusStopIdx}
+              busFitTick={busFitTick}
+              onChangeBusDir={(d) => {
+                setFocusedBusStopIdx(null);
+                setActiveBusDir(d);
+              }}
+              onOpenBusDrawer={() => {
+                closeAllDrawers();
+                setActiveDrawer('bus');
+              }}
+              onClearBusRoute={handleClearBusRoute}
+              onSelectBusStop={(idx) => setFocusedBusStopIdx(idx)}
+              onSelectLine={handleSelectLine}
+              onSelectCounty={handleSelectCounty}
+              onSelectRailStation={handleSelectRailStation}
+              onExpandRailStation={handleExpandRailStation}
+              onSelectTrain={handleSelectLiveTrain}
+              onExpandTrain={(veh) => handleSelectLiveTrain(veh, true)}
+              onSelectPoi={handleSelectPoi}
+              onExpandPoi={handleExpandPoi}
+              onLocateMe={handleLocateMe}
+              onOpenJourneyPlanner={() => {
+                closeAllDrawers();
+                setActiveDrawer('journey');
+              }}
+              onToggleOverlay={(k) => setOverlays((p) => ({ ...p, [k]: !p[k] }))}
+              onResetView={() => {
+                setHighlightedLineCode(null);
+                setSelectedHighwayRoute('all');
+                setEtcGroupFilter('all');
+                setHighlightedTrailId(null);
+                setHighlightedFerryId(null);
+                setSelectedTrainRef(null);
+                setTrainReturnState(null);
+                setSelectedFaultId(null);
+                setSelectedGeologyFeature(null);
+                setGeologyGroupFilter('all');
+                setSelectedFutureInfraId(null);
+                handleClearBusRoute();
+                setFocusTarget({ reset: true, t: Date.now() });
+              }}
+              initialViewport={viewportRef.current}
+              onViewportReport={handleViewportReport}
+              geologyGeo={geologyGeo}
+              faultsGeo={faultsGeo}
+              seismicHorizon={seismicHorizon}
+              onChangeSeismicHorizon={setSeismicHorizon}
+              selectedFaultId={selectedFaultId}
+              faultFocusTick={faultFocusTick}
+              onSelectFault={handleMapSelectFault}
+              onExpandFault={handleMapExpandFault}
+              geologyGroupFilter={geologyGroupFilter}
+              onChangeGeologyGroupFilter={setGeologyGroupFilter}
+              onSelectGeology={handleMapSelectGeology}
+              onExpandGeology={handleMapExpandGeology}
+              onOpenSeismicDrawer={(tab) => handleOpenSeismicDrawer(tab || 'faults')}
+              futureInfraData={futureInfraData}
+              selectedFutureInfraId={selectedFutureInfraId}
+              futureInfraFocusTick={futureInfraFocusTick}
+              onSelectFutureInfra={handleMapSelectFutureInfra}
+              onExpandFutureInfra={handleMapExpandFutureInfra}
+              onOpenFutureInfraDrawer={(tab) => handleOpenFutureInfraDrawer(tab || 'all')}
+              desktopSidebarCollapsed={desktopSidebarCollapsed}
+              onExpandDesktopSidebar={() => setDesktopSidebarCollapsed(false)}
+              onOpenMobileSearch={() => {
+                setSidebarOpen(true);
+                setTimeout(() => sidebarSearchInputRef.current?.focus(), 220);
+              }}
+              hasActiveSheet={Boolean(
+                activeDrawer ||
+                  poiExpanded ||
+                  selectedRailStation ||
+                  selectedPoi ||
+                  selectedCounty ||
+                  selectedRegion
+              )}
+              onChangeMapMode={handleChangeMapMode}
+            />
+          )}
 
           {/* Side Drawers (2-stage UX: POI/Station drawers open ONLY when poiExpanded === true) */}
           {poiExpanded && selectedPoi && (

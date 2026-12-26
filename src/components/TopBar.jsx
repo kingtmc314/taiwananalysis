@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   BarChart3,
+  Box,
   CloudSun,
   Globe,
   History,
@@ -21,6 +22,8 @@ export default function TopBar({
   setLang,
   activeView,
   setActiveView,
+  mapMode = '2d',
+  onChangeMapMode,
   activeDrawer,
   serviceHubOpen = false,
   onToggleServiceHub,
@@ -193,6 +196,31 @@ export default function TopBar({
 
       {/* Compact Right Utility Bar */}
       <div className="topbar-actions">
+        {onChangeMapMode && (
+          <button
+            id="btn-topbar-3d-toggle"
+            type="button"
+            className={`btn btn-sm topbar-3d-pill ${mapMode === '3d' ? 'is-3d-active' : ''}`}
+            onClick={() => {
+              onCloseServiceHub?.();
+              if (activeView !== 'map') setActiveView('map');
+              onChangeMapMode(mapMode === '3d' ? '2d' : '3d');
+            }}
+            title={
+              mapMode === '3d'
+                ? isZh
+                  ? '目前為 3D 立體地圖，點擊切回 2D 平面'
+                  : '3D Active — click for 2D'
+                : isZh
+                  ? '開啟 3D 立體地形與建築地圖視覺化'
+                  : 'Enable 3D Terrain & Buildings Map'
+            }
+          >
+            <Box size={13} />
+            <span>{mapMode === '3d' ? (isZh ? '3D 中' : '3D On') : isZh ? '3D' : '3D'}</span>
+          </button>
+        )}
+
         {hasUrgentAlert && (
           <button
             type="button"
