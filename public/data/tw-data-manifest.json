@@ -1,24 +1,24 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-29T07:16:07Z",
-  "taipeiDate": "2026-12-29",
-  "taipeiTime": "15:16:07",
+  "generatedAt": "2026-12-29T20:03:16Z",
+  "taipeiDate": "2026-12-30",
+  "taipeiTime": "04:03:16",
   "datasets": {
     "railSchedule": {
       "file": "tw-rail-schedule.json",
-      "date": "2026-12-29",
-      "nextDate": "2026-12-30",
-      "generatedAt": "2026-12-28T22:35:02Z",
+      "date": "2026-12-30",
+      "nextDate": "2026-12-31",
+      "generatedAt": "2026-12-29T20:02:43Z",
       "thsrCount": 149,
-      "traCount": 908,
+      "traCount": 909,
       "tyMrtStations": 22
     },
     "railScheduleNext": {
       "file": "tw-rail-schedule-next.json",
-      "date": "2026-12-30",
-      "generatedAt": "2026-12-28T22:35:02Z",
-      "thsrCount": 149,
-      "traCount": 909,
+      "date": "2026-12-31",
+      "generatedAt": "2026-12-29T20:02:43Z",
+      "thsrCount": 188,
+      "traCount": 932,
       "tyMrtStations": 22
     },
     "railTracks": {
@@ -28,15 +28,15 @@
     },
     "cityLive": {
       "file": "tw-city-live.json",
-      "updatedAt": "2026-12-29T07:16:05Z",
+      "updatedAt": "2026-12-29T20:02:00Z",
       "earthquakes": 15,
-      "warnings": 1,
+      "warnings": 3,
       "ncdrAlerts": 40,
       "news": 75
     },
     "flightsLive": {
       "file": "tw-flights-live.json",
-      "updatedAt": "2026-12-29T07:16:07Z",
+      "updatedAt": "2026-12-29T20:02:02Z",
       "arrivals": 240,
       "departures": 240
     }
